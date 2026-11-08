@@ -124,7 +124,7 @@ for ($i = 0; $i -lt $plan.Count; $i++) {
     # Both models were trained on the same so101_color6 episodes (the pooled copy
     # only rewrites the instruction), so both home to its start pose. robot.ps1
     # cannot infer that for the pooled checkpoint and correctly refuses to guess.
-    & .\robot.ps1 eval -Policy $policy -Task $task -Record -Trials 1 -Duration $Duration -NoDisplay -HomeDataset datasets\so101_color6
+    & .\robot.ps1 eval -Policy $policy -Task $task -Record -Trials 1 -Duration $Duration -NoDisplay -HomeDataset datasets\take_one_out\so101_color6
     $rc = $LASTEXITCODE
 
     $dst = Join-Path $outRoot $label

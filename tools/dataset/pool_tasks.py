@@ -16,7 +16,7 @@ SmolVLA can represent several modes and should pick one. Either outcome is worth
 knowing. And if the policy is not using the language anyway, the task was already
 this ambiguous and pooling only makes it visible.
 
-    python tools/dataset/pool_tasks.py --src datasets/so101_color6 \
+    python tools/dataset/pool_tasks.py --src datasets/take_one_out/so101_color6 \
         --dst datasets/so101_c6pool --task "Pick a cube out of the bowl and put it on the table."
 """
 

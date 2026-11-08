@@ -25,4 +25,4 @@ echo "=== existing data in ext4 ==="
 du -sh "$BASE"/data/* 2>/dev/null || echo "(none)"
 echo
 echo "=== source dataset on /mnt/e ==="
-du -sh /mnt/e/Repo/so101-build/datasets/so101_v3
+du -sh /mnt/e/Repo/so101-build/datasets/put_one_in/so101_v3

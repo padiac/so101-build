@@ -25,12 +25,12 @@ def to_bgr(t):
     return cv2.cvtColor(a, cv2.COLOR_RGB2BGR)
 
 
-train = LeRobotDataset("local/train", root="datasets/so101_v3")
+train = LeRobotDataset("local/train", root="datasets/put_one_in/so101_v3")
 roll = LeRobotDataset("local/roll", root="datasets/rollout_probe")
 
 # episode starts in training = arm at the home pose, same as the rollout start
 edf = pd.concat([pd.read_parquet(f) for f in
-                 sorted(glob.glob("datasets/so101_v3/meta/episodes/**/*.parquet",
+                 sorted(glob.glob("datasets/put_one_in/so101_v3/meta/episodes/**/*.parquet",
                                   recursive=True))]).sort_values("episode_index")
 starts = edf["dataset_from_index"].astype(int).tolist()
 

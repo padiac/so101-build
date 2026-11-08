@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
-ROOT, FPS, PAN, GRIP = "datasets/so101_v3", 30, 0, 5
+ROOT, FPS, PAN, GRIP = "datasets/put_one_in/so101_v3", 30, 0, 5
 
 ds = LeRobotDataset("local/v2", root=ROOT)
 edf = pd.concat([pd.read_parquet(f) for f in sorted(

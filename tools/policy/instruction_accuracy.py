@@ -16,7 +16,7 @@ Frames are decoded straight from the mp4: LeRobotDataset's decoder segfaults
 alongside a policy already resident on the GPU.
 
     .\.venv-win\Scripts\python.exe tools\policy\instruction_accuracy.py ^
-        policies\smolvla_mix1_100k datasets\so101_color6 30
+        policies\smolvla_mix1_100k datasets\take_one_out\so101_color6 30
 """
 
 import json
@@ -52,7 +52,7 @@ def load_frame(ds_root: Path, info: dict, ep_row, offset_s: float, key: str):
 
 def main() -> int:
     policy_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "policies/smolvla_mix1_100k")
-    ds_root = Path(sys.argv[2] if len(sys.argv) > 2 else "datasets/so101_color6")
+    ds_root = Path(sys.argv[2] if len(sys.argv) > 2 else "datasets/take_one_out/so101_color6")
     n_trials = int(sys.argv[3]) if len(sys.argv) > 3 else 30
 
     from lerobot.policies.factory import make_pre_post_processors

@@ -12,7 +12,7 @@
 # 1. Four episodes are dropped: 324, 354, 393, 402. Each is 25 s with no arm or
 #    gripper motion at all -- pure "sit still" demonstrations, the exact failure
 #    trim_dataset.py exists to prevent. Found with an audit of the new batch on
-#    2026-09-13. The drop happens on the WSL copy only; datasets/so101_color6 on
+#    2026-09-13. The drop happens on the WSL copy only; datasets/take_one_out/so101_color6 on
 #    the Windows side is left untouched.
 #
 # 2. 40000 steps with a 10% validation split. The mix1 100k run (2026-09-06, 280
@@ -77,7 +77,7 @@ else
 
     say "copying $SRC from the Windows side"
     rm -rf "$BASE/data/${SRC}_${TAG}_raw" "$BASE/data/${SRC}_${TAG}"
-    cp -r "$WIN/datasets/$SRC" "$BASE/data/${SRC}_${TAG}_raw"
+    cp -r "$(ls -d "$WIN"/datasets/*/"$SRC" "$WIN/datasets/$SRC" 2>/dev/null | head -1)" "$BASE/data/${SRC}_${TAG}_raw"
     rm -rf "$BASE/data/${SRC}_${TAG}_raw/clips"
     n=$(count_episodes "$BASE/data/${SRC}_${TAG}_raw")
     say "copied: $n episodes"

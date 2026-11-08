@@ -30,7 +30,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-DS = ROOT / "datasets" / "so101_color6"
+DS = ROOT / "datasets" / "take_one_out" / "so101_color6"
 COLOURS = ["red", "blue", "yellow", "green", "purple"]
 SENTENCE = "Pick the {} cube out of the bowl and put it on the table."
 FAR = ["Bananas quietly compile the refrigerator on Tuesday.",

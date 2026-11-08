@@ -6,7 +6,7 @@ Cross-checks three independent sources for every episode:
   videos/<key>/*.mp4        the actual decoded frames
 
 Run from the repo root:
-    .\.venv-win\Scripts\python.exe tools\dataset\audit_episodes.py datasets\so101_v3
+    .\.venv-win\Scripts\python.exe tools\dataset\audit_episodes.py datasets\put_one_in\so101_v3
 """
 import sys
 from pathlib import Path
@@ -130,5 +130,5 @@ def main(root: Path) -> int:
 
 
 if __name__ == "__main__":
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else "datasets/so101_v3")
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else "datasets/put_one_in/so101_v3")
     raise SystemExit(main(root))

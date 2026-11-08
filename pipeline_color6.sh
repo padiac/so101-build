@@ -33,7 +33,7 @@ fi
 RENAME='{"observation.images.top":"observation.images.camera1","observation.images.wrist":"observation.images.camera2"}'
 echo "=== preflight  $(date) ==="
 for p in $PARTS; do
-    "$BASE/.venv/bin/python" "$WIN/preflight_train.py" "$WIN/datasets/$p"         --policy "$WIN/survey/models/smolvla_base" --rename "$RENAME" || {
+    "$BASE/.venv/bin/python" "$WIN/preflight_train.py" "$(ls -d "$WIN"/datasets/*/"$p" "$WIN/datasets/$p" 2>/dev/null | head -1)"         --policy "$WIN/survey/models/smolvla_base" --rename "$RENAME" || {
             echo "PREFLIGHT FAILED on $p -- refusing to spend the hour"; exit 3; }
 done
 
@@ -42,7 +42,7 @@ roots=""
 ids=""
 for p in $PARTS; do
     rm -rf "$BASE/data/$p"
-    cp -r "$WIN/datasets/$p" "$BASE/data/"
+    cp -r "$(ls -d "$WIN"/datasets/*/"$p" "$WIN/datasets/$p" 2>/dev/null | head -1)" "$BASE/data/"
     rm -rf "$BASE/data/$p/clips"     # review clips are not training data
     roots="$roots'$BASE/data/$p',"
     ids="$ids'local/$p',"

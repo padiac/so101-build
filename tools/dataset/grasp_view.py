@@ -23,7 +23,7 @@ import pandas as pd
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
 WRIST_KEY = "observation.images.top"     # v1 naming: this key holds the wrist feed
-ROOT = "datasets/so101_v3"
+ROOT = "datasets/put_one_in/so101_v3"
 GRIP = 5                                  # gripper is the last joint
 
 train = LeRobotDataset("local/train", root=ROOT)

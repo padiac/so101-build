@@ -40,6 +40,9 @@ BASE=/home/padiac/lerobot-train
 WIN=/mnt/e/Repo/so101-build
 V=$BASE/.venv/bin
 SRC=so101_emptybowl
+# Windows datasets are filed by task (datasets/take_all_out/so101_emptybowl);
+# take the flat path too, for anything not filed yet.
+SRCDIR=$(ls -d "$WIN"/datasets/*/"$SRC" "$WIN/datasets/$SRC" 2>/dev/null | head -1)
 STEPS=${STEPS:-100000}
 BATCH=${BATCH:-8}
 SAVE_EVERY=${SAVE_EVERY:-5000}
@@ -84,7 +87,7 @@ if [ -n "$START_AT" ]; then
     fi
 fi
 
-EXPECT_RAW=$("$V/python" -c "import json;print(json.load(open('$WIN/datasets/$SRC/meta/info.json'))['total_episodes'])")
+EXPECT_RAW=$("$V/python" -c "import json;print(json.load(open('$SRCDIR/meta/info.json'))['total_episodes'])")
 N_EXCLUDED=$("$V/python" -c "import json,sys;print(len(json.loads(sys.argv[1])))" "$EXCLUDE")
 EXPECT_KEPT=$(( EXPECT_RAW - N_EXCLUDED ))
 PREP=${SRC}_trim
@@ -106,7 +109,7 @@ else
     say "=== preparing data (CPU only) ==="
     rm -rf "$BASE/data/${SRC}_raw" "$BASE/data/${SRC}_kept" "$BASE/data/${SRC}_new" \
            "$BASE/data/${SRC}_newtrim" "$BASE/data/${PREP}_merged"
-    cp -r "$WIN/datasets/$SRC" "$BASE/data/${SRC}_raw"
+    cp -r "$SRCDIR" "$BASE/data/${SRC}_raw"
     rm -rf "$BASE/data/${SRC}_raw/clips"
     n=$(count_episodes "$BASE/data/${SRC}_raw")
     say "copied: $n episodes"

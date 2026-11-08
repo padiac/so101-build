@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-DS = ROOT / "datasets" / "so101_color6"
+DS = ROOT / "datasets" / "take_one_out" / "so101_color6"
 
 # (name, hue spans, min saturation, max saturation, min value, draw colour BGR).
 # Red wraps past 180 and is given as two bands.

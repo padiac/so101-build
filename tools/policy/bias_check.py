@@ -26,7 +26,7 @@ from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.policies import make_pre_post_processors
 from lerobot.policies.act.modeling_act import ACTPolicy
 
-CK, ROOT, FPS, PAN, GRIP = "policies/act_v3_100k", "datasets/so101_v3", 30, 0, 5
+CK, ROOT, FPS, PAN, GRIP = "policies/act_v3_100k", "datasets/put_one_in/so101_v3", 30, 0, 5
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
 ds = LeRobotDataset("local/v2", root=ROOT)

@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-DS = ROOT / "datasets" / "so101_color6"
+DS = ROOT / "datasets" / "take_one_out" / "so101_color6"
 FRACS = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
 EPISODES = int(os.environ.get("EPISODES", 60))
 SAT, VAL = 90, 60          # a cube face, not white table and not black bowl

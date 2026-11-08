@@ -28,7 +28,7 @@ blocks the fingers; an empty closure is commanded to 0 and reaches 0-1. The gap
 threshold is printed from the dataset, because a demonstration's first closure
 always lands on a cube.
 
-    .\.venv-win\Scripts\python.exe tools\rollout\rubric_metrics.py datasets\so101_color6 -out logs\rubric\demo.csv
+    .\.venv-win\Scripts\python.exe tools\rollout\rubric_metrics.py datasets\take_one_out\so101_color6 -out logs\rubric\demo.csv
     .\.venv-win\Scripts\python.exe tools\rollout\rubric_metrics.py datasets\rollouts\run01 -out logs\rubric\run01.csv
 """
 

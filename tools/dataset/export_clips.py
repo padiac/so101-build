@@ -6,8 +6,8 @@ writes a single h264 clip with the cameras side by side, burned-in episode index
 frame number and gripper value, so a bad take can be spotted and its number read
 straight off the picture.
 
-    .\.venv-win\Scripts\python.exe tools\dataset\export_clips.py datasets\so101_v3 --episodes 75-81
-    .\.venv-win\Scripts\python.exe tools\dataset\export_clips.py datasets\so101_v3 --episodes all --scale 0.4
+    .\.venv-win\Scripts\python.exe tools\dataset\export_clips.py datasets\put_one_in\so101_v3 --episodes 75-81
+    .\.venv-win\Scripts\python.exe tools\dataset\export_clips.py datasets\put_one_in\so101_v3 --episodes all --scale 0.4
 """
 import argparse
 from fractions import Fraction

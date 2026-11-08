@@ -8,7 +8,7 @@ merge, or the trim to discover.
 So: check the cheap, deterministic things first -- feature names, shapes, action
 dimension -- and only then spend the ninety minutes.
 
-    .\.venv-win\Scripts\python.exe preflight_train.py datasets\so101_v3 --policy survey\models\smolvla_base
+    .\.venv-win\Scripts\python.exe preflight_train.py datasets\put_one_in\so101_v3 --policy survey\models\smolvla_base
 """
 
 import argparse

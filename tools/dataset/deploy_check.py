@@ -19,7 +19,7 @@ import pandas as pd
 import glob
 
 JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
-ROOT = "datasets/so101_v3"
+ROOT = "datasets/put_one_in/so101_v3"
 
 files = sorted(glob.glob(f"{ROOT}/data/**/*.parquet", recursive=True))
 df = pd.concat([pd.read_parquet(f) for f in files]).sort_values(["episode_index", "frame_index"])

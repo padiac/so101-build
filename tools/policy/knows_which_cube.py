@@ -44,7 +44,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-DS = ROOT / "datasets" / "so101_color6"
+DS = ROOT / "datasets" / "take_one_out" / "so101_color6"
 HORIZON = 50                       # the policy's chunk
 EPISODES = int(os.environ.get("EPISODES", 40))
 SAMPLES = int(os.environ.get("SAMPLES", 6))

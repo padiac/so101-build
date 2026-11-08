@@ -31,8 +31,8 @@ import torch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-DS = ROOT / "datasets" / "so101_color6"
-WRONG_DS = ROOT / "datasets" / "so101_v2"        # what homing actually used
+DS = ROOT / "datasets" / "take_one_out" / "so101_color6"
+WRONG_DS = ROOT / "datasets" / "put_one_in" / "so101_v2"        # what homing actually used
 EPISODES = int(os.environ.get("EPISODES", 24))
 SAMPLES = int(os.environ.get("SAMPLES", 8))
 MODELS = sys.argv[1:] or ["smolvla_color6_304_100k"]

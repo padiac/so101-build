@@ -41,7 +41,7 @@ WILD = {
 }
 # Pass checkpoint names as arguments to compare any set; these are the default.
 MODELS = sys.argv[1:] or ["smolvla_color6only_20k", "smolvla_mix1_100k"]
-DS = ROOT / "datasets" / "so101_color6"
+DS = ROOT / "datasets" / "take_one_out" / "so101_color6"
 
 
 def frame_at(info, ep_row, key):

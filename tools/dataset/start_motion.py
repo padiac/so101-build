@@ -7,7 +7,7 @@ place to look is the beginning of the demonstrations rather than the model.
 Reports joint speed against position in the episode, on the same data the
 training saw.
 
-    python tools/dataset/start_motion.py datasets/so101_v3 datasets/so101_color6
+    python tools/dataset/start_motion.py datasets/put_one_in/so101_v3 datasets/take_one_out/so101_color6
 """
 
 import glob

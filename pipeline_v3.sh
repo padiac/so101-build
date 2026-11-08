@@ -16,7 +16,7 @@ echo "=== copy $DS into ext4 ==="
 # Training reads small files at random; over drvfs (/mnt/e) that is an order of
 # magnitude slower than from the WSL filesystem.
 rm -rf "$BASE/data/$DS"
-cp -r "$WIN/datasets/$DS" "$BASE/data/"
+cp -r "$(ls -d "$WIN"/datasets/*/"$DS" "$WIN/datasets/$DS" 2>/dev/null | head -1)" "$BASE/data/"
 
 echo "=== trim the still period at the head of each episode ==="
 cp "$WIN/trim_dataset.py" "$BASE/trim_dataset.py"

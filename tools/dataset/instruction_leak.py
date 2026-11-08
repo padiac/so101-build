@@ -9,7 +9,7 @@ The test: take the arm pose at the moment of the grasp, and ask how well a simpl
 classifier separates the instructions. Chance is 1/n_tasks. Much above chance
 means colour and position are entangled.
 
-    .\.venv-win\Scripts\python.exe tools\dataset\instruction_leak.py datasets\so101_color6
+    .\.venv-win\Scripts\python.exe tools\dataset\instruction_leak.py datasets\take_one_out\so101_color6
 """
 import sys
 from pathlib import Path
@@ -87,4 +87,4 @@ def main(root: Path) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(Path(sys.argv[1] if len(sys.argv) > 1 else "datasets/so101_color6")))
+    raise SystemExit(main(Path(sys.argv[1] if len(sys.argv) > 1 else "datasets/take_one_out/so101_color6")))

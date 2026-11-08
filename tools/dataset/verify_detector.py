@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
-ROOT = "datasets/so101_v3"
+ROOT = "datasets/put_one_in/so101_v3"
 LO, HI = (18, 90, 90), (38, 255, 255)
 
 

@@ -16,7 +16,7 @@ It also measures a checkpoint on its OWN training scene, so a known-good policy
 like or just what SmolVLA looks like.
 
     .\.venv-win\Scripts\python.exe tools\policy\chunk_zigzag.py rollout datasets\rollouts\s01\03_colour_blue policies\smolvla_color6_453_40k
-    .\.venv-win\Scripts\python.exe tools\policy\chunk_zigzag.py demo datasets\so101_v3 policies\smolvla_v3only_20k
+    .\.venv-win\Scripts\python.exe tools\policy\chunk_zigzag.py demo datasets\put_one_in\so101_v3 policies\smolvla_v3only_20k
 """
 
 import json

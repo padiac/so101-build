@@ -117,7 +117,7 @@ def main():
     describe(live_chunk, names)
 
     # same treatment on a dataset observation, as a control
-    ds = LeRobotDataset("local/so101_pickplace", root="datasets/so101_v3")
+    ds = LeRobotDataset("local/so101_pickplace", root="datasets/put_one_in/so101_v3")
     s = ds[0]
     dbatch = {
         "observation.state": s["observation.state"][None],

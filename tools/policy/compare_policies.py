@@ -56,7 +56,7 @@ def report(name, chunk):
 
 
 # each policy evaluated on frame 0 of its own dataset
-old_ds = LeRobotDataset("local/a", root="datasets/so101_v3")
+old_ds = LeRobotDataset("local/a", root="datasets/put_one_in/so101_v3")
 print("loading old policy (untrimmed data)")
 p, pre, post = load("policies/act_v3_100k")
 t_old = report("OLD  policy, untrimmed frame 0", plan(p, pre, post, old_ds[0]))

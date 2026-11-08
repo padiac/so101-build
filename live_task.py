@@ -39,7 +39,7 @@ Enable with LIVE_TASK_FILE pointing at the file to watch, and LIVE_HOME_DATASET
 at the dataset whose start pose to return to between instructions:
 
     $env:LIVE_TASK_FILE = "E:\Repo\so101-build\task.txt"
-    $env:LIVE_HOME_DATASET = "datasets\so101_mix1"
+    $env:LIVE_HOME_DATASET = "datasets\_archive\so101_mix1"
 """
 
 import json

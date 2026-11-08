@@ -63,7 +63,7 @@ for name, dsname in [(c[0], c[1]) for c in CASES]:
 
 for name, dsname, note in CASES:
     pol_dir = ROOT / "policies" / name
-    ds = ROOT / "datasets" / dsname
+    ds = next((ROOT / "datasets").glob(f"*/{dsname}"), ROOT / "datasets" / dsname)  # filed by task
     info = json.loads((ds / "meta" / "info.json").read_text(encoding="utf-8"))
     ep = pd.concat([pd.read_parquet(f) for f in
                     sorted((ds / "meta" / "episodes").rglob("*.parquet"))],

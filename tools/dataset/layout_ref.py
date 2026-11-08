@@ -22,9 +22,9 @@ from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
 OVERHEAD = "observation.images.wrist"     # physically the top camera
 
-train = LeRobotDataset("local/train", root="datasets/so101_v3")
+train = LeRobotDataset("local/train", root="datasets/put_one_in/so101_v3")
 edf = pd.concat([pd.read_parquet(f) for f in
-                 sorted(glob.glob("datasets/so101_v3/meta/episodes/**/*.parquet",
+                 sorted(glob.glob("datasets/put_one_in/so101_v3/meta/episodes/**/*.parquet",
                                   recursive=True))]).sort_values("episode_index")
 starts = edf["dataset_from_index"].astype(int).tolist()
 

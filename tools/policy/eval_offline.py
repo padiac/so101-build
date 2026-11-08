@@ -25,7 +25,7 @@ from lerobot.policies.act.modeling_act import ACTPolicy
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 
-ds = LeRobotDataset("local/so101_pickplace", root="datasets/so101_v3")
+ds = LeRobotDataset("local/so101_pickplace", root="datasets/put_one_in/so101_v3")
 CKPT = "policies/act_v3_100k"
 policy = ACTPolicy.from_pretrained(CKPT)
 policy.to("cpu")

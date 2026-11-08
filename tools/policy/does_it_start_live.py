@@ -75,7 +75,7 @@ print(f"frames saved to {OUT}")
 sys.path.insert(0, str(ROOT))
 from home import target_pose                          # noqa: E402
 
-state = torch.tensor(target_pose(str(ROOT / "datasets" / "so101_emptybowl"))[0], dtype=torch.float32)
+state = torch.tensor(target_pose(str(ROOT / "datasets" / "take_all_out" / "so101_emptybowl"))[0], dtype=torch.float32)
 
 from lerobot.configs.policies import PreTrainedConfig                          # noqa: E402
 from lerobot.policies.factory import get_policy_class, make_pre_post_processors  # noqa: E402

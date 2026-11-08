@@ -11,8 +11,8 @@ dataset_to_index, video from_timestamp/to_timestamp, file_index), so the repair 
 a pure relabel of episode_index plus a corrected info.json. No data is moved and no
 video is re-encoded.
 
-    .\.venv-win\Scripts\python.exe tools\dataset\renumber_episodes.py datasets\so101_v3
-    .\.venv-win\Scripts\python.exe tools\dataset\renumber_episodes.py datasets\so101_v3 --apply
+    .\.venv-win\Scripts\python.exe tools\dataset\renumber_episodes.py datasets\put_one_in\so101_v3
+    .\.venv-win\Scripts\python.exe tools\dataset\renumber_episodes.py datasets\put_one_in\so101_v3 --apply
 """
 import argparse
 import json

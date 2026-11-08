@@ -36,7 +36,7 @@ def load(root):
 
 
 ra, rs, _ = load("datasets/rollout_probe")
-ta, ts, tep = load("datasets/so101_v3")
+ta, ts, tep = load("datasets/put_one_in/so101_v3")
 
 rd = np.abs(np.diff(ra, axis=0))
 td = []

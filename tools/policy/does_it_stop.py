@@ -73,7 +73,8 @@ from lerobot.policies.factory import make_pre_post_processors
 from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
 
 for name in MODELS:
-    ds = ROOT / "datasets" / dataset_for(name)
+    _n = dataset_for(name)
+    ds = next((ROOT / "datasets").glob(f"*/{_n}"), ROOT / "datasets" / _n)  # filed by task
     # Some local copies carry data and meta but no videos. Say so now rather
     # than after eight minutes of measuring the first checkpoint.
     if not any(ds.glob("videos/**/*.mp4")):

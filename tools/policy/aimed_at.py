@@ -62,7 +62,7 @@ def main(argv: list[str]) -> int:
     if out:
         out.mkdir(parents=True, exist_ok=True)
 
-    ds = ROOT / "datasets" / name
+    ds = next((ROOT / "datasets").glob(f"*/{name}"), ROOT / "datasets" / name)  # filed by task
     B.DS = ds
     info = json.loads((ds / "meta" / "info.json").read_text(encoding="utf-8"))
     anames = info["features"]["action"]["names"]

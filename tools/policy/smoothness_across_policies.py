@@ -40,7 +40,8 @@ sys.path.insert(0, str(ROOT))
 
 # Which recordings supply the frames. Colour checkpoints must be scored on
 # the colour scenes, not on so101_v3.
-DS = ROOT / "datasets" / os.environ.get("DATASET", "so101_v3")
+_NAME = os.environ.get("DATASET", "so101_v3")
+DS = next((ROOT / "datasets").glob(f"*/{_NAME}"), ROOT / "datasets" / _NAME)  # filed by task
 FPS = 30
 MOVE_THRESH = 0.15
 SAMPLES = int(os.environ.get("SAMPLES", 6))

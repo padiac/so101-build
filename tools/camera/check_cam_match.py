@@ -73,7 +73,7 @@ def live_frame(index):
 
 
 def main():
-    root = "datasets/so101_v3"
+    root = "datasets/put_one_in/so101_v3"
     ref = {k: train_frames(root, k) for k in ("top", "wrist")}
     print("training reference frames loaded: top=%d wrist=%d"
           % (len(ref["top"]), len(ref["wrist"])))

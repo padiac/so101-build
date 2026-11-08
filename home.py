@@ -28,7 +28,7 @@ ASCII output only (the Windows console is GBK).
 
 Usage:
     python home.py --port COM7
-    python home.py --port COM7 --dataset datasets/so101_pickplace
+    python home.py --port COM7 --dataset datasets/put_one_in/so101_pickplace
 """
 
 import argparse
@@ -96,7 +96,7 @@ def target_pose(root: str):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", required=True)
-    ap.add_argument("--dataset", default="datasets/so101_pickplace")
+    ap.add_argument("--dataset", default="datasets/put_one_in/so101_pickplace")
     ap.add_argument("--fps", type=float, default=30.0)
     ap.add_argument("--max-step", type=float, default=1.5,
                     help="max units per tick per joint; keeps the move gentle")

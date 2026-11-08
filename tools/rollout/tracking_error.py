@@ -45,7 +45,7 @@ def report(label, act, st):
 ra, rs, _ = load("datasets/rollout_probe")
 report("ROLLOUT (policy driving)", ra, rs)
 
-ta, ts, tep = load("datasets/so101_v3")
+ta, ts, tep = load("datasets/put_one_in/so101_v3")
 m = tep == 0
 report("TRAINING episode 0 (teleop driving) -- control", ta[m], ts[m])
 

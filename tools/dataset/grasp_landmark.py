@@ -145,7 +145,7 @@ def grasp_frame(root, edf, e, move_px=25.0, step=2):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default="datasets/so101_v3")
+    ap.add_argument("--root", default="datasets/put_one_in/so101_v3")
     ap.add_argument("--episodes", type=int, default=12)
     ap.add_argument("--move-px", type=float, default=25.0)
     a = ap.parse_args()

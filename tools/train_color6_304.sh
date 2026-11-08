@@ -64,7 +64,7 @@ say "=== preparing data (CPU only, no GPU needed) ==="
 cp -f "$WIN/preflight_train.py" "$BASE/preflight_train.py" 2>/dev/null || true
 say "copying $SRC from the Windows side"
 rm -rf "$BASE/data/${SRC}_${TAG}"
-cp -r "$WIN/datasets/$SRC" "$BASE/data/${SRC}_${TAG}"
+cp -r "$(ls -d "$WIN"/datasets/*/"$SRC" "$WIN/datasets/$SRC" 2>/dev/null | head -1)" "$BASE/data/${SRC}_${TAG}"
 rm -rf "$BASE/data/${SRC}_${TAG}/clips"          # review clips are not training data
 
 say "preflight"

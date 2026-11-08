@@ -28,7 +28,7 @@ TASK = ROOT / "logs" / "test_task.txt"
 TASK.parent.mkdir(parents=True, exist_ok=True)
 TASK.write_text("", encoding="utf-8")
 os.environ["LIVE_TASK_FILE"] = str(TASK)
-os.environ["LIVE_HOME_DATASET"] = "datasets\\so101_v3"
+os.environ["LIVE_HOME_DATASET"] = "datasets\\put_one_in\\so101_v3"
 
 import numpy as np
 
@@ -69,7 +69,7 @@ print("  engine._task:", repr(engine._task))
 assert engine._task == "", "the --task default survived; the arm would start on it"
 
 import home as home_mod
-target = np.array(home_mod.target_pose("datasets/so101_v3")[0], dtype=float)
+target = np.array(home_mod.target_pose("datasets/put_one_in/so101_v3")[0], dtype=float)
 pose = target.copy()
 stuck_joint = None
 

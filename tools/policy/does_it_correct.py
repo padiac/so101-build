@@ -36,7 +36,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-DS = ROOT / "datasets" / "so101_v3"
+DS = ROOT / "datasets" / "put_one_in" / "so101_v3"
 FPS = 30
 SAMPLES = int(os.environ.get("SAMPLES", 4))
 EPISODES = int(os.environ.get("EPISODES", 4))

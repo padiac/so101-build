@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT / "tools" / "dataset"))
 import box_cubes as B                        # noqa: E402
 from aimed_at import grasp_frame             # noqa: E402
 
-DS = ROOT / "datasets" / "so101_color6"
+DS = ROOT / "datasets" / "take_one_out" / "so101_color6"
 EPISODES = int(os.environ.get("EPISODES", 20))
 SAMPLES = int(os.environ.get("SAMPLES", 4))
 LEADS = (9, 30)          # frames before the demonstrated closure: 0.3 s and 1 s

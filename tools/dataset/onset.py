@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
-ROOT = "datasets/so101_v3"
+ROOT = "datasets/put_one_in/so101_v3"
 THRESH = 3.0        # units of cumulative motion that count as "started"
 
 files = sorted(glob.glob(f"{ROOT}/data/**/*.parquet", recursive=True))

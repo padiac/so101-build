@@ -27,7 +27,8 @@ import torch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-DS = ROOT / "datasets" / os.environ.get("DATASET", "so101_emptybowl")
+_NAME = os.environ.get("DATASET", "so101_emptybowl")
+DS = next((ROOT / "datasets").glob(f"*/{_NAME}"), ROOT / "datasets" / _NAME)  # filed by task
 FPS = 30
 EPISODES = int(os.environ.get("EPISODES", 12))
 SAMPLES = int(os.environ.get("SAMPLES", 4))

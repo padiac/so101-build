@@ -83,7 +83,8 @@ from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
 
 for name in (sys.argv[1:] or DEFAULT):
     ckpt = resolve(name)
-    ds = ROOT / "datasets" / dataset_for(name.replace("\\", "/"))
+    _n = dataset_for(name.replace("\\", "/"))
+    ds = next((ROOT / "datasets").glob(f"*/{_n}"), ROOT / "datasets" / _n)  # filed by task
     info = json.loads((ds / "meta" / "info.json").read_text(encoding="utf-8"))
     ep = pd.concat([pd.read_parquet(f) for f in
                     sorted((ds / "meta" / "episodes").rglob("*.parquet"))],

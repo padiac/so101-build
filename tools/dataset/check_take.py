@@ -41,7 +41,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default="so101_v2_test")
     a = ap.parse_args()
-    root = os.path.join("datasets", a.name)
+    import glob
+    root = next(iter(glob.glob(os.path.join("datasets", "*", a.name))), os.path.join("datasets", a.name))  # filed by task
     if not os.path.isdir(root):
         raise SystemExit("no dataset at %s" % root)
 

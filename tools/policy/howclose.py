@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 JOINTS = ["sh_pan", "sh_lift", "elbow", "wr_flex", "wr_roll", "grip"]
-ROOT, ROLL, FPS, GRIP = "datasets/so101_v3", "datasets/rollout_probe", 30, 5
+ROOT, ROLL, FPS, GRIP = "datasets/put_one_in/so101_v3", "datasets/rollout_probe", 30, 5
 
 
 def load(root):

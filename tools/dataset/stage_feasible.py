@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
-ROOT, FPS, GRIP = "datasets/so101_v3", 30, 5
+ROOT, FPS, GRIP = "datasets/put_one_in/so101_v3", 30, 5
 J = ["sh_pan", "sh_lift", "elbow", "wr_flex", "wr_roll", "grip"]
 
 ds = LeRobotDataset("local/v2", root=ROOT)

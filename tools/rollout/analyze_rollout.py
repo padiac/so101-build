@@ -58,7 +58,7 @@ def sig_batch(imgs):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rollout", default="datasets/rollout_probe")
-    ap.add_argument("--train", default="datasets/so101_v3")
+    ap.add_argument("--train", default="datasets/put_one_in/so101_v3")
     ap.add_argument("--ckpt", default="policies/act_v3_100k")
     ap.add_argument("--n-action-steps", type=int, default=5)
     ap.add_argument("--samples", type=int, default=40)

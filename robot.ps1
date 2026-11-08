@@ -87,7 +87,7 @@ param(
     [string]$Policy   = "policies\act_v3rand_100k",
     # Where to read the start pose from, when the checkpoint's own training copy
     # has no local twin -- so101_c6pool_304_trim is the same recordings as
-    # datasets\so101_color6 with the instructions pooled, and only a person knows
+    # datasets\take_one_out\so101_color6 with the instructions pooled, and only a person knows
     # that. Whatever is named here is still checked against the checkpoint's own
     # statistics before the arm moves, so naming the wrong one still stops.
     [string]$HomeDataset = "",
@@ -198,6 +198,24 @@ function Invoke-NativeStrict {
     if ($script:LastNativeExit -ne 0) {
         throw ($args[1..($args.Count - 1)] -join ' ') + " failed with exit code $script:LastNativeExit"
     }
+}
+
+# Datasets are filed by task: datasets\<task>\<name>, e.g.
+# datasets\take_all_out\so101_emptybowl (see datasets\README.md). Everything
+# here still refers to a dataset by its bare name -- the name is what trained
+# policies remember in train_config.json -- and this finds the folder.
+# A name that exists nowhere yet (a new recording) gets datasets\<name>;
+# file it under its task folder afterwards.
+function Resolve-DatasetDir([string]$dsName) {
+    $base = Join-Path $PSScriptRoot "datasets"
+    $flat = Join-Path $base $dsName
+    if (Test-Path $flat) { return $flat }
+    foreach ($group in Get-ChildItem -Directory $base) {
+        if ($group.Name -eq 'rollouts') { continue }
+        $p = Join-Path $group.FullName $dsName
+        if (Test-Path $p) { return $p }
+    }
+    return $flat
 }
 Set-Location $PSScriptRoot
 $venv = Join-Path $PSScriptRoot ".venv-win\Scripts"
@@ -341,7 +359,7 @@ obot.ps1 record -SkipCamCheck ..." -ForegroundColor Yellow
         $cams = "{ top: {type: opencv, index_or_path: $topIdx, width: 640, height: 480, fps: $Fps, fourcc: MJPG, backend: 1400}, " +
                 "wrist: {type: opencv, index_or_path: $wristIdx, width: 640, height: 480, fps: $Fps, fourcc: MJPG, backend: 1400} }"
 
-        $root = Join-Path $PSScriptRoot "datasets\$Name"
+        $root = Resolve-DatasetDir $Name
 
         # LeRobotDataset.create uses mkdir(exist_ok=False), so a second run into
         # the same directory dies with FileExistsError. Make the two intents explicit.
@@ -483,9 +501,9 @@ obot.ps1 record -SkipCamCheck ..." -ForegroundColor Yellow
         $homeDs = $null
         if ($HomeDataset) {
             # Accept a bare dataset name as well as a path: "so101_emptybowl"
-            # means datasets\so101_emptybowl.
+            # means datasets\take_all_out\so101_emptybowl.
             if (-not (Test-Path $HomeDataset)) {
-                $byName = Join-Path (Join-Path $PSScriptRoot "datasets") $HomeDataset
+                $byName = Resolve-DatasetDir $HomeDataset
                 if (Test-Path $byName) { $HomeDataset = $byName }
             }
             if (-not (Test-Path $HomeDataset)) {
@@ -509,12 +527,13 @@ obot.ps1 record -SkipCamCheck ..." -ForegroundColor Yellow
                 # character before "trim" there is "o", not "_".
                 $dsName = ($rid -split '/')[-1] -replace '_notrim$','' -replace '_trim$','' -replace '_nostate$',''
                 # The training copy carries an episode count the local one does
-                # not: so101_color6_304_trim is built from datasets\so101_color6.
+                # not: so101_color6_304_trim is built from datasets\take_one_out\so101_color6.
                 # Try the full name, then drop trailing _<digits> groups.
                 $try = $dsName
                 while ($true) {
-                    if (Test-Path (Join-Path $PSScriptRoot ('datasets' + $sep + $try))) {
-                        $homeDs = 'datasets' + $sep + $try
+                    $tryDir = Resolve-DatasetDir $try
+                    if (Test-Path $tryDir) {
+                        $homeDs = $tryDir
                         break
                     }
                     if ($try -notmatch '_\d+$') { break }
@@ -805,21 +824,21 @@ obot.ps1 record -SkipCamCheck ..." -ForegroundColor Yellow
         Write-Host "put the arm where it should pass through on its way home," -ForegroundColor Cyan
         Write-Host "then this records that pose. It does not move the arm." -ForegroundColor Cyan
         Write-Host ""
-        Invoke-NativeStrict $py home.py --port $FOLLOWER --dataset ("datasets" + [IO.Path]::DirectorySeparatorChar + $Name) --save-waypoint
+        Invoke-NativeStrict $py home.py --port $FOLLOWER --dataset (Resolve-DatasetDir $Name) --save-waypoint
     }
     "audit" {
         # Cheap integrity pass. Run it after EVERY recording session: a crash
         # leaves info.json ahead of what was written, and the failure is silent
         # -- training just cannot load the dataset.
-        Invoke-Native $py tools/dataset/audit_episodes.py ("datasets/" + $Name)
+        Invoke-Native $py tools/dataset/audit_episodes.py (Resolve-DatasetDir $Name)
     }
     "clips" {
         # v3 packs many episodes per mp4, so there is nothing to double-click.
         # This cuts one clip per episode, cameras side by side, with the episode
         # number burned in so a bad take can be identified for -Action drop.
-        Invoke-Native $py tools/dataset/export_clips.py ("datasets/" + $Name) `
+        Invoke-Native $py tools/dataset/export_clips.py (Resolve-DatasetDir $Name) `
             --episodes $Episodes2 --scale $ClipScale
-        $dir = Join-Path $PSScriptRoot ("datasets" + [IO.Path]::DirectorySeparatorChar + $Name + [IO.Path]::DirectorySeparatorChar + "clips")
+        $dir = Join-Path (Resolve-DatasetDir $Name) "clips"
         Write-Host ""
         Write-Host "clips: $dir" -ForegroundColor Cyan
         if (Test-Path $dir) { explorer $dir }
@@ -835,7 +854,7 @@ obot.ps1 record -SkipCamCheck ..." -ForegroundColor Yellow
         # Only then is the old version moved aside. Skipping check 2 once emptied
         # a good dataset folder with nothing to put back.
         if ($Episodes2 -eq "all") { throw "drop needs -Episodes2, e.g. -Episodes2 ""77,80""" }
-        $src = Join-Path $PSScriptRoot ("datasets" + [IO.Path]::DirectorySeparatorChar + $Name)
+        $src = Resolve-DatasetDir $Name
         $dst = $src + "_kept"
         if (-not (Test-Path (Join-Path $src "meta/info.json"))) { throw "$src is not a dataset" }
         if (Test-Path $dst) { throw "$dst already exists -- move or delete it first" }
@@ -870,7 +889,7 @@ obot.ps1 record -SkipCamCheck ..." -ForegroundColor Yellow
             throw "$dst was not created -- source left untouched"
         }
         Write-Host ""
-        Invoke-Native $py tools/dataset/audit_episodes.py ("datasets/" + $Name + "_kept")
+        Invoke-Native $py tools/dataset/audit_episodes.py $dst
         if ($script:LastNativeExit -ne 0) {
             throw "the new dataset did not pass the audit -- source left untouched, result kept at $dst"
         }
@@ -894,7 +913,7 @@ obot.ps1 record -SkipCamCheck ..." -ForegroundColor Yellow
         Get-ChildItem -Force $dst | ForEach-Object { Move-Item -LiteralPath $_.FullName -Destination $src }
         Remove-Item -LiteralPath $dst
         Write-Host ""
-        Invoke-Native $py tools/dataset/audit_episodes.py ("datasets/" + $Name)
+        Invoke-Native $py tools/dataset/audit_episodes.py (Resolve-DatasetDir $Name)
         Write-Host ""
         Write-Host ("swapped in. previous version kept at " + $old) -ForegroundColor Green
         Write-Host "delete it once you are happy." -ForegroundColor Green

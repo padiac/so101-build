@@ -32,7 +32,7 @@ def sig(bgr):
 
 
 def train_sigs(key, n=40):
-    files = sorted(glob.glob(f"datasets/so101_v3/videos/observation.images.{key}/**/*.mp4",
+    files = sorted(glob.glob(f"datasets/put_one_in/so101_v3/videos/observation.images.{key}/**/*.mp4",
                             recursive=True))
     cap = cv2.VideoCapture(files[0])
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1000

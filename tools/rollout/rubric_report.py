@@ -102,7 +102,7 @@ def main(argv) -> int:
     session = argv[0] if argv else "s01"
     sdir = ROOT / "datasets" / "rollouts" / session
 
-    demo_ds = ROOT / "datasets" / "so101_color6"
+    demo_ds = ROOT / "datasets" / "take_one_out" / "so101_color6"
     all_eps = sorted(set(R.load(demo_ds)) - EXCLUDE)
     pick = set(all_eps[:: max(1, len(all_eps) // DEMO_SAMPLE)][:DEMO_SAMPLE])
     demo = score(demo_ds, pick)

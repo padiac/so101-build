@@ -38,7 +38,7 @@ WHY REBUILD RATHER THAN EDIT METADATA IN PLACE
 ASCII output only.
 
 Usage:
-    python trim_dataset.py --src datasets/so101_pickplace --dst datasets/so101_pickplace_trim
+    python trim_dataset.py --src datasets/put_one_in/so101_pickplace --dst datasets/so101_pickplace_trim
 """
 
 import argparse
@@ -54,7 +54,7 @@ KEEP_LEAD = 5       # frames of run-up to keep before the onset
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", default="datasets/so101_pickplace")
+    ap.add_argument("--src", default="datasets/put_one_in/so101_pickplace")
     ap.add_argument("--dst", default="datasets/so101_pickplace_trim")
     ap.add_argument("--repo-id", default="local/so101_pickplace_trim")
     ap.add_argument("--thresh", type=float, default=THRESH)
