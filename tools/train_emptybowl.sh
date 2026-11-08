@@ -53,7 +53,17 @@ TRIM=${TRIM:-1}
 # Episodes dropped before training. 11 stops a quarter of the way through;
 # 133 is 31 frames long -- a recording started by mistake. Broken recordings
 # are listed here rather than deleted from the recording itself.
-EXCLUDE=${EXCLUDE:-"[11,133]"}
+# Episodes marked "drop" in the review page (robot.ps1 review) are added: the
+# page writes them to datasets/take_all_out/so101_emptybowl.review.json.
+# Changing the list makes the incremental check below fall back to a full trim.
+REVIEW="${SRCDIR%/}.review.json"
+if [ -z "${EXCLUDE:-}" ]; then
+    if [ -f "$REVIEW" ]; then
+        EXCLUDE=$("$V/python" -c "import json,sys;print(json.dumps(sorted(set(json.load(open(sys.argv[1]))['drop'])|{11,133})).replace(' ',''))" "$REVIEW")
+    else
+        EXCLUDE="[11,133]"
+    fi
+fi
 # Trim only the episodes recorded since the last preparation and merge them
 # onto the trimmed copy already there. Re-trimming everything cost 2.5 h for
 # 130 episodes, and the old ones come out identical every time. Falls back to

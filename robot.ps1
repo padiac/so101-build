@@ -37,6 +37,7 @@
 #   .\robot.ps1 audit -Name so101_v3                    # dataset integrity check
 #   .\robot.ps1 clips -Name so101_v3 -Episodes2 "75-81" # cut clips to review by eye
 #   .\robot.ps1 drop  -Name so101_v3 -Episodes2 "77,80" # delete episodes (add -NoSwap to review first)
+#   .\robot.ps1 review -Name so101_emptybowl            # watch episodes one by one, mark bad ones (no arm needed)
 #   .\robot.ps1 progress                                # how far along is the WSL training run
 #   .\robot.ps1 log                                     # tail the training log (-Tail N)
 #   .\robot.ps1 eval -Live                              # instruction follows task.txt, changeable mid-run
@@ -45,7 +46,7 @@ param(
     [Parameter(Position = 0)]
     [ValidateSet("health", "scan", "teleop", "record", "eval", "ports",
                  "calibrate-follower", "calibrate-leader",
-                 "audit", "clips", "drop", "progress", "log", "waypoint")]
+                 "audit", "clips", "drop", "progress", "log", "waypoint", "review")]
     [string]$Action = "ports",
 
     [double]$MaxRel = 15,
@@ -224,6 +225,15 @@ $py = Join-Path $venv "python.exe"
 if (-not (Test-Path $py)) {
     Write-Host "Windows venv not found at $py" -ForegroundColor Red
     exit 1
+}
+
+# Browsing recorded data needs no arm, so it runs before the board checks.
+# Marks land in datasets\<task>\<name>.review.json; training skips the
+# episodes marked "drop". Nothing is deleted.
+if ($Action -eq "review") {
+    $reviewName = if ($PSBoundParameters.ContainsKey('Name')) { $Name } else { "so101_emptybowl" }
+    & $py tools/dataset/review_server.py $reviewName
+    exit $LASTEXITCODE
 }
 
 

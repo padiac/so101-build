@@ -58,6 +58,10 @@
 11-07 起按任务归档：`datasets\<任务>\<数据集>`，说明表在 `datasets/README.md`。
 名字没改（模型的 `train_config.json` 记着它们），所有命令照旧只写名字。
 
+挑数据：`.\robot.ps1 review -Name so101_emptybowl` 打开网页，一条一条看两路视频和关节曲线，
+自动提示（太短、太长、中途停顿、夹爪合的次数异常、抖）排在前面。标"删除"只写进
+`datasets\<任务>\<数据集>.review.json`，不删原始数据；`tools/train_emptybowl.sh` 训练时自动跳过这些条。
+
 | 任务文件夹 | 数据集 | 条数 | 内容 |
 |---|---|---|---|
 | `take_all_out` | **`so101_emptybowl`** | 201 | 把六个方块全拿出碗，一句固定指令。**第 11、133 条剔除** |
