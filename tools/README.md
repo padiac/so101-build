@@ -62,6 +62,19 @@ No robot needed.
 | `domain_gap.py` | Live camera appearance against the training frames |
 | `layout_ref.py` / `wrist_compare.py` / `grasp_view.py` | Contact sheets for judging by eye |
 
+## kinematics/ -- joint angles to gripper position, and back
+
+Uses the official SO-101 URDF in `urdf/so101/`, pinned to SO-ARM100 commit
+`5f6d2b8`. LeRobot's `RobotKinematics` needs placo, and placo has no Windows
+wheels, so `so101_kinematics.py` reimplements the same class in numpy.
+`use_in_lerobot()` swaps it into LeRobot's end-effector processors.
+
+| script | answers |
+|---|---|
+| `so101_kinematics.py` | FK, Jacobian, damped least squares IK. Run it directly for a self test |
+| `compare_with_placo.py` | Same answers as placo? Run it under WSL; the setup is in its header. Last run: FK identical to 1e-15, IK under 1 mm |
+| `check_fk_on_data.py` | Does the URDF match this arm? Fingertip height at every recorded grasp. Last run: grasps sit at z about 0.5 cm with 0.8 cm spread, and the floor tilts about 0.4 cm per 10 cm of reach, roughly a 2 degree pitch offset |
+
 ## camera/
 
 | script | answers |
