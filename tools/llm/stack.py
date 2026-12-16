@@ -38,7 +38,7 @@ HOLD_Z = 1.75           # finger tips this far above the cube's underside. At 0.
                         # at 2.2 so little of it is held that it slips out
 
 
-FAR = (28.3, -14.8)
+FAR, FAR6 = (28.3, -14.8), (31.9, -17.5)
 FIRM = 3.6              # a little more than cubes.py: about 21 % load, the alarm is at 25 %. 3.0 dropped one on the way
 
 
@@ -58,7 +58,7 @@ def reachable(x, y, zs, yaw, lean):
 
 def common_lean(c, yaw, at, z, travel):
     """Smallest lean that works both where the cube lies and on its layer."""
-    for lean in ((30, 35) if z > 13 else LEANS):
+    for lean in ((37,) if z > 17 else (30, 35) if z > 13 else LEANS):
         if reachable(c["x"], c["y"], (C.TABLE_Z + HOLD_Z, C.TABLE_Z + 7), yaw, lean) and reachable(*at, (z, travel), tangential(*at), lean):
             return lean
     return None
@@ -66,6 +66,8 @@ def common_lean(c, yaw, at, z, travel):
 
 def free_spot(others, at, z, travel):
     """The emptiest place on the table that the parked arm does not hide."""
+    if z > 17:                                             # sixth: 37 degrees, and the very edge of the reach
+        return FAR6
     if z > 13:                                             # fifth layer: 30 degrees of lean, which reaches the
         return FAR                                         # table only 26-32 cm out. Searching for it took minutes
     grid = [(x, y) for x in np.arange(21, 28, 1.0) for y in np.arange(-17, -8.5, 1.0) if not (x < 23.5 and y > -13)]
@@ -84,7 +86,13 @@ def tip_keep(x, y, z, yaw, lean, speed):
 
 
 def parked_view():
-    C.ready(); C.cmd("home"); return C.look_top()
+    C.ready(); C.cmd("home"); seen = C.look_top()
+    # the folded arm hides a patch beside it: swing it 15 degrees towards the bowl and look again
+    C.cmd("joints shoulder_lift=-60 elbow_flex=75 wrist_flex=80 speed=40"); C.cmd("joints shoulder_pan=5 speed=25")
+    for c, p in C.look_top("table").items():
+        if c not in seen or (seen[c]["where"] == "table" and p["score"] > seen[c]["score"]):
+            seen[c] = p
+    C.cmd("joints shoulder_pan=20 speed=25"); C.cmd("home"); return seen
 
 
 def centre(c, yaw, log):
@@ -202,7 +210,7 @@ def build(colors=None, high=3, on=None):
 
             def room(k):
                 return C.grasp_options(left[k], [p for o, p in left.items() if o != k])[0]["clear"]
-            z = C.BOWL_Z + level * LAYER + HOLD_Z; travel = max(z + 2.8, 9)
+            z = C.BOWL_Z + level * LAYER + HOLD_Z; travel = max(z + (2.8 if level < 5 else 2.0), 9)
 
             def square(c):
                 base = tangential(c["x"], c["y"]); return min((c["th"] + 90 * k for k in range(4)), key=lambda a: abs((a - base + 180) % 360 - 180)) % 360
@@ -236,7 +244,9 @@ def build(colors=None, high=3, on=None):
             print("gave up on layer", level + 1); break
         z = C.BOWL_Z + level * LAYER + h
         # climb on the table side, then cross over to the tower
-        tip(22, -5, travel, tangential(22, -5), lean, must=False)
+        side = (TOWER[0], -TOWER[1])                       # as far out as the tower, so it is reachable at the same lean
+        if tip(*side, travel, tangential(*side), lean, must=False)["result"] != "ok":
+            print("cannot climb to", round(travel, 1)); break
         if send("state")["gripper"] < C.HELD_MIN:
             print("dropped", color, "on the way", flush=True); table = {k: q for k, q in parked_view().items() if q["where"] == "table"}
             retry += 1
