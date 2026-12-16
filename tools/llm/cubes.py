@@ -124,7 +124,7 @@ def look_top(only=None):
                     break
                 x, y = g.unproject(u, z0 + SIZE / 2, **cam)[0]
                 pose, score = v.fit_cube(im, c, (x, y, 20), lambda x, y, th, z=z0: g.project(g.cube_corners(x, y, th, SIZE, z), **cam))
-            ok = np.hypot(pose[0] - BOWL[0], pose[1] - BOWL[1]) < 13 if inside else (-21 < pose[1] < -2 and 14 < pose[0] < 38)
+            ok = np.hypot(pose[0] - BOWL[0], pose[1] - BOWL[1]) < 13 if inside else (-22 < pose[1] < -2 and 9 < pose[0] < 42)
             if ok and score > 0.55:
                 cands.append((score, dict(x=pose[0], y=pose[1], th=pose[2], where="bowl" if inside else "table", px=np.round(u).tolist(), score=round(float(score), 2))))
         if cands:
@@ -197,6 +197,8 @@ def pick(color, cubes, yaw, log):
     """True if the cube is in the gripper, held clear of everything."""
     c = cubes[color]; z0 = (BOWL_Z if c["where"] == "bowl" else TABLE_Z) + c.get("level", 0) * LAYER
     others = [p for k, p in cubes.items() if k != color and p["where"] == c["where"] and not c.get("level")]
+    if send("state")["tip_cm"][2] < 9:                     # from the rest pose a straight line to the hover goes through the
+        ready()                                            # bowl's rim (elbow stalled on it on 2026-12-15): lift first
     cmd(f"grip pos={GRIP_OPEN}")
     # look from a little short of the cube: the fingers cover what is right below them
     back = 1.5
@@ -248,11 +250,36 @@ def place(where, cubes, yaw, log):
         t = tip_for(*s, yaw)
         if move(*t, 12, yaw, must=False)["result"] != "ok":
             continue
+        if WRIST["ok"] and occupied(s, z0):                # the top camera's list missed one: on 2026-12-15 a cube was
+            log.setdefault("slot_taken", []).append(s)     # set down on another and knocked it off the table
+            continue
         if move(*t, z0 + DROP[where], yaw, speed=40, trims=2, must=False)["result"] != "ok":
             continue
         let_go(log); r = move(*t, 11, yaw, must=False)
         return dict(x=float(s[0]), y=float(s[1]), th=yaw % 90, where=where)
+    if where == "table":                                   # every usual spot taken or unreachable: any free patch
+        there = [np.array([p["x"], p["y"]]) for p in cubes.values() if p["where"] == "table"]
+        grid = sorted([(x, y) for x in range(17, 33, 2) for y in range(-18, -6, 2)],
+                      key=lambda s: -min([np.linalg.norm(q - s) for q in there] + [12]))
+        for s in grid[:6]:
+            t = tip_for(*s, 90)
+            if move(*t, 12, 90, must=False)["result"] == "ok" and not (WRIST["ok"] and occupied(s, z0)) and \
+                    move(*t, z0 + DROP[where], 90, speed=40, trims=2, must=False)["result"] == "ok":
+                let_go(log); move(*t, 11, 90, must=False); return dict(x=float(s[0]), y=float(s[1]), th=0.0, where=where)
     raise ArmError("no reachable free spot")
+
+
+def occupied(spot, z0, clear=3.3):
+    """Does the wrist camera, from above the spot, see a cube within `clear` cm of it?"""
+    if cmd("snap wrist=1", must=False)["result"] != "ok":
+        return False
+    im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(list(send("state")["joints"].values())[:5]))
+    for c in v.COLORS:
+        for h in v.hulls(im, c, 1500)[:3]:
+            x, y = g.unproject_wrist(v.centroid(h), z0 + SIZE / 2, CAM["wrist"], T)
+            if math.hypot(x - spot[0], y - spot[1]) < clear:
+                return True
+    return False
 
 
 def ready():

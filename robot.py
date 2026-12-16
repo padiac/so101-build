@@ -36,6 +36,8 @@ There is a black bowl, the table to its right, and six cubes: red, yellow, green
 Every command prints JSON: {"ok": ..., "said": ..., "seconds": ..., "scene": {...}}. Each takes 20-120 s.
 
 How to work:
+- Commands are slow. Always give the PowerShell tool a timeout of 600000 ms and never run a command in
+  the background; wait for its result.
 - Start with .\\bot.ps1 look. Run one command at a time and read its result before the next.
 - A cube can only be taken from the top of a stack. To reach one underneath, move the ones above it
   to the table first.

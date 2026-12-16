@@ -96,6 +96,8 @@ def parked_view():
 
 
 def centre(c, yaw, log):
+    if send("state")["tip_cm"][2] < 9:
+        C.ready()
     """Nip the cube crosswise and let go. The fixed finger is where the arm says it
     is, so afterwards the cube's place along that direction is known to a
     millimetre or two, which no camera here gives. Returns the corrected cube."""
@@ -358,9 +360,34 @@ def square(c):
     return min((c["th"] + 90 * k for k in range(4)), key=lambda a: abs((a - base + 180) % 360 - 180)) % 360
 
 
+def measure_top(color, guess, z0, log):
+    """Hover above a cube with the empty hand and read it with the wrist camera:
+    (x, y, z0 of its underside), the layer corrected by up to one. None if not seen."""
+    if send("state")["tip_cm"][2] < 9:
+        C.ready()
+    for back in (1.5, 3.0):
+        yaw = tangential(*guess); t = C.tip_for(*guess, yaw, 0.3) - back * radial(*guess)
+        if C.move(*t, z0 + 9, yaw, trims=2, must=False)["result"] != "ok":
+            continue
+        C.cmd("snap wrist=1")
+        m = C.look_wrist(color, guess, z0, list(send("state")["joints"].values()), (-1, 0, 1))
+        if m:
+            p = m[0]; log.append(("wrist_top", color, round(p["x"], 2), round(p["y"], 2), "level", p["dlevel"], round(m[1], 1)))
+            return p["x"], p["y"], z0 + p["dlevel"] * LAYER, p["th"]
+    return None
+
+
 def place_on(color, c, at, z0, cubes):
     """Put a table cube down on whatever top is at `at`, whose upper face is at z0."""
-    log = []; yaw = square(c); z = z0 + HOLD_Z; travel = max(z + 2.8, 9)
+    log = []; under = cubes.get("_under")
+    if under:                                              # where the target really is, from right above it
+        m = measure_top(under, at, z0 - LAYER, log)
+        if m:
+            at, z0 = (m[0], m[1]), m[2] + LAYER
+    m = measure_top(color, (c["x"], c["y"]), C.TABLE_Z, log)   # and the cube to be carried, the same way
+    if m:
+        c = {**c, "x": m[0], "y": m[1], "th": m[3] % 90}
+    yaw = square(c); z = z0 + HOLD_Z; travel = max(z + 2.8, 9)
     lean = common_lean(c, yaw, np.array(at), z, travel)
     if lean is None:
         return False, f"{color} cannot be carried up there with one lean: move it nearer to the base first"
@@ -371,8 +398,11 @@ def place_on(color, c, at, z0, cubes):
     if tip(*side, travel, tangential(*side), lean, must=False)["result"] != "ok":
         C.ready(); return False, "cannot climb that high"
     done = put(*at, z0 + h, tangential(*at), lean, travel)
-    tip(20, -4, min(travel, 14), tangential(20, -4), lean, must=False); C.cmd("home")
-    return done is not None, f"put down {log + [done]}"
+    tip(20, -4, min(travel, 14), tangential(20, -4), lean, must=False)
+    m = measure_top(color, at, z0, log) if done is not None else None   # did it stay up there?
+    C.ready(); C.cmd("home")
+    ok = m is not None and abs(m[2] - z0) < 1 and math.hypot(m[0] - at[0], m[1] - at[1]) < 1.6
+    return ok, ("on top, checked from above" if ok else "not on top when checked from above") + f" {log + [done]}"
 
 
 def take_down(colors):

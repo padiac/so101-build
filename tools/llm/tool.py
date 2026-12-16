@@ -57,8 +57,8 @@ def look():
     # short of where it is; per layer the difference is known (stack.READ_SHORT).
     im = img; levels = {}                                 # the bowl half comes from the photo with the bowl in view
     for c, p in cubes.items():
-        if p["where"] != "bowl":
-            continue
+        if p["where"] != "bowl":                           # on the far table the sizes misled it (2026-12-15): flat
+            continue                                       # cubes came out as stacked
         best = None
         quads = [q for q, s in C.v.top_faces(im, c) if s > 0.85 and np.hypot(*(q.mean(0) - p["px"])) < 60]
         if not quads:
@@ -68,11 +68,13 @@ def look():
             err = abs(size - S.face_px(p["x"], p["y"], k))
             if best is None or err < best[0]:
                 best = (err, k)
-        if best[1] > 0:
+        if best[1] > 0 and p["where"] == "bowl":
             q = S.top_of(c, best[1], (p["x"] + S.READ_SHORT[best[1]][0], p["y"] + S.READ_SHORT[best[1]][1]), shot=im)
             best = (*best, q if q is not None else (p["x"], p["y"]))
         if best and best[1] > 0:
-            p["level"] = best[1]; p["x"], p["y"] = best[2][0], best[2][1]       # +-1: the wrist camera settles it before a grasp
+            p["level"] = best[1]
+            if len(best) > 2:
+                p["x"], p["y"] = best[2][0], best[2][1]       # +-1: the wrist camera settles it before a grasp
     annotate(img, cubes); C.cmd("home")
     keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items() if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in cubes.items()}
     SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep}))
@@ -102,11 +104,12 @@ def move(color, dest):
             return False, f"{color} must be on the table first (move {color} table)", cubes
         u = cubes[under]; level = u.get("level", 0) + 1
         z0 = (C.BOWL_Z if u["where"] == "bowl" else C.TABLE_Z) + level * S.LAYER
+        cubes["_under"] = under
         ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes)
-        after = look()
-        on = after.get(color)
-        done = ok and on is not None and on.get("level", 0) >= level and math.hypot(on["x"] - u["x"], on["y"] - u["y"]) < 2.5
-        return done, why if not done else f"{color} is on {under}", after
+        del cubes["_under"]; after = look()
+        if ok and color in after:                          # the wrist camera checked it: trust that over the top camera
+            after[color]["level"] = max(after[color].get("level", 0), level)
+        return ok, (f"{color} is on {under} (checked from above)" if ok else why), after
     src = c["where"]
     if c.get("level"):                                     # off the top of a stack: from above, after a close look
         o = C.grasp_options(c, []); ok = C.pick(color, cubes, o[0]["yaw"], log)
