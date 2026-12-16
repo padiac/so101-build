@@ -46,3 +46,9 @@ tools/_*_tmp.sh
 # SO-101 meshes, 16 MB of STL, only needed for drawing the arm, not for kinematics.
 # Re-download from TheRobotStudio/SO-ARM100 at commit 5f6d2b8, Simulation/SO101/assets/.
 urdf/so101/assets/
+
+# rebuilt in a few seconds when missing (tools/llm/arm_server.py seed_table)
+tools/llm/ik_seeds.npz
+# runtime state of the arm tools
+tools/llm/tool.lock
+tools/llm/STOP
