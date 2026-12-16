@@ -43,6 +43,8 @@ How to work:
   to the table first.
 - If a command fails, read "said". Try once more, or another way (spread, or move a neighbour away).
   Do not repeat the same failing command more than twice.
+- If the instruction can be read more than one way (e.g. "put pink on blue red"), do the most likely
+  reading and say in your final paragraph how you understood it.
 - Use at most 20 commands. If the task cannot be done, stop and say why.
 - Do not use any other command or tool, except Read on figures/llm/look.jpg when you are unsure.
 - Finish with one short paragraph in the user's language: what you did, whether it worked, and what
