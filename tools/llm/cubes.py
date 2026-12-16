@@ -39,7 +39,10 @@ BOWL = np.array([25.5, 7.8]); BOWL_R = 11.5                # centre and reach of
 TABLE_SLOTS = [(21, -9.5), (26, -9.5), (31, -9.5), (21, -15.5), (26, -15.5), (30.5, -15)]
 BOWL_SLOTS = [tuple(BOWL + 5.2 * np.array([math.cos(a), math.sin(a)])) for a in np.radians(range(0, 360, 60))] + [tuple(BOWL)]
 HOLD = 1.74                                                # cube centre to fixed finger surface when held
-GAP, GRIP_OPEN, GRIP_CLOSE, HELD_MIN = 5.1, 28, 7, 11      # cm between fingers when open; gripper units
+GAP, GRIP_OPEN, HELD_MIN = 5.1, 28, 11                     # cm between fingers when open; gripper units
+DROP = {"bowl": 3.0, "table": 2.2}                         # let go this high: the moving finger dips as it opens
+DIAGONAL = 20.5         # a cube held by its faces reads 16-18, across the corners 24
+SQUEEZE = 3             # held 3 units past contact: 18 % motor load. 5 trips the overload alarm (red light, limit 25 %)
 FAST, SLOW = 65, 28
 READY = (22, -4, 14, 90)
 
@@ -177,6 +180,15 @@ class Planner:
         return True
 
 
+def let_go(log):
+    """Open past the width being held and check that it happened. A cube held
+    across its corners reads 24; a fixed opening of 22 never released it."""
+    held = send("state")["gripper"]; r = cmd(f"grip pos={min(max(22, held + 5), 40):.1f}")
+    log["opened"] = [held, r["gripper"]]
+    if r["gripper"] < held + 3:
+        raise ArmError(f"gripper did not open: {held} -> {r['gripper']}")
+
+
 def pick(color, cubes, yaw, log):
     """True if the cube is in the gripper, held clear of everything."""
     c = cubes[color]; z0 = BOWL_Z if c["where"] == "bowl" else TABLE_Z
@@ -204,7 +216,15 @@ def pick(color, cubes, yaw, log):
         r = move(*t, z, yaw, speed=s, trims=3 if z < 3 else 1, must=False)
         if r["result"] != "ok":
             log["why"] = r["result"]; return False
-    r = cmd(f"grip pos={GRIP_CLOSE}"); tip = r["tip_cm"]
+    r = cmd(f"grip soft={SQUEEZE}")
+    if r["gripper"] > DIAGONAL:                            # caught across the corners: turn 45 degrees and close again
+        log["diagonal"] = r["gripper"]; move(*t, z0 + 2.4, yaw, speed=SLOW, must=False); cmd("grip pos=31")
+        for turn in (45, -45):
+            if wrist_ok(*tip_for(c["x"], c["y"], yaw + turn), yaw + turn) and \
+                    move(*tip_for(c["x"], c["y"], yaw + turn, gap), z0 + 1.0, yaw + turn, speed=SLOW, trims=3, must=False)["result"] == "ok":
+                yaw += turn; break
+        r = cmd(f"grip soft={SQUEEZE}")
+    tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
     r = move(tip[0], tip[1], 9.5, yaw, must=False)
     log["grip"] = r["gripper"]
     return r["gripper"] > HELD_MIN
@@ -220,9 +240,9 @@ def place(where, cubes, yaw, log):
         t = tip_for(*s, yaw)
         if move(*t, 12, yaw, must=False)["result"] != "ok":
             continue
-        if move(*t, z0 + 1.5, yaw, speed=40, trims=2, must=False)["result"] != "ok":
+        if move(*t, z0 + DROP[where], yaw, speed=40, trims=2, must=False)["result"] != "ok":
             continue
-        cmd("grip pos=22"); r = move(*t, 11, yaw, must=False)
+        let_go(log); r = move(*t, 11, yaw, must=False)
         return dict(x=float(s[0]), y=float(s[1]), th=yaw % 90, where=where)
     raise ArmError("no reachable free spot")
 
@@ -250,8 +270,11 @@ def run(direction, colors, brain=None, limit=None):
     brain = brain or Planner(); src, dst = ("bowl", "table") if direction == "out" else ("table", "bowl")
     log, t0 = [], time.time()
     if HELD_MIN < send("state")["gripper"] < 24:           # something left in the fingers from before
-        cmd(f"grip pos={GRIP_CLOSE}"); ready(); place("table", look_top("table"), 90, {})
-    cubes, before = scan(); print("seen:", {c: (p["where"], round(p["x"], 1), round(p["y"], 1)) for c, p in cubes.items()}, flush=True)
+        ready(); place("table", look_top("table"), 90, {})
+    cubes, before = scan(); missing = [c for c in v.COLORS if c not in cubes]
+    if missing:
+        print("not visible anywhere:", missing, flush=True)
+    print("seen:", {c: (p["where"], round(p["x"], 1), round(p["y"], 1)) for c, p in cubes.items()}, flush=True)
     fails, checked = {}, False; t0 = time.time()
     while True:
         want = [c for c, p in cubes.items() if p["where"] == src and (colors == "all" or c in colors) and fails.get(c, 0) < 3]
@@ -285,6 +308,10 @@ def run(direction, colors, brain=None, limit=None):
         e["sec"] = round(time.time() - t, 1); log.append(e); print(json.dumps(e), flush=True)
     if not checked:
         total = time.time() - t0; cubes, after = scan()
+    for e in log:                                          # leaving the source is not enough: is it where it should be?
+        at = cubes.get(e["color"], {}).get("where", "not visible")
+        if e["ok"] and at != dst:
+            e["ok"], e["why"] = False, f"ended up: {at}"; print(f"{e['color']}: {e['why']}", flush=True)
     stamp = time.strftime("%m%d_%H%M%S"); (OUT / "runs").mkdir(exist_ok=True)
     cv2.imwrite(str(OUT / "runs" / f"{stamp}_{brain.name}_{direction}.jpg"), np.hstack([before, after])); left = [c for c, p in cubes.items() if p["where"] == src and (colors == "all" or c in colors)]
     print(f"{sum(e['ok'] for e in log)} moved in {total:.0f} s, {len(log)} attempts, still in {src}: {left or 'none'}", flush=True)
@@ -293,12 +320,40 @@ def run(direction, colors, brain=None, limit=None):
     return log, left
 
 
+def stir(times=3, seed=None):
+    """Push the cubes in the bowl into a random heap with the closed gripper."""
+    rng = np.random.default_rng(seed); cmd("grip pos=1")
+    for _ in range(times):
+        ready(); cs = [np.array([p["x"], p["y"]]) for p in look_top("bowl").values()]
+        if len(cs) < 2:
+            return
+        ring = [BOWL + r * unit(a) for a in range(0, 360, 15) for r in (6.5, 7.5)]
+        ring = [p for p in ring if min(np.linalg.norm(p - c) for c in cs) > 3.4]
+        if not ring:
+            return
+        a = ring[rng.integers(len(ring))]; far = max(cs, key=lambda c: np.linalg.norm(c - a) * rng.uniform(.5, 1)); b = BOWL + 0.45 * (far - BOWL) + rng.uniform(-1.5, 1.5, 2)
+        if move(*a, 8, 90, must=False)["result"] != "ok" or move(*a, BOWL_Z + 1.4, 90, speed=40, must=False)["result"] != "ok":
+            continue
+        move(*b, BOWL_Z + 1.4, 90, speed=30, trims=0, must=False); p = send("state")["tip_cm"]; move(p[0], p[1], 9, 90, must=False)
+
+
 if __name__ == "__main__":
     sys.argv = [a for a in sys.argv if a != "--top-only"]
     if sys.argv[1] == "look":
         for c, p in scan()[0].items():
             print(f"{c:7s} {p['where']:5s} x {p['x']:.1f} y {p['y']:.1f} angle {p['th']:.0f} px {p['px']} score {p['score']}")
         send("home")
+    elif sys.argv[1] == "bench":                           # bench ROUNDS: heap -> all out -> all in -> heap ...
+        for k in range(int(sys.argv[2])):
+            while max(send("state")["temp"] or [0]) > 52:
+                send("home"); time.sleep(30)
+            print(f"== round {k + 1}, motors {send('state')['temp']}", flush=True)
+            for what in ("out", "in"):
+                run(what, "all")
+            stir()
+        send("home")
+    elif sys.argv[1] == "stir":
+        stir(); send("home")
     else:
         try:
             run(sys.argv[1], sys.argv[2] if sys.argv[2] == "all" else sys.argv[2].split(","),

@@ -16,6 +16,8 @@ process turns them into joint motion and refuses what would hurt the arm.
                                      A held cube's centre is 1.74 cm from the tip
                                      point, opposite to yaw
     POST /grip  {pos}                0 closed .. 40 open
+    POST /grip  {soft: 3}            close until contact, then hold 3 units tighter
+    GET  /effort                     gripper load (%) and alarm byte
     POST /joints {shoulder_pan:..}   named joints, degrees
     POST /home                       fold up, then go to the rest pose
     POST /stop, /resume, /quit       freeze with torque on / clear / park and exit
@@ -25,7 +27,7 @@ below FLOOR, and a stall check that freezes the arm when a joint falls behind
 its command (on 2026-10-16 a stalled elbow tripped and killed the power supply).
 Creating a file named STOP next to this script freezes the arm too.
 """
-import argparse, json, sys, threading, time
+import argparse, json, os, sys, threading, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -117,7 +119,7 @@ class Cam(threading.Thread):
             bad += 1; time.sleep(0.05)
             if bad > 10:
                 self.drops += 1; print(f"[cam {self.i}] stream lost, reopening", flush=True)
-                self.c.release(); time.sleep(0.5); self.open(); bad = 0
+                self.c.release(); time.sleep(0.5 if self.drops < 10 else 10); self.open(); bad = 0
 
 
 def finger_visible(f):
@@ -143,6 +145,32 @@ class Arm(threading.Thread):
         o = self.dev.get_observation()
         return np.array([o[n + ".pos"] for n in NAMES], float)
 
+    def gripper_effort(self):
+        """(load %, alarm byte) of the gripper motor. Bit 5 of the alarm is overload,
+        the one that makes its red light blink: over 25 % load for too long."""
+        with self.lock:
+            b = self.dev.bus
+            load = int(b.read("Present_Load", "gripper", normalize=False, num_retry=3))
+            self.raw = (load, int(b.read("Present_Current", "gripper", normalize=False, num_retry=3)), int(b.read("Torque_Limit", "gripper", normalize=False, num_retry=3)))
+            try:
+                alarm = int(b.read("Status", "gripper", normalize=False, num_retry=3))
+            except Exception:
+                alarm = -1
+        return round(abs(load) / 10, 1), alarm                # already decoded to a signed number
+
+    def close_soft(self, squeeze):
+        """Close until something stops the fingers, then hold with a light squeeze."""
+        stuck = 0
+        while not self.frozen and self.goal[5] > 0.5:
+            g = self.goal.copy(); g[5] = max(0.0, g[5] - 1.0); self.goal = g
+            time.sleep(1 / HZ)
+            stuck = stuck + 1 if self.q[5] - self.cmd[5] > 4 else 0
+            if stuck >= 4:
+                break
+        time.sleep(0.15); g = self.goal.copy()
+        if self.q[5] > 3 and not self.frozen:
+            g[5] = max(0.0, self.q[5] - squeeze); self.goal = g; time.sleep(0.2)
+
     def freeze(self, why):
         self.frozen, self.event = True, time.strftime("%H:%M:%S ") + why
         self.cmd[:5] = self.q[:5]; self.goal = self.cmd.copy()
@@ -156,8 +184,13 @@ class Arm(threading.Thread):
                 with self.lock:
                     if time.time() - checked > 10:
                         checked = time.time()
-                        T = self.dev.bus.sync_read("Present_Temperature", normalize=False, num_retry=3)
-                        self.temp = [int(T[n]) for n in NAMES]
+                        # the bus sometimes returns one corrupt value (33, 67, 33): believe
+                        # a high reading only if an immediate second one agrees
+                        for _ in range(2):
+                            T = self.dev.bus.sync_read("Present_Temperature", normalize=False, num_retry=3)
+                            self.temp = [int(T[n]) for n in NAMES]
+                            if max(self.temp) < HOT:
+                                break
                         if max(self.temp) >= HOT and not self.frozen:
                             self.freeze(f"motor hot: {self.temp}")
                     self.q = self.read()
@@ -249,9 +282,12 @@ def main():
                 "gripper": round(float(arm.q[5]), 1), "temp": arm.temp, "frozen": arm.frozen, "event": arm.event}
 
     def home():
+        rest = REST.copy()
+        if 10 < arm.q[5] < 24 and arm.q[5] - arm.cmd[5] > 2:   # holding something: do not squeeze harder
+            rest[5] = arm.cmd[5]
         g = arm.cmd.copy(); g[1], g[2] = min(g[1], -40), min(max(g[2], 20), 60); g[3] = 80; arm.go(g, 40)
-        g[4] = REST[4]; g[5] = REST[5]; arm.go(g, 50)
-        arm.go(REST, 40)
+        g[4] = rest[4]; g[5] = rest[5]; arm.go(g, 50)
+        arm.go(rest, 40)
 
     def handle(path, b):
         r = "ok"
@@ -272,8 +308,15 @@ def main():
             r = arm.line(float(b["x"]), float(b["y"]), float(b["z"]), float(b.get("yaw", 90)), float(b.get("speed", 30)),
                          trims=int(b.get("trims", 4)))
         elif path == "/grip":
+            if b.get("soft"):
+                arm.close_soft(float(b["soft"]))
+                load, alarm = arm.gripper_effort()
+                return {"result": "ok" if not arm.frozen else "frozen: " + arm.event, "load": load, "alarm": alarm, **state()}
             g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), LO[5], HI[5]); arm.go(g, wait=3)
             time.sleep(0.3)
+        elif path == "/effort":
+            load, alarm = arm.gripper_effort()
+            return {"result": "ok", "load": load, "alarm": alarm, "raw_load_current_limit": arm.raw, **state()}
         elif path == "/joints":
             g = arm.goal.copy()
             for k, v in b.items():
@@ -291,7 +334,11 @@ def main():
             STOPFILE.unlink(missing_ok=True); arm.goal = arm.cmd.copy(); arm.late[:] = 0
             arm.frozen, arm.event = False, ""
         elif path == "/quit":
-            home(); arm.alive = False; time.sleep(0.2); arm.dev.disconnect()
+            home(); arm.alive = False; time.sleep(0.2)
+            try:
+                arm.dev.disconnect()
+            except Exception as e:                          # an overloaded gripper refuses the write
+                print("[quit]", e, flush=True); r = "parked, but a motor refused to switch off"
             threading.Thread(target=srv.shutdown).start()
         elif path != "/state":
             r = "unknown command"
@@ -316,6 +363,7 @@ def main():
     srv = HTTPServer(("127.0.0.1", a.http), H)
     print("ready", json.dumps(state()), flush=True)
     srv.serve_forever()
+    sys.stdout.flush(); os._exit(0)                         # camera threads would keep the process and the port
 
 
 if __name__ == "__main__":
