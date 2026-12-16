@@ -71,3 +71,14 @@ def face_pose(q, cam, size, z0):
     a = np.degrees(np.arctan2(e[:, 1], e[:, 0])); w = np.linalg.norm(e, axis=1)
     th = np.degrees(np.angle((w * np.exp(4j * np.radians(a))).sum())) / 4
     return float(P[:, 0].mean()), float(P[:, 1].mean()), float(th % 90)
+
+
+def unproject_wrist(px, z, cam, T):
+    """Pixel of the wrist camera -> x, y (cm) on the plane at height z, given the gripper pose T (m)."""
+    R = cv2.Rodrigues(np.asarray(cam["rvec"], float))[0]; t = np.asarray(cam["t"], float)
+    d = (np.atleast_2d(px) - cam.get("centre", (320, 240))) / cam["f"]; u = d.copy()
+    for _ in range(20):
+        u = d / (1 + cam["k1"] * (u ** 2).sum(1, keepdims=True))
+    o_g = -R.T @ t; r_g = np.c_[u, np.ones(len(u))] @ R                # in the gripper frame, cm
+    o = T[:3, :3] @ o_g + T[:3, 3] * 100; r = r_g @ T[:3, :3].T
+    return (o + r * ((z - o[2]) / r[:, 2:3]))[0, :2]

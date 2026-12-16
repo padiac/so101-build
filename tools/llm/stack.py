@@ -169,13 +169,40 @@ def put(x, y, z, yaw, lean, travel, gap=0.25):
     return dict(touch=touch, sprang=drop)                                             # how far the arm sprang down on release: it was pressing
 
 
-def top_of(color, level, guess):
-    """Centre of the cube that should be on this level, or None if it is not there."""
-    C.cmd("snap top=1"); im = cv2.imread(str(C.OUT / "top.jpg")); z = C.BOWL_Z + level * LAYER; cam = C.CAM["top"]
+def side_px(q):
+    return float(np.mean(np.linalg.norm(np.diff(np.vstack([q, q[:1]]), axis=0), axis=1)))
+
+
+CAM_HEIGHT = 51.0       # cm above the table, from how much bigger tower tops look
+
+
+def face_px(x, y, level):
+    """Expected side, in pixels, of the upper face of a cube on this layer at x, y."""
+    q = g.project(g.cube_corners(x, y, 0, C.SIZE, C.BOWL_Z), **C.CAM["top"])[[4, 5, 7, 6]]
+    h = (level + 1) * LAYER
+    return side_px(q) * (CAM_HEIGHT - C.SIZE) / (CAM_HEIGHT - h)
+
+
+# How far towards the base the top camera misreads a cube on each layer (cm, x and y),
+# measured on towers of known place. It is right at table height only.
+READ_SHORT = [(0, 0), (0.7, 0.1), (2.4, 0.1), (3.8, 1.2), (4.4, 1.2), (6.3, 2.0)]
+
+
+def top_of(color, level, guess, shot=None):
+    """Centre of the cube that should be on this level, or None if it is not there.
+    With shot (a photo already taken) nothing moves and the result also carries the
+    size of the upper face in pixels."""
+    if shot is None:
+        C.cmd("snap top=1"); im = cv2.imread(str(C.OUT / "top.jpg"))
+    else:
+        im = shot
+    z = C.BOWL_Z + level * LAYER; cam = C.CAM["top"]
     P = lambda x, y, th: g.project(g.cube_corners(x, y, th, C.SIZE, z), **cam)
-    cands = [(g.face_pose(q, cam, C.SIZE, z), s) for q, s in v.top_faces(im, color) if s > 0.85]
-    cands += [(v.fit_cube(im, color, (*guess, 20), P))]
-    cands = [(p, s) for p, s in cands if math.hypot(p[0] - guess[0], p[1] - guess[1]) < 1.8 + 0.8 * level and s > 0.45]   # the camera was calibrated at table height and drifts with level
+    cands = [((*g.face_pose(q, cam, C.SIZE, z), side_px(q)), s) for q, s in v.top_faces(im, color) if s > 0.85]
+    if shot is None:
+        cands += [(v.fit_cube(im, color, (*guess, 20), P))]
+    dx, dy = READ_SHORT[level]; cands = [((p[0] + dx, p[1] + dy, *p[2:]), s) for p, s in cands]
+    cands = [(p, s) for p, s in cands if math.hypot(p[0] - guess[0], p[1] - guess[1]) < 2.5 and s > 0.45]
     return max(cands, key=lambda k: k[1])[0] if cands else None
 
 
@@ -278,6 +305,74 @@ def build(colors=None, high=3, on=None):
     n = len(used) if pos is not None or (on and len(used) == len(on)) else 0
     print(f"tower of {n} standing, {time.time() - t0:.0f} s, {' < '.join(used)}" if n else f"fell when placing layer {len(used)}", flush=True)
     return n
+
+
+SIDE, DOWN_LEAN = 75, -15    # fingers held out flat to reach a high layer, and tilted back the same 90 degrees to
+                             # put the cube down level on the table (the user's way of placing layer 6 by hand)
+
+
+def radial(x, y):
+    r = np.array([x - BASE_X, y]); return r / np.linalg.norm(r)
+
+
+def peek(color, z0, log):
+    """Where the wrist camera sees this cube, standing on z0. None if it does not."""
+    C.cmd("snap wrist=1")
+    m = C.look_wrist(color, None, z0, list(send("state")["joints"].values()))
+    if m:
+        log.append(("peek_err_px", round(m[1], 1)))
+        return m[0]
+
+
+def take_side(color, level, guess, spot, log, side=SIDE):
+    """Take the cube on this layer off sideways, the fingers held out flat, and set
+    it down on the table at spot. Returns True when it is down there."""
+    z = C.BOWL_Z + level * LAYER + LAYER / 2; yaw0 = tangential(*guess)
+    def pose(c, yaw, back, gap, dz=0.0):
+        return np.array(c[:2]) + (C.HOLD + gap) * C.unit(yaw) - back * radial(*c[:2]), z + dz
+    C.ready(); C.cmd(f"grip pos={C.GRIP_OPEN + 4}")
+    t, zz = pose(guess, yaw0, 8, 0.8, 2.0)
+    if tip(*t, zz, yaw0, side, speed=40, trims=2, must=False)["result"] != "ok":
+        log.append("approach out of reach"); return False
+    c = peek(color, z - LAYER / 2, log)
+    if c:
+        log.append(("wrist_says", round(c["x"], 2), round(c["y"], 2), "guess", round(guess[0], 2), round(guess[1], 2)))
+        guess = (c["x"], c["y"]); yaw0 = min((c["th"] + 90 * k for k in range(4)), key=lambda a: abs((a - tangential(c["x"], c["y"]) + 180) % 360 - 180)) % 360
+    t, zz = pose(guess, yaw0, 8, 0.8); tip(*t, zz, yaw0, side, speed=25, trims=2)
+    t, zz = pose(guess, yaw0, 0, 0.8); tip(*t, zz, yaw0, side, speed=12, trims=3)
+    r = C.cmd(f"grip soft={FIRM}"); log.append(("grip", r["gripper"]))
+    if not C.HELD_MIN < r["gripper"] < C.DIAGONAL:
+        C.cmd(f"grip pos={C.GRIP_OPEN + 4}"); tip(*pose(guess, yaw0, 8, 0.8)[0], zz, yaw0, side, speed=12, trims=0, must=False); return False
+    h = r["tip_cm"]; tip_keep(h[0], h[1], h[2] + 1.0, yaw0, side, 10)     # lift it off the one below
+    b = np.array(h[:2]) - 8 * radial(*h[:2]); tip_keep(*b, h[2] + 1.0, yaw0, side, 15)
+    w = tangential(*spot); p = C.tip_for(*spot, w)
+    tip(18, -6, 12, tangential(18, -6), 30, speed=40, must=False)
+    tip(*p, C.TABLE_Z + 6, w, DOWN_LEAN, speed=40, trims=1); tip(*p, C.TABLE_Z + HOLD_Z + 0.35, w, DOWN_LEAN, speed=20, trims=3)
+    C.let_go({}); tip(*p, C.TABLE_Z + 7, w, DOWN_LEAN, speed=30, trims=0, must=False)
+    return True
+
+
+def square(c):
+    """Of the four jaw directions that fit this cube, the one closest to square to the arm."""
+    base = tangential(c["x"], c["y"])
+    return min((c["th"] + 90 * k for k in range(4)), key=lambda a: abs((a - base + 180) % 360 - 180)) % 360
+
+
+def place_on(color, c, at, z0, cubes):
+    """Put a table cube down on whatever top is at `at`, whose upper face is at z0."""
+    log = []; yaw = square(c); z = z0 + HOLD_Z; travel = max(z + 2.8, 9)
+    lean = common_lean(c, yaw, np.array(at), z, travel)
+    if lean is None:
+        return False, f"{color} cannot be carried up there with one lean: move it nearer to the base first"
+    c = centre(c, yaw, log); h = grab(c, yaw, lean, log)
+    if h is None:
+        C.ready(); return False, f"could not pick up {color}: {log}"
+    side = (TOWER[0], -TOWER[1])
+    if tip(*side, travel, tangential(*side), lean, must=False)["result"] != "ok":
+        C.ready(); return False, "cannot climb that high"
+    done = put(*at, z0 + h, tangential(*at), lean, travel)
+    tip(20, -4, min(travel, 14), tangential(20, -4), lean, must=False); C.cmd("home")
+    return done is not None, f"put down {log + [done]}"
 
 
 def take_down(colors):

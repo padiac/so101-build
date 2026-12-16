@@ -1,0 +1,159 @@
+r"""The arm's skills, one command each, for a language model to call.
+
+    bot look                     what is where; also writes figures/llm/look.jpg
+    bot move red table           take red out of the bowl (or off a stack) onto the table
+    bot move red bowl            put red into the bowl
+    bot move red on:blue         put red on top of blue (blue may itself be on a stack)
+    bot stack blue,red,green     build a tower in the bowl from table cubes, bottom first
+    bot spread                   push the cubes in the bowl apart
+    bot home                     park the arm
+
+Every command prints one JSON object: ok, what happened, and the scene after it.
+arm_server.py must be running. Only one command at a time (a lock file enforces it).
+"""
+import json
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE)]
+import cubes as C  # noqa: E402
+import stack as S  # noqa: E402
+from arm import send  # noqa: E402
+
+LOCK = HERE / "tool.lock"
+C.WRIST["ok"] = True
+
+
+def scene(cubes):
+    return {c: {"where": p["where"], "x": round(p["x"], 1), "y": round(p["y"], 1), **({"level": p["level"]} if p.get("level") else {})}
+            for c, p in sorted(cubes.items())}
+
+
+SEEN = HERE.parents[1] / "figures" / "llm" / "seen.json"
+
+
+def recent():
+    """The scene the previous command ended with, if nothing has moved since (two minutes at most)."""
+    try:
+        d = json.loads(SEEN.read_text())
+        if time.time() - d["t"] < 120 and np.allclose(d["joints"], list(send("state")["joints"].values()), atol=1.5):
+            return {c: {**p, "px": p.get("px")} for c, p in d["cubes"].items()}
+    except (OSError, ValueError, KeyError):
+        pass
+    return look()
+
+
+def look():
+    """Both sides in view, plus which cubes stand on others."""
+    cubes, img = C.scan()
+    # A cube on top of another shows a bigger upper face, and the top camera reads it
+    # short of where it is; per layer the difference is known (stack.READ_SHORT).
+    im = img; levels = {}                                 # the bowl half comes from the photo with the bowl in view
+    for c, p in cubes.items():
+        if p["where"] != "bowl":
+            continue
+        best = None
+        quads = [q for q, s in C.v.top_faces(im, c) if s > 0.85 and np.hypot(*(q.mean(0) - p["px"])) < 60]
+        if not quads:
+            continue
+        size = S.side_px(quads[0])
+        for k in range(0, 6):
+            err = abs(size - S.face_px(p["x"], p["y"], k))
+            if best is None or err < best[0]:
+                best = (err, k)
+        if best[1] > 0:
+            q = S.top_of(c, best[1], (p["x"] + S.READ_SHORT[best[1]][0], p["y"] + S.READ_SHORT[best[1]][1]), shot=im)
+            best = (*best, q if q is not None else (p["x"], p["y"]))
+        if best and best[1] > 0:
+            p["level"] = best[1]; p["x"], p["y"] = best[2][0], best[2][1]       # +-1: the wrist camera settles it before a grasp
+    annotate(img, cubes); C.cmd("home")
+    keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items() if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in cubes.items()}
+    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep}))
+    return cubes
+
+
+def annotate(img, cubes):
+    for c, p in cubes.items():
+        u = p.get("px")
+        if u:
+            cv2.putText(img, f"{c}{' L' + str(p['level'] + 1) if p.get('level') else ''}", (int(u[0]) - 20, int(u[1]) - 22), 0, 0.5, (0, 255, 255), 2)
+    cv2.imwrite(str(C.OUT / "look.jpg"), img)
+
+
+def move(color, dest):
+    cubes = recent(); log = {}
+    if color not in cubes:
+        return False, f"{color} not seen", cubes
+    c = cubes[color]
+    if dest == c["where"] and not c.get("level"):
+        return True, f"{color} is already in the {dest}", cubes
+    if dest.startswith("on:"):
+        under = dest[3:]
+        if under not in cubes:
+            return False, f"{under} not seen", cubes
+        if c["where"] != "table":
+            return False, f"{color} must be on the table first (move {color} table)", cubes
+        u = cubes[under]; level = u.get("level", 0) + 1
+        z0 = (C.BOWL_Z if u["where"] == "bowl" else C.TABLE_Z) + level * S.LAYER
+        ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes)
+        after = look()
+        on = after.get(color)
+        done = ok and on is not None and on.get("level", 0) >= level and math.hypot(on["x"] - u["x"], on["y"] - u["y"]) < 2.5
+        return done, why if not done else f"{color} is on {under}", after
+    src = c["where"]
+    if c.get("level"):                                     # off the top of a stack: from above, after a close look
+        o = C.grasp_options(c, []); ok = C.pick(color, cubes, o[0]["yaw"], log)
+    else:
+        o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == src])
+        if not o:
+            return False, f"no way to grip {color} without hitting a neighbour", cubes
+        ok = C.pick(color, cubes, o[0]["yaw"], log)
+    if not ok:
+        C.ready(); return False, f"could not pick up {color}: {log}", look()
+    C.place(dest, cubes, 90, log); C.ready()
+    after = look(); ok = color in after and after[color]["where"] == dest
+    return ok, f"{color} moved to the {dest}" if ok else f"{color} ended up {after.get(color, {}).get('where', 'out of sight')}", after
+
+
+def main():
+    if LOCK.exists() and time.time() - LOCK.stat().st_mtime < 600:
+        print(json.dumps({"ok": False, "said": "another command is running"})); return 1
+    LOCK.write_text(str(os.getpid()))
+    t0 = time.time(); cmd = sys.argv[1] if len(sys.argv) > 1 else "look"
+    try:
+        if send("state")["frozen"]:
+            ok, said, cubes = False, "the arm is stopped: " + send("state")["event"], {}
+        elif cmd == "look":
+            cubes = look(); ok, said = True, "see figures/llm/look.jpg"
+        elif cmd == "move":
+            ok, said, cubes = move(sys.argv[2], sys.argv[3])
+        elif cmd == "stack":
+            n = S.build(colors=sys.argv[2].split(",")); cubes = look(); ok, said = n == len(sys.argv[2].split(",")), f"tower of {n}"
+        elif cmd == "spread":
+            C.stir(); cubes = look(); ok, said = True, "pushed the cubes in the bowl around"
+        elif cmd == "state":
+            r = send("state"); cubes = {}; ok, said = True, f"arm at {r['tip_cm']}, gripper {r['gripper']}"
+        elif cmd == "home":
+            send("home"); cubes = {}; ok, said = True, "parked"
+        else:
+            ok, said, cubes = False, f"unknown command {cmd}", {}
+    except (C.ArmError, SystemExit) as e:
+        ok, said, cubes = False, f"stopped: {e}", {}
+    finally:
+        LOCK.unlink(missing_ok=True)
+    s = send("state")
+    if not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
+        C.ready(); send("home")
+    print(json.dumps({"ok": ok, "said": said, "seconds": round(time.time() - t0), "scene": scene(cubes)}, ensure_ascii=False))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

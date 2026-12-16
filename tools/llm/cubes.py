@@ -40,6 +40,7 @@ TABLE_SLOTS = [(21, -15.5), (26, -9.5), (31, -9.5), (26, -15.5), (30.5, -15), (2
 BOWL_SLOTS = [tuple(BOWL + 5.2 * np.array([math.cos(a), math.sin(a)])) for a in np.radians(range(0, 360, 60))] + [tuple(BOWL)]
 HOLD = 1.74                                                # cube centre to fixed finger surface when held
 GAP, GRIP_OPEN, HELD_MIN = 5.1, 28, 11                     # cm between fingers when open; gripper units
+LAYER = 3.42            # one cube's height on top of another
 DROP = {"bowl": 3.0, "table": 2.2}                         # let go this high: the moving finger dips as it opens
 DIAGONAL = 20.5         # a cube held by its faces reads 16-18, across the corners 24
 SQUEEZE = 3             # held 3 units past contact: 18 % motor load. 5 trips the overload alarm (red light, limit 25 %)
@@ -134,16 +135,19 @@ def look_top(only=None):
 BOWL_PX = np.array([[207, 190], [268, 128], [360, 119], [436, 164], [457, 250], [403, 332], [292, 348], [213, 283]], np.float32)
 
 
-def look_wrist(color, guess, z0, joints):
+def look_wrist(color, guess, z0, joints, levels=(0,)):
+    """Cube pose from the wrist photo. With several levels (layer offsets from z0),
+    the one that explains the outline best wins and is returned as "dlevel"."""
     im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(joints[:5])); best = None
-    for h in v.hulls(im, color, 2500)[:2]:
+    for h, dl in [(h, dl) for h in v.hulls(im, color, 2500)[:2] for dl in levels]:
         w = np.ones(16)
         if h[:, 1].max() > 325 or h[:, 0].min() < 4 or h[:, 0].max() > 635 or h[:, 1].min() < 3:
             continue
-        (x, y, th), err = g.locate(h, CAM["wrist"], SIZE, z0, guess, T, w)
+        g0 = guess if guess is not None else g.unproject_wrist(v.centroid(h), z0 + SIZE / 2, CAM["wrist"], T)
+        (x, y, th), err = g.locate(h, CAM["wrist"], SIZE, z0 + dl * LAYER, g0, T, w)
         if best is None or err < best[1]:
-            best = (dict(x=x, y=y, th=th), err)
-    if best and best[1] < 14 and math.hypot(best[0]["x"] - guess[0], best[0]["y"] - guess[1]) < 3:
+            best = (dict(x=x, y=y, th=th, dlevel=dl), err)
+    if best and best[1] < 14 and (guess is None or math.hypot(best[0]["x"] - guess[0], best[0]["y"] - guess[1]) < 3):
         return best
     return None
 
@@ -191,20 +195,22 @@ def let_go(log):
 
 def pick(color, cubes, yaw, log):
     """True if the cube is in the gripper, held clear of everything."""
-    c = cubes[color]; z0 = BOWL_Z if c["where"] == "bowl" else TABLE_Z
-    others = [p for k, p in cubes.items() if k != color and p["where"] == c["where"]]
+    c = cubes[color]; z0 = (BOWL_Z if c["where"] == "bowl" else TABLE_Z) + c.get("level", 0) * LAYER
+    others = [p for k, p in cubes.items() if k != color and p["where"] == c["where"] and not c.get("level")]
     cmd(f"grip pos={GRIP_OPEN}")
     # look from a little short of the cube: the fingers cover what is right below them
     back = 1.5
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
-    r = move(*hover, 8.0, yaw, trims=2, must=False)
+    r = move(*hover, z0 + 8.0, yaw, trims=2, must=False)
     if r["result"] != "ok":
         log["why"] = "hover " + r["result"]; c.setdefault("bad", []).append(yaw); return False
     m = None
     if WRIST["ok"]:
         WRIST["ok"] = cmd("snap wrist=1", must=False)["result"] == "ok"       # gone once: do not wait for it again
         if WRIST["ok"]:
-            m = look_wrist(color, (c["x"], c["y"]), z0, list(send("state")["joints"].values()))
+            m = look_wrist(color, (c["x"], c["y"]), z0, list(send("state")["joints"].values()), (-1, 0, 1) if c.get("level") else (0,))
+            if m and m[0]["dlevel"]:
+                z0 += m[0]["dlevel"] * LAYER; log["level_fixed"] = m[0]["dlevel"]
     if m:
         p, err = m; log["moved"] = round(math.hypot(p["x"] - c["x"], p["y"] - c["y"]), 2); p["where"] = c["where"]
         opts = grasp_options(p, others); near = [o for o in opts if abs((o["yaw"] - yaw + 180) % 360 - 180) < 46]

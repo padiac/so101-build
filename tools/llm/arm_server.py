@@ -42,8 +42,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "kinematics")]
 from so101_kinematics import RobotKinematics  # noqa: E402
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
-LO = np.array([-60, -100, -95, 20, -165, 0.0])
-HI = np.array([60, 75, 96, 102, 60, 45.0])
+LO = np.array([-68, -100, -95, 12, -165, 0.0])     # wrist_flex 14 and pan 68 used by the user on 2026-12-15
+HI = np.array([68, 75, 96, 102, 60, 45.0])
 REST = np.array([20.0, -99.0, 93.8, 76.2, -86.9, 1.0])
 FLOOR = -0.6          # cm; lowest tip height in the recordings is -0.7
 HZ, STALL_DEG, STALL_S = 60, 14.0, 0.5
@@ -85,7 +85,7 @@ def ik(x, y, z, yaw, q0, leans=(0, 6, 12, 20, 28, 36, -8)):
     solutions, the one that turns the wrist least."""
     best = None
     for lean in leans:
-        for roll, bend in [(r, b) for b in (None, (10, 0), (45, -45), (-20, 20)) for r in (q0[4], -90, -130, -50, 0, 40)]:
+        for roll, bend in [(r, b) for b in (None, (10, 0), (45, -45), (-20, 20), (-57, 50)) for r in (q0[4], -90, -130, -50, 0, 40)]:
             if best and bend:
                 break                                       # the folded rest pose is a poor start, hence the others
             s = np.array(q0[:5], float); s[4] = roll

@@ -1,0 +1,92 @@
+r"""Tell the arm what to do in plain words; a language model works out the steps.
+
+    .venv-win\Scripts\python.exe robot.py 把红色和蓝色的拿出来
+    .venv-win\Scripts\python.exe robot.py "stack the green cube on the blue one"
+    .venv-win\Scripts\python.exe robot.py --model claude-opus-5-5 把所有方块放进碗里
+
+The model (Claude, through the `claude` command line, already logged in) gets
+only the skills in tools/llm/tool.py, called as ./bot. It looks, acts one skill at
+a time, reads what each one reports, and retries or works around failures.
+tools/llm/arm_server.py must be running. Each run is logged in figures/llm/brain/.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+LOG = ROOT / "figures" / "llm" / "brain"
+
+RULES = """You control a small robot arm (SO-101) on a desk, through one command: .\\bot.ps1 (PowerShell)
+There is a black bowl, the table to its right, and six cubes: red, yellow, green, blue, purple, pink.
+
+.\\bot.ps1 look               what is where. JSON: each colour's place (bowl or table), x, y in cm, and
+                            "level" if it sits on other cubes (1 = on one cube). Cubes hidden under
+                            others are not listed. Also writes figures/llm/look.jpg.
+.\\bot.ps1 move COLOUR table     onto the table (from the bowl, or off the top of a stack)
+.\\bot.ps1 move COLOUR bowl      into the bowl
+.\\bot.ps1 move COLOUR on:OTHER  on top of OTHER. COLOUR must be on the table first.
+.\\bot.ps1 stack A,B,C           build a tower in the bowl from table cubes, A at the bottom (up to 5)
+.\\bot.ps1 spread                push the cubes in the bowl apart (helps when they are packed)
+.\\bot.ps1 home                  park the arm
+
+Every command prints JSON: {"ok": ..., "said": ..., "seconds": ..., "scene": {...}}. Each takes 20-120 s.
+
+How to work:
+- Start with .\\bot.ps1 look. Run one command at a time and read its result before the next.
+- A cube can only be taken from the top of a stack. To reach one underneath, move the ones above it
+  to the table first.
+- If a command fails, read "said". Try once more, or another way (spread, or move a neighbour away).
+  Do not repeat the same failing command more than twice.
+- Use at most 20 commands. If the task cannot be done, stop and say why.
+- Do not use any other command or tool, except Read on figures/llm/look.jpg when you are unsure.
+- Finish with one short paragraph in the user's language: what you did, whether it worked, and what
+  is where now."""
+
+
+def main():
+    args = [a for a in sys.argv[1:]]
+    model = "claude-sonnet-5-5"
+    if "--model" in args:
+        i = args.index("--model"); model = args[i + 1]; del args[i:i + 2]
+    task = " ".join(args).strip()
+    if not task:
+        sys.exit(__doc__)
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ANTHROPIC_BASE_URL")}
+    rules = LOG / "rules.txt"; LOG.mkdir(parents=True, exist_ok=True); rules.write_text(RULES, encoding="utf-8")
+    # A list of arguments goes through cmd.exe on Windows (claude is a .cmd): a line break in one
+    # of them cut the rest off, so the rules travel in a file.
+    cmd = [shutil.which("claude") or "claude", "-p", task, "--model", model, "--system-prompt-file", str(rules),
+           "--tools", "PowerShell,Read", "--allowedTools", "PowerShell(.\\bot.ps1:*)", "Read(figures/llm/look.jpg)",
+           "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+           "--output-format", "stream-json", "--verbose"]
+    LOG.mkdir(parents=True, exist_ok=True); stamp = time.strftime("%m%d_%H%M%S"); t0 = time.time(); calls = []
+    print(f"[{model}] {task}", flush=True)
+    with open(LOG / f"{stamp}.jsonl", "w", encoding="utf-8") as log:
+        p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
+                             encoding="utf-8")
+        for line in p.stdout:
+            log.write(line)
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            for b in (m.get("message") or {}).get("content", []) if isinstance(m.get("message"), dict) else []:
+                if b.get("type") == "tool_use":
+                    what = b["input"].get("command") or b["input"].get("file_path"); calls.append(what)
+                    print(f"  {time.time() - t0:6.0f}s  > {what}", flush=True)
+                elif b.get("type") == "tool_result":
+                    c = b.get("content"); c = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
+                    print(f"           {c[:220]}", flush=True)
+            if m.get("type") == "result":
+                print(f"\n{m.get('result')}\n\n{time.time() - t0:.0f} s, {len(calls)} commands, "
+                      f"model time {m.get('duration_api_ms', 0) / 1000:.0f} s", flush=True)
+        p.wait()
+    return p.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
