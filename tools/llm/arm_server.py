@@ -20,6 +20,7 @@ process turns them into joint motion and refuses what would hurt the arm.
     POST /grip  {pos}                0 closed .. 40 open
     POST /grip  {soft: 3}            close until contact, then hold 3 units tighter
     GET  /effort                     gripper load (%) and alarm byte
+    GET  /frame/top, /frame/wrist    the newest camera frame as JPEG (for the web page, ui.py)
     POST /joints {shoulder_pan:..}   named joints, degrees
     POST /home                       fold up, then go to the rest pose
     POST /stop, /resume, /quit       freeze with torque on / clear / park and exit
@@ -30,7 +31,7 @@ its command (on 2026-10-16 a stalled elbow tripped and killed the power supply).
 Creating a file named STOP next to this script freezes the arm too.
 """
 import argparse, json, os, sys, threading, time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections import deque
 from pathlib import Path
 
@@ -395,14 +396,29 @@ def main():
             r = "unknown command"
         return {"result": r if not arm.frozen or path == "/stop" else "frozen: " + arm.event, **state()}
 
+    moving = threading.Lock()       # one motion at a time; looking, state and stop never wait for it
+
     class H(BaseHTTPRequestHandler):
         def do(self):
+            if self.path.startswith("/frame/"):           # a live JPEG for the web page
+                c = cams.get(self.path.split("/")[2].split("?")[0])
+                ok, buf = cv2.imencode(".jpg", c.f) if c is not None and c.f is not None else (False, None)
+                body = buf.tobytes() if ok else b""
+                self.send_response(200 if ok else 404); self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body))); self.end_headers()
+                self.wfile.write(body); return
             n = int(self.headers.get("Content-Length") or 0)
             try:
-                res = handle(self.path, json.loads(self.rfile.read(n) or b"{}"))
+                body = json.loads(self.rfile.read(n) or b"{}")
+                if self.path in ("/tip", "/grip", "/joints", "/home", "/quit"):
+                    with moving:
+                        res = handle(self.path, body)
+                else:
+                    res = handle(self.path, body)
             except Exception as e:
                 res = {"result": f"error: {type(e).__name__}: {e}"}
-            print(time.strftime("%H:%M:%S"), self.path, json.dumps(res), flush=True)
+            if self.path not in ("/state", "/effort"):
+                print(time.strftime("%H:%M:%S"), self.path, json.dumps(res), flush=True)
             body = json.dumps(res).encode()
             self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
             self.wfile.write(body)
@@ -411,7 +427,7 @@ def main():
         def log_message(self, *x):
             pass
 
-    srv = HTTPServer(("127.0.0.1", a.http), H)
+    srv = ThreadingHTTPServer(("127.0.0.1", a.http), H)
     print("ready", json.dumps(state()), flush=True)
     srv.serve_forever()
     sys.stdout.flush(); os._exit(0)                         # camera threads would keep the process and the port
