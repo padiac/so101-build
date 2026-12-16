@@ -30,7 +30,7 @@ from arm import send
 TOWER = np.array([25.0, 7.5]); BASE_X = 3.9
 LAYER = 3.42            # real height of a cube. The fitted SIZE (3.28) is a little small: at layer 3 the
                         # cube touched early, the arm pressed on and sprang down 7 mm on release
-LEANS = (5, 10, 15, 20, 25, 30)
+LEANS = (5, 10, 15, 20, 25, 30, 35, 40)
 
 
 HOLD_Z = 1.75           # finger tips this far above the cube's underside. At 0.7 the cube's weight sits above
@@ -38,6 +38,7 @@ HOLD_Z = 1.75           # finger tips this far above the cube's underside. At 0.
                         # at 2.2 so little of it is held that it slips out
 
 
+FAR = (28.3, -14.8)
 FIRM = 3.6              # a little more than cubes.py: about 21 % load, the alarm is at 25 %. 3.0 dropped one on the way
 
 
@@ -57,16 +58,24 @@ def reachable(x, y, zs, yaw, lean):
 
 def common_lean(c, yaw, at, z, travel):
     """Smallest lean that works both where the cube lies and on its layer."""
-    for lean in LEANS:
+    for lean in ((30, 35) if z > 13 else LEANS):
         if reachable(c["x"], c["y"], (C.TABLE_Z + HOLD_Z, C.TABLE_Z + 7), yaw, lean) and reachable(*at, (z, travel), tangential(*at), lean):
             return lean
     return None
 
 
-def free_spot(others):
+def free_spot(others, at, z, travel):
     """The emptiest place on the table that the parked arm does not hide."""
+    if z > 13:                                             # fifth layer: 30 degrees of lean, which reaches the
+        return FAR                                         # table only 26-32 cm out. Searching for it took minutes
     grid = [(x, y) for x in np.arange(21, 28, 1.0) for y in np.arange(-17, -8.5, 1.0) if not (x < 23.5 and y > -13)]
-    return max(grid, key=lambda s: min([math.hypot(p["x"] - s[0], p["y"] - s[1]) for p in others] + [9]))
+    grid += [(x, y) for x in (28.5, 30.0) for y in (-13.0, -14.5, -16.0)]
+    grid.sort(key=lambda s: -min([math.hypot(p["x"] - s[0], p["y"] - s[1]) for p in others] + [9]))
+    for s in grid:                                         # from here it must be possible to go on to this layer
+        out = np.array([s[0] - BASE_X, s[1]]) / np.hypot(s[0] - BASE_X, s[1])       # and still so if it lands 1.2 cm off
+        if all(common_lean(dict(x=p[0], y=p[1]), tangential(*p), at, z, travel) is not None for p in (s, s + 1.2 * out, s - 1.2 * out)):
+            return s
+    return grid[0]
 
 
 def tip_keep(x, y, z, yaw, lean, speed):
@@ -138,6 +147,8 @@ def feel_down(t, z, yaw, lean):
 def put(x, y, z, yaw, lean, travel, gap=0.25):
     """Lower the held cube's centre onto x, y and leave without touching it."""
     t = C.tip_for(x, y, yaw); tip(*t, travel, yaw, lean, speed=45, trims=2); frame("1_above")
+    if send("state")["gripper"] < C.HELD_MIN:              # lost while crossing over: do not poke the tower empty-handed
+        return None
     touch = feel_down(t, z, yaw, lean); time.sleep(0.2); frame("2_lowered"); z = send("state")["tip_cm"][2]; gap = 0.0
     before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); away = t + 0.35 * C.unit(yaw)
     # Slide the fixed finger off its face, then draw both fingers back towards the
@@ -156,7 +167,7 @@ def top_of(color, level, guess):
     P = lambda x, y, th: g.project(g.cube_corners(x, y, th, C.SIZE, z), **cam)
     cands = [(g.face_pose(q, cam, C.SIZE, z), s) for q, s in v.top_faces(im, color) if s > 0.85]
     cands += [(v.fit_cube(im, color, (*guess, 20), P))]
-    cands = [(p, s) for p, s in cands if math.hypot(p[0] - guess[0], p[1] - guess[1]) < 2.5 and s > 0.5]
+    cands = [(p, s) for p, s in cands if math.hypot(p[0] - guess[0], p[1] - guess[1]) < 1.8 + 0.8 * level and s > 0.45]   # the camera was calibrated at table height and drifts with level
     return max(cands, key=lambda k: k[1])[0] if cands else None
 
 
@@ -168,9 +179,9 @@ def build(colors=None, high=3, on=None):
         used = list(on); p = top_of(used[-1], len(used) - 1, TOWER)
         if p is None:
             sys.exit(f"do not see {used[-1]} on top of a tower of {len(used)}")
-        at = np.array(p[:2]); base = []
-        if np.linalg.norm(at - TOWER) < 1.6:               # built here by the arm: its own aim beats the camera
-            at = TOWER.copy()
+        # Only to see that it stands. Not to aim by: at layer 4 the camera puts it 3 cm
+        # too close, and the fifth cube was let go of beside the tower because of that.
+        at = TOWER.copy(); base = []
     elif len(base) > 1:
         sys.exit("the bowl must be empty or hold just the bottom cube")
     high = len(colors) if colors else high; pos = None
@@ -202,12 +213,12 @@ def build(colors=None, high=3, on=None):
                     - 6 * (left[k]["x"] < 23 and left[k]["y"] > -12.5)      # half hidden by the parked arm, measured badly
             color = colors[level] if colors else max(left, key=ease)
             c = left[color]; log = []
-            if turn(c) > 22:                               # set it down square first
+            if turn(c) > 22 or (common_lean(c, square(c), at, z, travel) is None and fails.get(color, 0) < 2):                               # set it down square first
                 log.append(("turned", round(turn(c)))); e = {}
                 o = C.grasp_options(c, [p for k, p in left.items() if k != color])[0]
                 if not C.pick(color, left, o["yaw"], e):
                     print("missed", color, e, flush=True); table = C.look_top("table") if not C.ready() else {}; continue
-                s = free_spot([p for k, p in left.items() if k != color])
+                s = free_spot([p for k, p in left.items() if k != color], at, z, travel)
                 yaw = tangential(*s); p = C.tip_for(*s, yaw); C.move(*p, 9, yaw); C.move(*p, C.TABLE_Z + 1.4, yaw, speed=35, trims=3); C.let_go({}); C.move(*p, 9, yaw)
                 now = parked_view(); table = {k: q for k, q in now.items() if q["where"] == "table"}
                 if color not in table:
@@ -233,7 +244,14 @@ def build(colors=None, high=3, on=None):
                 break
             continue
         LEVEL[0] = level
-        log.append(("put", put(*at, z, tangential(*at), lean, travel))); used.append(color); del table[color]
+        done = put(*at, z, tangential(*at), lean, travel)
+        if done is None:
+            print("dropped", color, "while crossing", flush=True); retry += 1
+            table = {k: q for k, q in parked_view().items() if q["where"] == "table"}
+            if retry > 3:
+                break
+            continue
+        log.append(("put", done)); used.append(color); del table[color]
         tip(20, -4, min(travel, 14), tangential(20, -4), lean, must=False); frame("6_away"); C.cmd("home"); frame("7_home")
         pos = top_of(color, level, at); shutil.copy(C.OUT / "top.jpg", D / f"{stamp}_{level + 1}.jpg")
         off = None if pos is None else round(math.hypot(pos[0] - at[0], pos[1] - at[1]), 2)
@@ -247,7 +265,7 @@ def build(colors=None, high=3, on=None):
             at = below + d * min(1.0, 0.9 / max(np.linalg.norm(d), 1e-6))
         now = C.look_top("table"); table.update({k: q for k, q in now.items() if k not in used})
         # every lower cube must still be hidden under this one, not lying beside it
-    n = len(used) if pos is not None else 0
+    n = len(used) if pos is not None or (on and len(used) == len(on)) else 0
     print(f"tower of {n} standing, {time.time() - t0:.0f} s, {' < '.join(used)}" if n else f"fell when placing layer {len(used)}", flush=True)
     return n
 
