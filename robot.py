@@ -2,7 +2,7 @@ r"""Tell the arm what to do in plain words; a language model works out the steps
 
     .venv-win\Scripts\python.exe robot.py 把红色和蓝色的拿出来
     .venv-win\Scripts\python.exe robot.py "stack the green cube on the blue one"
-    .venv-win\Scripts\python.exe robot.py --model claude-opus-5-5 把所有方块放进碗里
+    .venv-win\Scripts\python.exe robot.py --model claude-sonnet-5-5 把所有方块放进碗里
 
 The model (Claude, through the `claude` command line, already logged in) gets
 only the skills in tools/llm/tool.py, called as ./bot. It looks, acts one skill at
@@ -51,7 +51,7 @@ How to work:
 
 def main():
     args = [a for a in sys.argv[1:]]
-    model = "claude-sonnet-5-5"
+    model = "claude-opus-5-5"
     if "--model" in args:
         i = args.index("--model"); model = args[i + 1]; del args[i:i + 2]
     task = " ".join(args).strip()
