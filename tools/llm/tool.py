@@ -120,7 +120,7 @@ def move(color, dest):
         ok = C.pick(color, cubes, o[0]["yaw"], log)
     if not ok:
         C.ready(); return False, f"could not pick up {color}: {log}", look()
-    C.place(dest, cubes, 90, log); C.ready()
+    C.place(dest, cubes, 90, log, held=color); C.ready()
     after = look(); ok = color in after and after[color]["where"] == dest
     return ok, f"{color} moved to the {dest}" if ok else f"{color} ended up {after.get(color, {}).get('where', 'out of sight')}", after
 

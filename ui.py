@@ -97,7 +97,7 @@ class Job:
             line = line.rstrip()
             if not line or "WARN" in line or "triton" in line:
                 continue
-            if line.startswith(("Traceback", "  ", "    ")) or set(line.strip()) <= set("~^ "):
+            if line.startswith(("Traceback", "  File ", "    ")) or set(line.strip()) <= set("~^ "):
                 continue                                   # a crash: keep only its last line
             if "frozen:" in line and "stop command" in line:
                 line = "■ 已按停止键，机械臂锁住了"

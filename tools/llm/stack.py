@@ -418,7 +418,7 @@ def take_down(colors):
         r = C.cmd(f"grip soft={C.SQUEEZE}"); C.move(*r["tip_cm"][:2], max(z + 4, 8), yaw, speed=35)
         if r["gripper"] < C.HELD_MIN:
             sys.exit(f"missed {colors[level]}")
-        table[colors[level]] = C.place("table", table, yaw, {}); C.ready(); C.cmd("home"); print("down:", colors[level], flush=True)
+        table[colors[level]] = C.place("table", table, yaw, {}, held=colors[level]); C.ready(); C.cmd("home"); print("down:", colors[level], flush=True)
 
 
 if __name__ == "__main__":

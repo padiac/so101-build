@@ -17,6 +17,7 @@ see agent.py.
 """
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -36,8 +37,6 @@ kin = RobotKinematics()
 CAM = g.load()
 SIZE, TABLE_Z, BOWL_Z = CAM["size"], CAM["table_z"], CAM["bowl_z"]
 BOWL = np.array([25.5, 7.8]); BOWL_R = 11.5                # centre and reach of the rim, cm
-TABLE_SLOTS = [(21, -15.5), (26, -9.5), (31, -9.5), (26, -15.5), (30.5, -15), (21, -9.5)]   # the last one is hidden by the parked arm
-BOWL_SLOTS = [tuple(BOWL + 5.2 * np.array([math.cos(a), math.sin(a)])) for a in np.radians(range(0, 360, 60))] + [tuple(BOWL)]
 HOLD = 1.74                                                # cube centre to fixed finger surface when held
 GAP, GRIP_OPEN, HELD_MIN = 5.1, 28, 11                     # cm between fingers when open; gripper units
 LAYER = 3.42            # one cube's height on top of another
@@ -242,44 +241,90 @@ def pick(color, cubes, yaw, log):
     return r["gripper"] > HELD_MIN
 
 
-def place(where, cubes, yaw, log):
-    """Set the held cube on the free spot farthest from the others. Returns its new pose."""
-    slots = TABLE_SLOTS if where == "table" else BOWL_SLOTS; z0 = TABLE_Z if where == "table" else BOWL_Z
-    there = [np.array([p["x"], p["y"]]) for p in cubes.values() if p["where"] == where]
-    order = sorted(slots, key=lambda s: -min([np.linalg.norm(q - s) for q in there] + [12]))
-    if where == "table" and order[0] == TABLE_SLOTS[-1]:
-        order = order[1:] + order[:1]
-    for s in order:
-        yaw = 90 if where == "table" else 90
-        t = tip_for(*s, yaw)
+def workspace():
+    """Where on the table and on the bowl's floor a cube can be put down: points (1 cm apart)
+    the fingers reach at the drop height and above, and that the top camera sees with the
+    arm parked. Depends only on the arm and the cameras, so it is worked out once and kept."""
+    f = HERE / "workspace.npz"
+    if f.exists():
+        d = np.load(f); out = {"table": d["table"], "bowl": d["bowl"]}
+        # keep clear of the picture's edge, where the table ends too
+        u = lambda P, z0: g.project(np.c_[P, np.full(len(P), z0)], **CAM["top"])
+        out["table"] = out["table"][u(out["table"], TABLE_Z)[:, 0] < 595]
+        return out
+    import arm_server as A
+    out = {}
+    for where, z0, pts in (("table", TABLE_Z, [(x, y) for x in np.arange(14, 40) for y in np.arange(-24, -4)]),
+                           ("bowl", BOWL_Z, [(x, y) for x in np.arange(17, 35) for y in np.arange(0, 17)
+                                              if math.hypot(x - BOWL[0], y - BOWL[1]) <= 5.6])):     # a cube's corner off the wall
+        keep = []
+        for x, y in pts:
+            u = g.project(g.cube_corners(x, y, 0, SIZE, z0), **CAM["top"])
+            if u[:, 0].max() > 630 or u[:, 1].max() > 470 or u[:, 1].min() < 80:
+                continue
+            if where == "table" and (cv2.pointPolygonTest(PARKED_ARM_PX, tuple(map(float, u.mean(0))), False) >= 0 or
+                                     min(cv2.pointPolygonTest(BOWL_PX, tuple(map(float, c)), True) for c in u) > -25):
+                continue                                   # behind the parked arm, or against the bowl's rim
+            t = tip_for(x, y, 90)
+            if A.ik_fast(*t, z0 + DROP[where], 90, (0, 6, 12, 20))[0] is not None and A.ik_fast(*t, 12, 90, (0, 6, 12, 20, 28))[0] is not None:
+                keep.append((x, y))
+        out[where] = np.array(keep, float)
+    np.savez(f, **out)
+    return out
+
+
+PARKED_ARM_PX = np.array([[470, 255], [560, 255], [560, 480], [470, 480]], np.float32)   # what the folded arm covers
+
+
+def free_spots(where, cubes, held=None, taken=()):
+    """Spots of the workspace ordered best first: farthest from every other cube (and from
+    spots found taken), then nearest the base. One rule for the table and the bowl."""
+    pts = workspace()[where]
+    # how far each spot is from where the workspace ends (table edge, bowl wall, reach)
+    grid = {(round(x), round(y)) for x, y in pts}
+    edge = np.array([min([math.hypot(dx, dy) for dx in range(-6, 7) for dy in range(-6, 7)
+                          if (round(x) + dx, round(y) + dy) not in grid] + [6.0]) for x, y in pts])
+    others = [np.array([p["x"], p["y"]]) for c, p in cubes.items() if c != held and p.get("where") in ("table", "bowl")] + [np.array(t) for t in taken]
+    room = np.min([np.linalg.norm(pts - q, axis=1) for q in others], axis=0) if others else np.full(len(pts), 12.0)
+    score = np.minimum(np.minimum(room, 8.0), 2 * edge + 1) - 0.04 * np.hypot(pts[:, 0] - 3.9, pts[:, 1])
+    return [tuple(pts[i]) for i in np.argsort(-score)], room
+
+
+def place(where, cubes, yaw, log, held=None):
+    """Put the held cube down on the free spot farthest from the others. If the arm touches
+    something early on the way down (it stops short of where it was sent), a cube the list
+    missed is there: lift and take the next spot. (A look with the wrist camera first was
+    dropped: the held cube hides what is below it, and it misread empty spots as taken.)"""
+    z0 = TABLE_Z if where == "table" else BOWL_Z; taken = []
+    for _ in range(4):
+        order, room = free_spots(where, cubes, held, taken)
+        if not order:
+            break
+        s = order[0]; yaw = 90; t = tip_for(*s, yaw)
         if move(*t, 12, yaw, must=False)["result"] != "ok":
-            continue
-        if WRIST["ok"] and occupied(s, z0):                # the top camera's list missed one: on 2026-12-15 a cube was
-            log.setdefault("slot_taken", []).append(s)     # set down on another and knocked it off the table
-            continue
-        if move(*t, z0 + DROP[where], yaw, speed=40, trims=2, must=False)["result"] != "ok":
-            continue
-        let_go(log); r = move(*t, 11, yaw, must=False)
+            taken.append(s); continue
+        move(*t, z0 + DROP[where] + 1.5, yaw, speed=40, trims=2, must=False)
+        want = z0 + DROP[where]; r = move(*t, want, yaw, speed=15, trims=0, must=False)
+        if r["result"] == "ok" and r["tip_cm"][2] - want > 0.9:      # resting on something
+            log.setdefault("touched", []).append(s); taken.append(s); move(*t, 12, yaw, must=False); continue
+        let_go(log); move(*t, 11, yaw, must=False)
         return dict(x=float(s[0]), y=float(s[1]), th=yaw % 90, where=where)
-    if where == "table":                                   # every usual spot taken or unreachable: any free patch
-        there = [np.array([p["x"], p["y"]]) for p in cubes.values() if p["where"] == "table"]
-        grid = sorted([(x, y) for x in range(17, 33, 2) for y in range(-18, -6, 2)],
-                      key=lambda s: -min([np.linalg.norm(q - s) for q in there] + [12]))
-        for s in grid[:6]:
-            t = tip_for(*s, 90)
-            if move(*t, 12, 90, must=False)["result"] == "ok" and not (WRIST["ok"] and occupied(s, z0)) and \
-                    move(*t, z0 + DROP[where], 90, speed=40, trims=2, must=False)["result"] == "ok":
-                let_go(log); move(*t, 11, 90, must=False); return dict(x=float(s[0]), y=float(s[1]), th=0.0, where=where)
-    raise ArmError("no reachable free spot")
+    raise ArmError("no free spot found")
 
 
-def occupied(spot, z0, clear=3.3):
-    """Does the wrist camera, from above the spot, see a cube within `clear` cm of it?"""
+def occupied(spot, z0, clear=3.3, held=None):
+    """Does the wrist camera, from above the spot, see a cube within `clear` cm of it?
+    The cube in the fingers is in the picture too (lower middle): it is not counted.
+    Before this it was, every spot looked taken and the arm wandered from one to the next."""
     if cmd("snap wrist=1", must=False)["result"] != "ok":
         return False
     im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(list(send("state")["joints"].values())[:5]))
     for c in v.COLORS:
+        if c == held:
+            continue
         for h in v.hulls(im, c, 1500)[:3]:
+            if h[:, 1].max() > 440 and 150 < v.centroid(h)[0] < 490:   # touching the bottom between the fingers
+                continue
             x, y = g.unproject_wrist(v.centroid(h), z0 + SIZE / 2, CAM["wrist"], T)
             if math.hypot(x - spot[0], y - spot[1]) < clear:
                 return True
@@ -293,7 +338,15 @@ def ready():
     move(*READY)
 
 
-EXPECTED = [c for c in v.COLORS]            # cubes on the desk; drop one here if it is put away
+EXPECT_FILE = OUT / "expected.json"
+
+
+def expected():
+    """Colours the last full look found (a cube buried under others, or off the desk, is not expected)."""
+    try:
+        return set(json.loads(EXPECT_FILE.read_text()))
+    except (OSError, ValueError):
+        return set(v.COLORS)
 ASIDE = (16, 12, 14, 90)                                   # arm over the left side: the table is in view
 
 
@@ -305,11 +358,19 @@ def scan(full=False):
         s = send("state")
         if s["tip_cm"][2] < 1.5 and abs(s["joints"]["shoulder_pan"] - 20) < 4:      # parked
             cubes = look_top(); img = cv2.imread(str(OUT / "top.jpg"))
-            if len(cubes) == len(EXPECTED):
+            if set(cubes) >= expected():
+                return cubes, img
+            # a cube in the patch the folded arm hides: swing it 15 degrees towards the bowl, still folded
+            cmd("joints shoulder_lift=-60 elbow_flex=75 wrist_flex=80 speed=45"); cmd("joints shoulder_pan=5 speed=35")
+            for k, p in look_top("table").items():
+                cubes.setdefault(k, p)
+            cmd("joints shoulder_pan=20 speed=35"); cmd("home")
+            if set(cubes) >= expected():
                 return cubes, img
     ready(); cubes = look_top("bowl"); img = cv2.imread(str(OUT / "top.jpg"))
     move(*ASIDE, must=False); cubes.update({c: p for c, p in look_top("table").items() if c not in cubes or p["score"] > cubes[c]["score"]})
     both = cv2.imread(str(OUT / "top.jpg")); both[:, :470] = img[:, :470]
+    EXPECT_FILE.write_text(json.dumps(sorted(cubes)))      # what a full look finds is what to expect next time
     return cubes, both
 
 
@@ -336,7 +397,7 @@ def run(direction, colors, brain=None, limit=None):
         e["color"], e["think"] = color, round(time.time() - t, 1)
         ok = pick(color, cubes, yaw, e)
         if ok:
-            cubes[color] = place(dst, cubes, yaw, e)
+            cubes[color] = place(dst, cubes, yaw, e, held=color)
         else:
             fails[color] = fails.get(color, 0) + 1
         if src == "table" or not ok:
@@ -384,6 +445,10 @@ def stir(times=3, seed=None):
 
 if __name__ == "__main__":
     sys.argv = [a for a in sys.argv if a != "--top-only"]
+    LOCK = HERE / "tool.lock"                              # the same lock as tool.py: one job on the arm at a time
+    if LOCK.exists() and time.time() - LOCK.stat().st_mtime < 600:
+        sys.exit("another command is running")
+    LOCK.write_text(str(os.getpid())); import atexit; atexit.register(lambda: LOCK.unlink(missing_ok=True))
     if sys.argv[1] == "look":
         for c, p in scan()[0].items():
             print(f"{c:7s} {p['where']:5s} x {p['x']:.1f} y {p['y']:.1f} angle {p['th']:.0f} px {p['px']} score {p['score']}")

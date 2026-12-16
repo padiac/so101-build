@@ -15,10 +15,14 @@ COLORS = {
 
 def mask(im, color):
     if color == "pink":
-        # nearly white under the lamp: its hue and saturation drown in noise, but in
-        # LAB it stays 5 units redder than the table (a 132.6 against 127)
+        # Nearly white under the lamp: only a little redder than the table, and how red the
+        # table itself looks differs per camera (a* 127 overhead, 129-132 on the wrist camera,
+        # where a fixed threshold took the whole table for pink). So: redder than this
+        # picture's own bright background by 3.5.
         lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
-        m = cv2.inRange(lab, (110, 131, 121), (255, 150, 138))
+        bright = lab[..., 0] > 120
+        base = float(np.median(lab[..., 1][bright])) if bright.any() else 127.0
+        m = cv2.inRange(lab, (110, int(round(base + 3.5)), 121), (255, 150, 138))
         m[cv2.dilate(cv2.inRange(lab, (40, 156, 120), (255, 255, 200)), np.ones((5, 5), np.uint8)) > 0] = 0   # the pale rim of a red cube
         return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     h = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)

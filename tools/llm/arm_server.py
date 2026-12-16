@@ -81,9 +81,59 @@ def solve(x, y, z, yaw, q0, lean):
     return (q if ok else None), err(q)
 
 
+SEEDS = None
+
+
+def seed_table():
+    """Arm poses spread over the joint ranges, indexed by where they put the tip
+    (reach, height, lean). Looking a target up here gives a start the solver
+    finishes from in a few steps; starting from wherever the arm happened to be
+    took up to 8 s of retries (2026-12-16), which showed as a pause before moves."""
+    global SEEDS
+    if SEEDS is None:
+        from scipy.spatial import cKDTree
+        f = Path(__file__).with_name("ik_seeds.npz")
+        if f.exists():
+            d = np.load(f); Q, K = d["Q"], d["K"]
+        else:
+            Q, K = [], []
+            for lift in np.arange(LO[1], HI[1] + 1, 4):
+                for elbow in np.arange(LO[2], HI[2] + 1, 4):
+                    for wf in np.arange(LO[3], HI[3] + 1, 4):
+                        q = np.array([0, lift, elbow, wf, -90.0]); T = tip(q)
+                        r = np.hypot(T[0, 3] * 100 - BASE_X, T[1, 3] * 100); zz = T[2, 3] * 100
+                        lean = np.degrees(np.arctan2(T[0, 2], -T[2, 2]))
+                        Q.append(q); K.append((r, zz, lean))
+            Q, K = np.array(Q), np.array(K); np.savez(f, Q=Q, K=K)
+        SEEDS = (Q, K, cKDTree(K * [1, 1, 0.15]))
+    return SEEDS
+
+
+BASE_X = 3.9
+
+
+def ik_fast(x, y, z, yaw, leans):
+    Q, K, tree = seed_table(); pan = -np.degrees(np.arctan2(y, x - BASE_X)); r = np.hypot(x - BASE_X, y)
+    for lean in leans:
+        d, ks = tree.query([r, z, lean * 0.15], k=3)
+        if d[0] > 2.5:                                     # no pose in the table comes near: not reachable at this lean
+            continue
+        for k in ks:
+            s = Q[k].copy(); s[0] = pan; s[4] = (yaw - pan - 180 + 180) % 360 - 180 - 0.0
+            for roll in (s[4], s[4] + 360, s[4] - 360):
+                if LO[4] <= roll <= HI[4]:
+                    s[4] = roll; q, _ = solve(x, y, z, yaw, s, lean)
+                    if q is not None:
+                        return q, lean
+    return None, None
+
+
 def ik(x, y, z, yaw, q0, leans=(0, 6, 12, 20, 28, 36, -8)):
     """Straight down if reachable, else the smallest lean that is. Of several
     solutions, the one that turns the wrist least."""
+    q, lean = ik_fast(x, y, z, yaw, leans)
+    if q is not None:
+        return q, lean
     best = None
     for lean in leans:
         for roll, bend in [(r, b) for b in (None, (10, 0), (45, -45), (-20, 20), (-57, 50)) for r in (q0[4], -90, -130, -50, 0, 40)]:
@@ -275,7 +325,10 @@ class Arm(threading.Thread):
         if keep:                                            # carry the sag correction over from the last move
             end = np.clip(end + self.trim, LO[:5], HI[:5])
         T = tip(self.cmd); p0 = T[:3, 3] * 100; p1 = np.array([x, y, z], float)
-        n = max(1, int(np.linalg.norm(p1 - p0) / 1.5)); start = self.cmd.copy(); way = []
+        # A straight tip path only matters near things (going down to a cube, leaving it).
+        # High up it was a solver run every 1.5 cm, seconds of pause on a long move.
+        straight = min(p0[2], p1[2]) < 7 or np.linalg.norm(p1 - p0) < 6
+        n = max(1, int(np.linalg.norm(p1 - p0) / 1.5)) if straight else 1; start = self.cmd.copy(); way = []
         for i in range(1, n + 1):
             s = i / n; g = start.copy(); g[:5] = start[:5] + s * (end - start[:5])
             p = p0 + s * (p1 - p0)
