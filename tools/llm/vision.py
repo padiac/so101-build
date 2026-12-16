@@ -9,18 +9,23 @@ COLORS = {
     "green": ([(48, 95)], 50, 50),
     "blue": ([(102, 121)], 130, 50),
     "purple": ([(116, 152)], 28, 90),
-    "pink": ([(0, 6), (160, 180)], 13, 120),
+    "pink": None,                                          # see mask()
 }
 
 
 def mask(im, color):
+    if color == "pink":
+        # nearly white under the lamp: its hue and saturation drown in noise, but in
+        # LAB it stays 5 units redder than the table (a 132.6 against 127)
+        lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
+        m = cv2.inRange(lab, (110, 131, 121), (255, 150, 138))
+        m[cv2.dilate(cv2.inRange(lab, (40, 156, 120), (255, 255, 200)), np.ones((5, 5), np.uint8)) > 0] = 0   # the pale rim of a red cube
+        return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     h = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)
     ranges, s, v = COLORS[color]
     m = np.zeros(h.shape[:2], np.uint8)
     for a, b in ranges:
         m |= cv2.inRange(h, (a, s, v), (b, 255, 255))
-    if color == "pink":                                    # paler than red, never as saturated
-        m[h[..., 1] > 95] = 0
     return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 
 

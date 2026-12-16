@@ -36,14 +36,14 @@ kin = RobotKinematics()
 CAM = g.load()
 SIZE, TABLE_Z, BOWL_Z = CAM["size"], CAM["table_z"], CAM["bowl_z"]
 BOWL = np.array([25.5, 7.8]); BOWL_R = 11.5                # centre and reach of the rim, cm
-TABLE_SLOTS = [(21, -9.5), (26, -9.5), (31, -9.5), (21, -15.5), (26, -15.5), (30.5, -15)]
+TABLE_SLOTS = [(21, -15.5), (26, -9.5), (31, -9.5), (26, -15.5), (30.5, -15), (21, -9.5)]   # the last one is hidden by the parked arm
 BOWL_SLOTS = [tuple(BOWL + 5.2 * np.array([math.cos(a), math.sin(a)])) for a in np.radians(range(0, 360, 60))] + [tuple(BOWL)]
 HOLD = 1.74                                                # cube centre to fixed finger surface when held
 GAP, GRIP_OPEN, HELD_MIN = 5.1, 28, 11                     # cm between fingers when open; gripper units
 DROP = {"bowl": 3.0, "table": 2.2}                         # let go this high: the moving finger dips as it opens
 DIAGONAL = 20.5         # a cube held by its faces reads 16-18, across the corners 24
 SQUEEZE = 3             # held 3 units past contact: 18 % motor load. 5 trips the overload alarm (red light, limit 25 %)
-FAST, SLOW = 65, 28
+FAST, SLOW = 75, 32
 READY = (22, -4, 14, 90)
 
 
@@ -235,6 +235,8 @@ def place(where, cubes, yaw, log):
     slots = TABLE_SLOTS if where == "table" else BOWL_SLOTS; z0 = TABLE_Z if where == "table" else BOWL_Z
     there = [np.array([p["x"], p["y"]]) for p in cubes.values() if p["where"] == where]
     order = sorted(slots, key=lambda s: -min([np.linalg.norm(q - s) for q in there] + [12]))
+    if where == "table" and order[0] == TABLE_SLOTS[-1]:
+        order = order[1:] + order[:1]
     for s in order:
         yaw = 90 if where == "table" else 90
         t = tip_for(*s, yaw)

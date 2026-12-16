@@ -9,7 +9,9 @@ process turns them into joint motion and refuses what would hurt the arm.
 
     GET  /state                      joints, tip position, last guard event
     GET  /snap   {top:1} or {wrist:1}  saves top.jpg, wrist.jpg into --out
-    POST /tip   {x,y,z,yaw,speed,trims}   cm in the base frame; fingers point down;
+    POST /tip   {x,y,z,yaw,speed,trims,lean}  cm in the base frame; fingers point down
+                                     (lean: degrees the fingers point outward, else chosen;
+                                     keep: 1 = reuse the last move's sag correction);
                                      the tip point is on the fixed finger, yaw =
                                      direction from the moving finger to it in the
                                      base frame, degrees (90 = fixed finger on +y).
@@ -29,6 +31,7 @@ Creating a file named STOP next to this script freezes the arm too.
 """
 import argparse, json, os, sys, threading, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from collections import deque
 from pathlib import Path
 
 import cv2
@@ -43,8 +46,10 @@ LO = np.array([-60, -100, -95, 20, -165, 0.0])
 HI = np.array([60, 75, 96, 102, 60, 45.0])
 REST = np.array([20.0, -99.0, 93.8, 76.2, -86.9, 1.0])
 FLOOR = -0.6          # cm; lowest tip height in the recordings is -0.7
-HZ, STALL_DEG, STALL_S = 30, 14.0, 0.5
+HZ, STALL_DEG, STALL_S = 60, 14.0, 0.5
+EASE_S = 0.22         # two moving averages of this length turn a constant-speed path into an S-curve
 HOT = 60              # deg C; the servos shut down at 70
+SMOOTH = {"on": True}
 STOPFILE = Path(__file__).with_name("STOP")
 kin = RobotKinematics()
 
@@ -75,13 +80,17 @@ def solve(x, y, z, yaw, q0, lean):
     return (q if ok else None), err(q)
 
 
-def ik(x, y, z, yaw, q0):
+def ik(x, y, z, yaw, q0, leans=(0, 6, 12, 20, 28, 36, -8)):
     """Straight down if reachable, else the smallest lean that is. Of several
     solutions, the one that turns the wrist least."""
     best = None
-    for lean in (0, 6, 12, 20, 28, 36, -8):
-        for roll in (q0[4], -90, -130, -50, 0, 40):
+    for lean in leans:
+        for roll, bend in [(r, b) for b in (None, (10, 0), (45, -45), (-20, 20)) for r in (q0[4], -90, -130, -50, 0, 40)]:
+            if best and bend:
+                break                                       # the folded rest pose is a poor start, hence the others
             s = np.array(q0[:5], float); s[4] = roll
+            if bend:
+                s[1:4] = *bend, 90 - sum(bend)
             s[0] = -np.degrees(np.arctan2(y, x - 3.9))
             q, _ = solve(x, y, z, yaw, s, lean)
             if q is not None:
@@ -138,7 +147,7 @@ class Arm(threading.Thread):
         self.dev.connect(calibrate=False)
         self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
         self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
-        self.temp = []; self.late = np.zeros(6); self.lock = threading.Lock()
+        self.temp = []; self.trim = np.zeros(5); self.traj = None; self.trace = deque(maxlen=HZ * 20); self.late = np.zeros(6); self.lock = threading.Lock()
         self.start()
 
     def read(self):
@@ -162,16 +171,17 @@ class Arm(threading.Thread):
         """Close until something stops the fingers, then hold with a light squeeze."""
         stuck = 0
         while not self.frozen and self.goal[5] > 0.5:
-            g = self.goal.copy(); g[5] = max(0.0, g[5] - 1.0); self.goal = g
+            g = self.goal.copy(); g[5] = max(0.0, g[5] - 30 / HZ); self.goal = g
             time.sleep(1 / HZ)
             stuck = stuck + 1 if self.q[5] - self.cmd[5] > 4 else 0
-            if stuck >= 4:
+            if stuck >= 0.13 * HZ:
                 break
         time.sleep(0.15); g = self.goal.copy()
         if self.q[5] > 3 and not self.frozen:
             g[5] = max(0.0, self.q[5] - squeeze); self.goal = g; time.sleep(0.2)
 
     def freeze(self, why):
+        self.traj = None
         self.frozen, self.event = True, time.strftime("%H:%M:%S ") + why
         self.cmd[:5] = self.q[:5]; self.goal = self.cmd.copy()
         print("[FREEZE]", why, flush=True)
@@ -198,7 +208,11 @@ class Arm(threading.Thread):
                         self.freeze("STOP file")
                     if not self.frozen:
                         lim = np.array([self.speed] * 5 + [60.0]) / HZ
+                        if self.traj is not None and len(self.traj):
+                            self.cmd[:5] = self.traj[0]; self.traj = self.traj[1:]
                         d = self.goal - self.cmd
+                        if self.traj is not None:
+                            d[:5] = 0
                         # all joints arrive together, so the path stays the one planned
                         k = max(1.0, (np.abs(d[:5]) / lim[:5]).max())
                         step = np.r_[d[:5] / k, np.clip(d[5], -lim[5], lim[5])]
@@ -208,6 +222,7 @@ class Arm(threading.Thread):
                         if self.late.max() > STALL_S:
                             i = int(self.late.argmax()); self.late[:] = 0
                             self.freeze(f"{NAMES[i]} stalled: command {self.cmd[i]:.0f}, arm {self.q[i]:.0f}")
+                    self.trace.append(np.r_[time.perf_counter(), self.cmd, self.q])
                     self.dev.send_action({n + ".pos": float(v) for n, v in zip(NAMES, self.cmd)})
                 misses = 0
             except Exception as e:
@@ -216,24 +231,48 @@ class Arm(threading.Thread):
                     self.frozen, self.event = True, f"bus lost: {e}"; time.sleep(1)
             time.sleep(max(0, 1 / HZ - (time.perf_counter() - t)))
 
+    def play(self, way, speed):
+        """Follow joint waypoints (n x 5) without stopping at them, starting and
+        ending gently. Blocks until the last one has been commanded."""
+        W = np.vstack([self.cmd[:5], way]); seg = np.abs(np.diff(W, axis=0)).max(1) / speed
+        keep = np.r_[True, seg > 1e-6]; W = W[keep]; t = np.r_[0, np.cumsum(seg[seg > 1e-6])]
+        if len(W) < 2 or self.frozen:
+            return
+        n = max(2, int(np.ceil(t[-1] * HZ)) + 1); ts = np.linspace(0, t[-1], n)
+        P = np.stack([np.interp(ts, t, W[:, j]) for j in range(5)], 1); k = int(np.clip(np.sqrt(np.abs(np.diff(W, axis=0)).sum(0).max() / 300), 0.04, EASE_S) * HZ)   # ~300 deg/s^2
+        for _ in range(2):
+            P = np.vstack([np.repeat(P[:1], k, 0), P, np.repeat(P[-1:], k, 0)])
+            c = np.cumsum(np.vstack([np.zeros((1, 5)), P]), 0); P = (c[k:] - c[:-k]) / k
+        self.goal[:5] = W[-1]; self.traj = np.vstack([P, W[-1:]])
+        while not self.frozen and self.traj is not None and len(self.traj):
+            time.sleep(0.005)
+        self.traj = None
+
     def go(self, goal, speed=None, wait=20.0, settle=0.25):
         """Returns when the command has arrived and the arm has settled."""
         if self.frozen:
             return
         if speed:
             self.speed = float(np.clip(speed, 5, 90))
-        self.goal = np.array(goal, float)
+        goal = np.array(goal, float)
+        if SMOOTH["on"] and np.abs(goal[:5] - self.cmd[:5]).max() > 0.05:
+            self.goal[5] = goal[5]; self.play(goal[None, :5], self.speed)
+            if self.frozen:
+                return
+        self.goal = goal
         end = time.time() + wait
         while time.time() < end and not self.frozen and np.abs(self.goal - self.cmd).max() > 0.05:
             time.sleep(0.02)
         time.sleep(settle)
 
-    def line(self, x, y, z, yaw, speed, trims=4):
+    def line(self, x, y, z, yaw, speed, trims=4, lean=None, keep=False):
         """Straight line for the tip, then trim out sag so the MEASURED tip is on target."""
         z = max(z, FLOOR)
-        end, lean = ik(x, y, z, yaw, self.cmd)
+        end, lean = ik(x, y, z, yaw, self.cmd, *([(lean,)] if lean is not None else []))
         if end is None:
             return f"refused: x={x} y={y} z={z} yaw={yaw} is out of reach"
+        if keep:                                            # carry the sag correction over from the last move
+            end = np.clip(end + self.trim, LO[:5], HI[:5])
         T = tip(self.cmd); p0 = T[:3, 3] * 100; p1 = np.array([x, y, z], float)
         n = max(1, int(np.linalg.norm(p1 - p0) / 1.5)); start = self.cmd.copy(); way = []
         for i in range(1, n + 1):
@@ -246,6 +285,10 @@ class Arm(threading.Thread):
             else:
                 g[:5] = end
             way.append(g)
+        if SMOOTH["on"]:
+            self.speed = speed; self.play(np.array([g[:5] for g in way]), speed); way = []
+            if self.frozen:
+                return "frozen: " + self.event
         for g in way:
             if self.frozen:
                 return "frozen: " + self.event
@@ -254,11 +297,14 @@ class Arm(threading.Thread):
                 time.sleep(0.01)
         self.go(np.r_[end, self.goal[5]], speed, settle=0.25 if trims else 0.0)
         trim = np.zeros(5)
+        if trims:
+            self.trim = trim
         for _ in range(trims):
             e = end - self.q[:5]
             if np.abs(e).max() < 0.5 or self.frozen:
                 break
             trim = np.clip(trim + 0.7 * e, -7, 7)
+            self.trim = trim
             g = np.r_[np.clip(end + trim, LO[:5], HI[:5]), self.goal[5]]
             self.go(g, speed)
         return "ok" if not self.frozen else "frozen: " + self.event
@@ -306,7 +352,8 @@ def main():
                     print(f"[cam {n}] {c.good}/{c.seen} frames whole, {c.drops} reopens", flush=True)
         elif path == "/tip":
             r = arm.line(float(b["x"]), float(b["y"]), float(b["z"]), float(b.get("yaw", 90)), float(b.get("speed", 30)),
-                         trims=int(b.get("trims", 4)))
+                         trims=int(b.get("trims", 4)), lean=b.get("lean"),
+                         keep=bool(b.get("keep")))
         elif path == "/grip":
             if b.get("soft"):
                 arm.close_soft(float(b["soft"]))
@@ -314,6 +361,10 @@ def main():
                 return {"result": "ok" if not arm.frozen else "frozen: " + arm.event, "load": load, "alarm": alarm, **state()}
             g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), LO[5], HI[5]); arm.go(g, wait=3)
             time.sleep(0.3)
+        elif path == "/smooth":
+            SMOOTH["on"] = bool(b.get("on", 1))
+        elif path == "/trace":                              # last 20 s: time, 6 commands, 6 readings
+            np.save(out / "trace.npy", np.array(arm.trace))
         elif path == "/effort":
             load, alarm = arm.gripper_effort()
             return {"result": "ok", "load": load, "alarm": alarm, "raw_load_current_limit": arm.raw, **state()}
