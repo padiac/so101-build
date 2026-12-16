@@ -26,8 +26,8 @@
 # 8, 100k steps to match act_v3rand_100k and diffusion_v3_100k. Measured rate on
 # this card: 7.8 step/s, about 3.6 hours.
 #
-#   bash tools/train_color6_453_diffusion.sh
-#   START_AT=02:00 STEPS=50000 bash tools/train_color6_453_diffusion.sh
+#   bash training/train_color6_453_diffusion.sh
+#   START_AT=02:00 STEPS=50000 bash training/train_color6_453_diffusion.sh
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train

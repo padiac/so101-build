@@ -10,8 +10,8 @@
 # itself and mixed precision. Sixty steps each is enough to see peak memory and a
 # settled rate; the throwaway outputs go to /tmp of the WSL instance.
 #
-#   bash tools/batch_probe.sh                 # 8 16 24 32, with AMP
-#   AMP=false SIZES="8 16" bash tools/batch_probe.sh
+#   bash training/batch_probe.sh                 # 8 16 24 32, with AMP
+#   AMP=false SIZES="8 16" bash training/batch_probe.sh
 set -uo pipefail
 BASE=/home/padiac/lerobot-train
 SIZES=${SIZES:-"8 16 24 32"}

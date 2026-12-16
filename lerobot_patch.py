@@ -323,7 +323,7 @@ def apply_mark_bad(key: str = "b", verbose: bool = True) -> None:
 def apply_task_vector(spec: str, key: str = "observation.environment_state", verbose: bool = True) -> None:
     """Give a multi-task checkpoint its task id on every inference.
 
-    tools/build_multitask.py tags each training frame with a one-hot task
+    training/build_multitask.py tags each training frame with a one-hot task
     vector in observation.environment_state. The robot has no such sensor, so
     the rollout never puts that key in the observation; without this the
     policy's preprocessing fails on the missing input. The vector is constant

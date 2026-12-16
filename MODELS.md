@@ -60,7 +60,7 @@
 
 挑数据：`.\robot.ps1 review -Name so101_emptybowl` 打开网页，一条一条看两路视频和关节曲线，
 自动提示（太短、太长、中途停顿、夹爪合的次数异常、抖）排在前面。标"删除"只写进
-`datasets\<任务>\<数据集>.review.json`，不删原始数据；`tools/train_emptybowl.sh` 训练时自动跳过这些条。
+`datasets\<任务>\<数据集>.review.json`，不删原始数据；`training/train_emptybowl.sh` 训练时自动跳过这些条。
 
 | 任务文件夹 | 数据集 | 条数 | 内容 |
 |---|---|---|---|
@@ -818,7 +818,7 @@ ACT 是 transformer 解码器，每个时刻由各自的 query token 产生，�
 
 ### batch size 的上限，实测
 
-`tools/batch_probe.sh`，so101_v3_trim，SmolVLA，60 步：
+`training/batch_probe.sh`，so101_v3_trim，SmolVLA，60 步：
 
 | batch | step/s | 显存 | 结果 |
 |---|---|---|---|
@@ -1261,7 +1261,7 @@ SafetensorError: I/O error: No space left on device (os error 28)
 
 只有 30 条，模型不一定学得会推开，这次先看苗头，之后数据会继续累积。
 
-**队列**（`tools/launch_night.sh`，两个模型接力，第一个失败也照样跑第二个）：
+**队列**（`training/launch_night.sh`，两个模型接力，第一个失败也照样跑第二个）：
 02:00 裁剪 → Diffusion 10 万步 → SmolVLA 10 万步，
 发布为 `diffusion_emptybowl130_100k_trim` 和 `smolvla_emptybowl130_100k_trim`。
 `train_emptybowl_smolvla.sh` 补上了和 Diffusion 脚本一样的磁盘检查、训完清理优化器状态、

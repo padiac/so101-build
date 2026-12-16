@@ -14,7 +14,7 @@
 set -euo pipefail
 
 BASE=/home/padiac/lerobot-train
-SRC=/mnt/e/Repo/so101-build/tools/train_pair.sh
+SRC=/mnt/e/Repo/so101-build/training/train_pair.sh
 
 if pgrep -f "bin/lerobot-train" > /dev/null; then
     echo "a training process is already running -- not starting another"

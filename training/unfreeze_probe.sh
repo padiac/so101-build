@@ -8,8 +8,8 @@
 #
 # Twenty steps is enough to see peak memory or an out-of-memory.
 #
-#   bash tools/unfreeze_probe.sh            # batch 1 2 4
-#   SIZES="1 2" bash tools/unfreeze_probe.sh
+#   bash training/unfreeze_probe.sh            # batch 1 2 4
+#   SIZES="1 2" bash training/unfreeze_probe.sh
 set -uo pipefail
 BASE=/home/padiac/lerobot-train
 SIZES=${SIZES:-"1 2 4"}

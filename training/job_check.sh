@@ -11,7 +11,7 @@
 # log alone: the trim step pipes its output through tail, so the log is silent
 # for the hour or two it takes while the trimmed videos grow underneath it.
 #
-#   wsl -e bash /mnt/e/Repo/so101-build/tools/job_check.sh
+#   wsl -e bash /mnt/e/Repo/so101-build/training/job_check.sh
 #
 # Exit status: 0 running, 10 finished, 20 failed / dead / stalled.
 BASE=/home/padiac/lerobot-train
@@ -54,7 +54,7 @@ if [ -z "$alive" ]; then
     echo "VERDICT: DEAD -- $(grep -aE '!!!|Error|error:' "$log" | tail -2 | tr '\n' ' ')"
     script=train_emptybowl.sh
     case "$(basename "$log")" in *smolvla*) script=train_emptybowl_smolvla.sh ;; *multitask*) script=train_multitask.sh ;; esac
-    [ -n "$out" ] && echo "resume:   RESUME_OUT=$out bash /mnt/e/Repo/so101-build/tools/$script"
+    [ -n "$out" ] && echo "resume:   RESUME_OUT=$out bash /mnt/e/Repo/so101-build/training/$script"
     exit 20
 fi
 if [ "$quiet_min" -ge "$STALL_MIN" ]; then

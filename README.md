@@ -12,22 +12,39 @@ Hugging Face LeRobot **SO-ARM101** 双臂（leader + follower）搭建记录。
 
 ## 目录结构
 
-根目录只放**实际会跑的东西**，诊断脚本都在 `tools/` 下（见 `tools/README.md`）。
+根目录只放**直接用的入口**和被到处引用的几个模块。
+
+**平时用**
 
 ```
-robot.ps1              唯一入口：ports / health / scan / teleop / record / eval / calibrate-*
-cams.py                相机识别与映射（robot.ps1 每次自动调 resolve）
-home.py                归位到该策略训练数据的起始姿态
-health.py  scan_motors.py
-record_win.py  rollout_win.py  teleop_win.py    打好补丁的 lerobot 入口包装
-lerobot_patch.py       lerobot 的健壮性补丁（扭矩重试、exit_early 防护、检测框叠加）
-patch_act_nostate.py   修 lerobot 在无本体感觉输入时的一个崩溃
-train_act.sh           训练（可用环境变量覆盖 DATA/CHUNK/ASTEPS/USE_VAE/BATCH/LR/STEPS）
-pipeline_v3.sh         拷贝 -> 裁剪 -> 训练，一条龙（给定时任务用）
-trim_dataset.py        裁掉每条 episode 开头的静止段
+控制台.cmd             双击：网页控制台（实时画面、按钮、说一句话、停止键）
+robot.py               一句话下指令，Claude 安排步骤：robot.py 把红色的放进碗里
+bot.ps1 (bot)          单个技能：.\bot.ps1 look / move red bowl / stack ... （robot.py 也只用它）
+ui.py                  控制台本体（控制台.cmd 就是运行它）
+robot.ps1              遥控 / 录数据 / 部署训练好的模型 / 体检：ports health teleop record eval ...
+```
 
-tools/                 诊断脚本，按用途分四类，见 tools/README.md
-datasets/              采集的数据集 + rollout_probe（评估录像）
+**被引用的模块和 robot.ps1 调用的脚本（别挪）**
+
+```
+cams.py                相机识别与映射（robot.ps1、控制台每次自动 resolve）
+home.py                归位到训练数据的起始姿态
+health.py  scan_motors.py
+record_win.py  rollout_win.py  teleop_win.py    打好补丁的 lerobot 入口
+lerobot_patch.py       lerobot 的健壮性补丁（扭矩重试、exit_early 防护、检测框叠加）
+live_task.py  say.py  panel.py  camera_rename.py    部署模型时的实时指令与旧面板（robot.ps1 eval 用）
+camera_map.json        当前哪个编号是头顶、哪个是手腕
+```
+
+**文件夹**
+
+```
+tools/llm/             不训练、直接控制：控制服务 arm_server.py、技能 tool.py、拿放 cubes.py、
+                       堆塔 stack.py、相机几何与标定。结论见 MODELS.md 12-15 两节
+tools/                 其余诊断和分析，按用途分类，见 tools/README.md
+training/              在 WSL 里跑的训练：train_*.sh、裁剪 trim_dataset.py、检查点 job_check.sh、
+                       夜训 launch_night.sh、多任务 build_multitask.py
+datasets/              采集的数据集，按任务分；rollouts/ 是上机评估录像
 policies/              训练好的 checkpoint
 figures/               分析时生成的图，可随时重新生成
 hardware/              改过的 3D 打印件（相机支架、控制板底板）

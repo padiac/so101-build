@@ -8,7 +8,7 @@ suspicious episodes first.
 
 Nothing is deleted. A mark goes into <dataset>.review.json beside the dataset
 folder, e.g. datasets\take_all_out\so101_emptybowl.review.json. Training reads
-the episodes marked "drop" from there and leaves them out (tools/train_emptybowl.sh),
+the episodes marked "drop" from there and leaves them out (training/train_emptybowl.sh),
 so a mark can be undone at any time. Physically removing episodes is still
 `robot.ps1 drop`, on purpose a separate step.
 

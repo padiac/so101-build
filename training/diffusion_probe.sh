@@ -7,7 +7,7 @@
 # sample and no augmentation. resize_shape brings them to 240x320 and crop_ratio
 # takes a 95% random crop, which is the lerobot recipe for real-robot data.
 #
-#   bash tools/diffusion_probe.sh            # writes $BASE/logs/diffprobe.log
+#   bash training/diffusion_probe.sh            # writes $BASE/logs/diffprobe.log
 set -uo pipefail
 BASE=/home/padiac/lerobot-train
 cd "$BASE" || exit 1

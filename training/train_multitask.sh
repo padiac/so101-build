@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Diffusion on the multi-task dataset: emptybowl + color6 + v3, each frame
-# tagged with a one-hot task id (tools/build_multitask.py). Deployed with the
+# tagged with a one-hot task id (training/build_multitask.py). Deployed with the
 # emptybowl id, the other two tasks contribute their grasps without teaching it
 # to stop after one cube or to put cubes back in.
 #
 # emptybowl is 51% of the frames (214715 of 423144): its episodes are long,
 # color6's are one cube each. 150k steps at batch 8 is about 2.8 passes.
 #
-#   bash tools/train_multitask.sh
-#   START_AT=02:00 bash tools/train_multitask.sh
-#   RESUME_OUT=<outputs dir> bash tools/train_multitask.sh
+#   bash training/train_multitask.sh
+#   START_AT=02:00 bash training/train_multitask.sh
+#   RESUME_OUT=<outputs dir> bash training/train_multitask.sh
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train
@@ -43,7 +43,7 @@ count_episodes() {
 }
 [ -f "$BASE/data/$PREP/task_vector.json" ] || {
     say "building $PREP"
-    "$V/python" "$WIN/tools/build_multitask.py" 2>&1 | grep -v "it/s" | tail -6 | tee -a "$LOG"
+    "$V/python" "$WIN/training/build_multitask.py" 2>&1 | grep -v "it/s" | tail -6 | tee -a "$LOG"
 }
 KEPT=$(count_episodes "$BASE/data/$PREP")
 [ "$KEPT" -gt 0 ] || { say "!!! $PREP missing"; exit 3; }

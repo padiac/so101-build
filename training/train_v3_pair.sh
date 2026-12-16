@@ -29,13 +29,13 @@
 #   once per camera, with no augmentation.
 #
 # Measured before scheduling, not estimated: diffusion runs at 7.8 step/s and
-# 5.45 GB (tools/diffusion_probe.sh, 200 steps, 2026-09-23), so 100k is about
+# 5.45 GB (training/diffusion_probe.sh, 200 steps, 2026-09-23), so 100k is about
 # 3.6 h. SmolVLA ran at 4.4 step/s in the earlier pair run, so 40k is about 2.5 h.
 # Together about six hours.
 #
-#   bash tools/train_v3_pair.sh                  # now
-#   START_AT=02:30 bash tools/train_v3_pair.sh   # at the next 02:30
-#   WHICH=diffusion bash tools/train_v3_pair.sh  # one arm only
+#   bash training/train_v3_pair.sh                  # now
+#   START_AT=02:30 bash training/train_v3_pair.sh   # at the next 02:30
+#   WHICH=diffusion bash training/train_v3_pair.sh  # one arm only
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train

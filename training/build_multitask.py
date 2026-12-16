@@ -13,7 +13,7 @@ wanted (see lerobot_patch.apply_task_vector and robot.ps1).
 
 Runs in WSL, on the trimmed copies the training scripts already made:
 
-    .venv/bin/python /mnt/e/Repo/so101-build/tools/build_multitask.py
+    .venv/bin/python /mnt/e/Repo/so101-build/training/build_multitask.py
 """
 
 import json

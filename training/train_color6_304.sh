@@ -21,7 +21,7 @@
 # Data preparation is CPU work and runs immediately. Training waits for the hour
 # it was asked for, and for the GPU.
 #
-#   START_AT=02:30 bash tools/train_color6_304.sh
+#   START_AT=02:30 bash training/train_color6_304.sh
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train
@@ -61,19 +61,19 @@ say "=== preparing data (CPU only, no GPU needed) ==="
 # Preflight the raw dataset before the slow part, not after. Trimming rewrites
 # 148870 frames of video; a camera-key mismatch found afterwards has already cost
 # ninety minutes once.
-cp -f "$WIN/preflight_train.py" "$BASE/preflight_train.py" 2>/dev/null || true
+cp -f "$WIN/training/preflight_train.py" "$BASE/preflight_train.py" 2>/dev/null || true
 say "copying $SRC from the Windows side"
 rm -rf "$BASE/data/${SRC}_${TAG}"
 cp -r "$(ls -d "$WIN"/datasets/*/"$SRC" "$WIN/datasets/$SRC" 2>/dev/null | head -1)" "$BASE/data/${SRC}_${TAG}"
 rm -rf "$BASE/data/${SRC}_${TAG}/clips"          # review clips are not training data
 
 say "preflight"
-"$V/python" "$WIN/preflight_train.py" "$BASE/data/${SRC}_${TAG}" \
+"$V/python" "$WIN/training/preflight_train.py" "$BASE/data/${SRC}_${TAG}" \
     --policy "$WIN/survey/models/smolvla_base" --rename "$RENAME" 2>&1 | tee -a "$LOG"
 [ "${PIPESTATUS[0]}" -eq 0 ] || { say "!!! preflight failed"; exit 3; }
 
 say "trimming the still head off each episode"
-cp -f "$WIN/trim_dataset.py" "$BASE/trim_dataset.py"
+cp -f "$WIN/training/trim_dataset.py" "$BASE/trim_dataset.py"
 "$V/python" "$BASE/trim_dataset.py" --src "$BASE/data/${SRC}_${TAG}" \
     --dst "$BASE/data/${SRC}_${TAG}_trim" --force 2>&1 | tail -3 | tee -a "$LOG"
 [ -d "$BASE/data/${SRC}_${TAG}_trim" ] || { say "!!! trim failed"; exit 3; }

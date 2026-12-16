@@ -671,7 +671,7 @@ obot.ps1 record -SkipCamCheck ..." -ForegroundColor Yellow
         elseif ($isFlow) {
             Write-Host "real-time chunking OFF: this policy will run $ActionSteps steps open loop" -ForegroundColor Yellow
         }
-        # Multi-task checkpoints (tools/build_multitask.py) take a one-hot task
+        # Multi-task checkpoints (training/build_multitask.py) take a one-hot task
         # id as observation.environment_state. Which task is the operator's
         # choice: -TaskName picks it by the names stored next to the weights.
         Remove-Item Env:TASK_VECTOR -ErrorAction SilentlyContinue
@@ -931,11 +931,11 @@ obot.ps1 record -SkipCamCheck ..." -ForegroundColor Yellow
     "progress" {
         # Reads the checkpoint directory in WSL, not a log file, so it works
         # from any shell and outlives whatever session launched the run.
-        wsl -d Ubuntu -- bash /mnt/e/Repo/so101-build/progress.sh
+        wsl -d Ubuntu -- bash /mnt/e/Repo/so101-build/training/progress.sh
     }
     "log" {
         # Read it through wsl, not \wsl$\... -- that share does not resolve
         # reliably under mirrored networking mode, and current.log is a symlink.
-        wsl -d Ubuntu -- bash /mnt/e/Repo/so101-build/tailtrain.sh $Tail
+        wsl -d Ubuntu -- bash /mnt/e/Repo/so101-build/training/tailtrain.sh $Tail
     }
 }

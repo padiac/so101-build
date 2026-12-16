@@ -17,9 +17,9 @@
 # once. Checkpoints every 5000 steps instead, so the curve can be measured
 # offline afterwards the way the ACT curve was.
 #
-#   bash tools/train_v3_smolvla_100k.sh
-#   START_AT=02:50 bash tools/train_v3_smolvla_100k.sh
-#   BATCH=8 STEPS=40000 bash tools/train_v3_smolvla_100k.sh
+#   bash training/train_v3_smolvla_100k.sh
+#   START_AT=02:50 bash training/train_v3_smolvla_100k.sh
+#   BATCH=8 STEPS=40000 bash training/train_v3_smolvla_100k.sh
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train

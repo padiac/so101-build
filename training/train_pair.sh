@@ -17,8 +17,8 @@
 #
 # One GPU, so they run in sequence: about 75 minutes each at 4.4 step/s.
 #
-#   bash tools/train_pair.sh            # run it
-#   STEPS=20000 bash tools/train_pair.sh
+#   bash training/train_pair.sh            # run it
+#   STEPS=20000 bash training/train_pair.sh
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train
@@ -63,7 +63,7 @@ trim_if_needed() {   # $1 = dataset name
         return 0
     fi
     say "trimming $1 -> $1_trim"
-    cp -f "$WIN/trim_dataset.py" "$BASE/trim_dataset.py"
+    cp -f "$WIN/training/trim_dataset.py" "$BASE/trim_dataset.py"
     "$V/python" "$BASE/trim_dataset.py" --src "$BASE/data/$1" \
         --dst "$BASE/data/$1_trim" --force 2>&1 | tee -a "$LOG"
     return "${PIPESTATUS[0]}"
@@ -141,7 +141,7 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader | tee -a "
 # whole point of the check is to happen before anything slow.
 for ds in so101_v3 so101_color6; do
     say "preflight $ds"
-    "$V/python" "$WIN/preflight_train.py" "$BASE/data/$ds" \
+    "$V/python" "$WIN/training/preflight_train.py" "$BASE/data/$ds" \
         --policy "$WIN/survey/models/smolvla_base" --rename "$RENAME" 2>&1 | tee -a "$LOG"
     [ "${PIPESTATUS[0]}" -eq 0 ] || { say "!!! preflight failed for $ds"; exit 3; }
 done

@@ -87,3 +87,6 @@ wheels, so `so101_kinematics.py` reimplements the same class in numpy.
 Servo ID setup, health checks, torque and range diagnostics, USB watching,
 lens focusing. `setup_motors.py` must run **before** mechanical assembly: IDs
 live in servo EEPROM and the motors are unreachable once built in.
+
+Training scripts (train_*.sh, job_check.sh, launch_night.sh, build_multitask.py, ...) moved to
+`training/` on 2026-12-16. Controlling the arm without a trained policy: `tools/llm/`.

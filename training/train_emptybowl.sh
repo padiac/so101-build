@@ -30,10 +30,10 @@
 # roughness 0.122 against the demonstrations' 0.106, where SmolVLA's best was
 # 0.786, and it has no language input to waste on a task with one instruction.
 #
-#   bash tools/train_emptybowl.sh
-#   STEPS=50000 bash tools/train_emptybowl.sh
-#   REPREP=1 bash tools/train_emptybowl.sh      # rebuild the prepared copy
-#   RESUME_OUT=<outputs dir> bash tools/train_emptybowl.sh   # continue a dead run
+#   bash training/train_emptybowl.sh
+#   STEPS=50000 bash training/train_emptybowl.sh
+#   REPREP=1 bash training/train_emptybowl.sh      # rebuild the prepared copy
+#   RESUME_OUT=<outputs dir> bash training/train_emptybowl.sh   # continue a dead run
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train
@@ -135,7 +135,7 @@ else
     [ "$n" = "$EXPECT_KEPT" ] || { say "!!! expected $EXPECT_KEPT after the drop, got $n"; exit 3; }
     say "after drop: $n episodes"
     rm -rf "$BASE/data/${SRC}_raw"
-    cp -f "$WIN/trim_dataset.py" "$BASE/trim_dataset.py"
+    cp -f "$WIN/training/trim_dataset.py" "$BASE/trim_dataset.py"
 
     done_prep=0
     # Incremental only when the old trimmed copy provably holds exactly the

@@ -9,7 +9,7 @@
 # reads a script as it executes it, and an edit in the repo mid-run changes
 # what the running job does next. setsid + nohup so the job outlives the shell.
 #
-#   START_AT=02:00 bash tools/launch_night.sh
+#   START_AT=02:00 bash training/launch_night.sh
 set -euo pipefail
 
 BASE=/home/padiac/lerobot-train

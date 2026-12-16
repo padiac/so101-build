@@ -34,7 +34,7 @@
 # 423-452 are all blue -- and train on far less blue than the colour model.
 # Check the "Train/eval split" line of both runs: same counts, 5 tasks each.
 #
-#   bash tools/train_color6_453.sh            # usually via a detached snapshot
+#   bash training/train_color6_453.sh            # usually via a detached snapshot
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train
@@ -73,7 +73,7 @@ if [ -d "$BASE/data/${SRC}_${TAG}_trim" ] && [ -d "$BASE/data/so101_c6pool_${TAG
     say "=== data already prepared, reusing it (REPREP=1 to rebuild) ==="
 else
     say "=== preparing data (CPU only) ==="
-    cp -f "$WIN/preflight_train.py" "$BASE/preflight_train.py" 2>/dev/null || true
+    cp -f "$WIN/training/preflight_train.py" "$BASE/preflight_train.py" 2>/dev/null || true
 
     say "copying $SRC from the Windows side"
     rm -rf "$BASE/data/${SRC}_${TAG}_raw" "$BASE/data/${SRC}_${TAG}"
@@ -95,12 +95,12 @@ else
     rm -rf "$BASE/data/${SRC}_${TAG}_raw"
 
     say "preflight"
-    "$V/python" "$WIN/preflight_train.py" "$BASE/data/${SRC}_${TAG}" \
+    "$V/python" "$WIN/training/preflight_train.py" "$BASE/data/${SRC}_${TAG}" \
         --policy "$WIN/survey/models/smolvla_base" --rename "$RENAME" 2>&1 | tee -a "$LOG"
     [ "${PIPESTATUS[0]}" -eq 0 ] || { say "!!! preflight failed"; exit 3; }
 
     say "trimming the still head off each episode"
-    cp -f "$WIN/trim_dataset.py" "$BASE/trim_dataset.py"
+    cp -f "$WIN/training/trim_dataset.py" "$BASE/trim_dataset.py"
     "$V/python" "$BASE/trim_dataset.py" --src "$BASE/data/${SRC}_${TAG}" \
         --dst "$BASE/data/${SRC}_${TAG}_trim" --repo-id "local/${SRC}_${TAG}_trim" --force 2>&1 | tail -3 | tee -a "$LOG"
     [ -d "$BASE/data/${SRC}_${TAG}_trim" ] || { say "!!! trim failed"; exit 3; }

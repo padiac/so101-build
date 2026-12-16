@@ -18,9 +18,9 @@
 # 100k steps by default: on the colour data SmolVLA was still improving well
 # past 40k and only its 100k checkpoints were usable (MODELS.md).
 #
-#   bash tools/train_emptybowl_smolvla.sh
-#   STEPS=70000 DEADLINE=08:30 bash tools/train_emptybowl_smolvla.sh
-#   RESUME_OUT=<outputs dir> bash tools/train_emptybowl_smolvla.sh   # continue a dead run
+#   bash training/train_emptybowl_smolvla.sh
+#   STEPS=70000 DEADLINE=08:30 bash training/train_emptybowl_smolvla.sh
+#   RESUME_OUT=<outputs dir> bash training/train_emptybowl_smolvla.sh   # continue a dead run
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train
@@ -71,7 +71,7 @@ done
 while pgrep -f "bin/lerobot-train" > /dev/null; do sleep 30; done
 say "the GPU is free"
 # Only now take over current.log: while queued, the diffusion run is the job
-# worth watching, and tools/job_check.sh follows whatever current.log names.
+# worth watching, and training/job_check.sh follows whatever current.log names.
 ln -sfn "$LOG" "$BASE/logs/current.log"
 KEPT=$(count_episodes "$BASE/data/${SRC}_trim")
 say "data: $KEPT episodes in ${SRC}_trim"

@@ -11,7 +11,7 @@
 # base checkpoint, same rename map, batch 8, 20000 steps -- so a difference is a
 # difference in the data.
 #
-#   START_AT=02:00 bash tools/train_c6pool.sh
+#   START_AT=02:00 bash training/train_c6pool.sh
 set -uo pipefail
 
 BASE=/home/padiac/lerobot-train
@@ -64,7 +64,7 @@ done
 [ "$waited" -gt 0 ] && say "GPU free after $((waited / 2)) min, starting"
 
 say "=== preflight ==="
-"$V/python" "$WIN/preflight_train.py" "$BASE/data/${DS}_trim" \
+"$V/python" "$WIN/training/preflight_train.py" "$BASE/data/${DS}_trim" \
     --policy "$WIN/survey/models/smolvla_base" --rename "$RENAME" 2>&1 | tee -a "$LOG"
 [ "${PIPESTATUS[0]}" -eq 0 ] || { say "!!! preflight failed"; exit 3; }
 
