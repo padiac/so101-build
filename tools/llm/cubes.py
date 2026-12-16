@@ -202,12 +202,16 @@ def pick(color, cubes, yaw, log):
     cmd(f"grip pos={GRIP_OPEN}")
     # look from a little short of the cube: the fingers cover what is right below them
     back = 1.5
+    # A close look only where the top camera is not good enough: towers, the far right of the
+    # table (up to 1 cm off there), pale pink, or a doubtful outline. Elsewhere it is 0.2-0.5 cm
+    # against 0.9 cm of room on each side of the open fingers (44 of 46 held with it alone).
+    close = bool(c.get("level") or c["x"] > 29 or color == "pink" or c.get("score", 1) < 0.85)
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
-    r = move(*hover, z0 + 8.0, yaw, trims=2, must=False)
+    r = move(*hover, z0 + 8.0, yaw, trims=2 if close else 0, must=False) if close else {"result": "ok"}
     if r["result"] != "ok":
         log["why"] = "hover " + r["result"]; c.setdefault("bad", []).append(yaw); return False
-    m = None
-    if WRIST["ok"]:
+    m = None; log["close_look"] = close
+    if WRIST["ok"] and close:
         WRIST["ok"] = cmd("snap wrist=1", must=False)["result"] == "ok"       # gone once: do not wait for it again
         if WRIST["ok"]:
             m = look_wrist(color, (c["x"], c["y"]), z0, list(send("state")["joints"].values()), (-1, 0, 1) if c.get("level") else (0,))
@@ -217,7 +221,7 @@ def pick(color, cubes, yaw, log):
         p, err = m; log["moved"] = round(math.hypot(p["x"] - c["x"], p["y"] - c["y"]), 2); p["where"] = c["where"]
         opts = grasp_options(p, others); near = [o for o in opts if abs((o["yaw"] - yaw + 180) % 360 - 180) < 46]
         yaw = (near or opts)[0]["yaw"]; c = {**c, **p}; log["clear"] = round((near or opts)[0]["clear"], 2)
-    else:
+    elif close:
         log["wrist"] = "not found"
     gap = (GAP - SIZE) / 2; t = tip_for(c["x"], c["y"], yaw, gap - 0.1)
     for z, s in ((z0 + 5.2, FAST), (z0 + 1.0, SLOW)):
@@ -289,11 +293,20 @@ def ready():
     move(*READY)
 
 
+EXPECTED = [c for c in v.COLORS]            # cubes on the desk; drop one here if it is put away
 ASIDE = (16, 12, 14, 90)                                   # arm over the left side: the table is in view
 
 
-def scan():
-    """Every cube, from two photos: one with the bowl uncovered, one with the table uncovered."""
+def scan(full=False):
+    """Every cube. From the rest pose the arm hides only a corner of the table, so one
+    photo taken there usually finds them all and nothing moves. Only when a colour is
+    missing does the arm swing out of the way twice (bowl uncovered, then table)."""
+    if not full:
+        s = send("state")
+        if s["tip_cm"][2] < 1.5 and abs(s["joints"]["shoulder_pan"] - 20) < 4:      # parked
+            cubes = look_top(); img = cv2.imread(str(OUT / "top.jpg"))
+            if len(cubes) == len(EXPECTED):
+                return cubes, img
     ready(); cubes = look_top("bowl"); img = cv2.imread(str(OUT / "top.jpg"))
     move(*ASIDE, must=False); cubes.update({c: p for c, p in look_top("table").items() if c not in cubes or p["score"] > cubes[c]["score"]})
     both = cv2.imread(str(OUT / "top.jpg")); both[:, :470] = img[:, :470]
@@ -310,17 +323,13 @@ def run(direction, colors, brain=None, limit=None):
     if missing:
         print("not visible anywhere:", missing, flush=True)
     print("seen:", {c: (p["where"], round(p["x"], 1), round(p["y"], 1)) for c, p in cubes.items()}, flush=True)
-    fails, checked = {}, False; t0 = time.time()
+    fails = {}; t0 = time.time()
     while True:
         want = [c for c, p in cubes.items() if p["where"] == src and (colors == "all" or c in colors) and fails.get(c, 0) < 3]
         if limit and len(log) >= limit:
             break
-        if not want:                                       # look at everything once more before saying done
-            if checked:
-                break
-            total = time.time() - t0; cubes, after = scan(); checked = True
-            continue
-        checked = False
+        if not want:
+            break
         t = time.time(); e = dict(brain=brain.name); color, yaw = brain.choose(cubes, want)
         if color is None:
             break
@@ -333,7 +342,9 @@ def run(direction, colors, brain=None, limit=None):
         if src == "table" or not ok:
             move(*READY) if src == "bowl" else move(*ASIDE, must=False)
         bad = [] if ok else cubes[color].get("bad", [])
-        seen = look_top(src)                               # the side we pick from is clear now
+        if src == "bowl":
+            cmd("home")                                    # from the rest pose one photo shows both sides
+        seen = look_top(src)
         e["ok"] = bool(ok and color not in seen)
         for c in [c for c, p in cubes.items() if p["where"] == src]:
             del cubes[c]
@@ -341,8 +352,7 @@ def run(direction, colors, brain=None, limit=None):
             seen[color]["bad"] = bad
         cubes.update({c: p for c, p in seen.items() if not (c == color and e["ok"])})
         e["sec"] = round(time.time() - t, 1); log.append(e); print(json.dumps(e), flush=True)
-    if not checked:
-        total = time.time() - t0; cubes, after = scan()
+    total = time.time() - t0; cubes, after = scan()
     for e in log:                                          # leaving the source is not enough: is it where it should be?
         at = cubes.get(e["color"], {}).get("where", "not visible")
         if e["ok"] and at != dst:
