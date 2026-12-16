@@ -8,10 +8,13 @@ process turns them into joint motion and refuses what would hurt the arm.
     .venv-win\Scripts\python.exe tools\llm\arm_server.py --port COM8 --top 2 --wrist 1
 
     GET  /state                      joints, tip position, last guard event
-    GET  /snap                       saves top.jpg, wrist.jpg into --out
-    POST /tip   {x,y,z,yaw,speed}    cm in the base frame; fingers point down;
-                                     yaw = direction of the jaw opening axis in
-                                     the base frame, degrees (90 = along +y)
+    GET  /snap   {top:1} or {wrist:1}  saves top.jpg, wrist.jpg into --out
+    POST /tip   {x,y,z,yaw,speed,trims}   cm in the base frame; fingers point down;
+                                     the tip point is on the fixed finger, yaw =
+                                     direction from the moving finger to it in the
+                                     base frame, degrees (90 = fixed finger on +y).
+                                     A held cube's centre is 1.74 cm from the tip
+                                     point, opposite to yaw
     POST /grip  {pos}                0 closed .. 40 open
     POST /joints {shoulder_pan:..}   named joints, degrees
     POST /home                       fold up, then go to the rest pose
@@ -39,6 +42,7 @@ HI = np.array([60, 75, 96, 102, 60, 45.0])
 REST = np.array([20.0, -99.0, 93.8, 76.2, -86.9, 1.0])
 FLOOR = -0.6          # cm; lowest tip height in the recordings is -0.7
 HZ, STALL_DEG, STALL_S = 30, 14.0, 0.5
+HOT = 60              # deg C; the servos shut down at 70
 STOPFILE = Path(__file__).with_name("STOP")
 kin = RobotKinematics()
 
@@ -56,7 +60,7 @@ def solve(x, y, z, yaw, q0, lean):
         r = np.array([x, y]) / max(np.hypot(x, y), 1e-6)
         l = np.degrees(np.arctan2(T[:2, 2] @ r, -T[2, 2]))
         a = np.degrees(np.arctan2(T[1, 0], T[0, 0]))
-        d = (a - yaw + 90) % 180 - 90                      # a jaw axis has no sign
+        d = (a - yaw + 180) % 360 - 180
         return np.r_[(T[:3, 3] * 100 - [x, y, z]) * 10, l - lean, d]
 
     for _ in range(80):
@@ -70,11 +74,11 @@ def solve(x, y, z, yaw, q0, lean):
 
 
 def ik(x, y, z, yaw, q0):
-    """Straight down if reachable, else the smallest lean that is. Among the jaw
-    yaws 180 deg apart, the one that turns the wrist least."""
+    """Straight down if reachable, else the smallest lean that is. Of several
+    solutions, the one that turns the wrist least."""
     best = None
     for lean in (0, 6, 12, 20, 28, 36, -8):
-        for roll in (q0[4], -90, -130, -50, 0):
+        for roll in (q0[4], -90, -130, -50, 0, 40):
             s = np.array(q0[:5], float); s[4] = roll
             s[0] = -np.degrees(np.arctan2(y, x - 3.9))
             q, _ = solve(x, y, z, yaw, s, lean)
@@ -132,7 +136,7 @@ class Arm(threading.Thread):
         self.dev.connect(calibrate=False)
         self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
         self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
-        self.late = np.zeros(6); self.lock = threading.Lock()
+        self.temp = []; self.late = np.zeros(6); self.lock = threading.Lock()
         self.start()
 
     def read(self):
@@ -145,11 +149,17 @@ class Arm(threading.Thread):
         print("[FREEZE]", why, flush=True)
 
     def run(self):
-        misses = 0
+        misses, checked = 0, 0.0
         while self.alive:
             t = time.perf_counter()
             try:
                 with self.lock:
+                    if time.time() - checked > 10:
+                        checked = time.time()
+                        T = self.dev.bus.sync_read("Present_Temperature", normalize=False, num_retry=3)
+                        self.temp = [int(T[n]) for n in NAMES]
+                        if max(self.temp) >= HOT and not self.frozen:
+                            self.freeze(f"motor hot: {self.temp}")
                     self.q = self.read()
                     if STOPFILE.exists() and not self.frozen:
                         self.freeze("STOP file")
@@ -173,7 +183,7 @@ class Arm(threading.Thread):
                     self.frozen, self.event = True, f"bus lost: {e}"; time.sleep(1)
             time.sleep(max(0, 1 / HZ - (time.perf_counter() - t)))
 
-    def go(self, goal, speed=None, wait=20.0):
+    def go(self, goal, speed=None, wait=20.0, settle=0.25):
         """Returns when the command has arrived and the arm has settled."""
         if self.frozen:
             return
@@ -183,9 +193,9 @@ class Arm(threading.Thread):
         end = time.time() + wait
         while time.time() < end and not self.frozen and np.abs(self.goal - self.cmd).max() > 0.05:
             time.sleep(0.02)
-        time.sleep(0.25)
+        time.sleep(settle)
 
-    def line(self, x, y, z, yaw, speed):
+    def line(self, x, y, z, yaw, speed, trims=4):
         """Straight line for the tip, then trim out sag so the MEASURED tip is on target."""
         z = max(z, FLOOR)
         end, lean = ik(x, y, z, yaw, self.cmd)
@@ -209,9 +219,9 @@ class Arm(threading.Thread):
             self.speed = speed; self.goal = np.r_[g[:5], self.goal[5]]
             while not self.frozen and np.abs(self.goal - self.cmd)[:5].max() > 1.0:
                 time.sleep(0.01)
-        self.go(np.r_[end, self.goal[5]], speed)
+        self.go(np.r_[end, self.goal[5]], speed, settle=0.25 if trims else 0.0)
         trim = np.zeros(5)
-        for _ in range(4):
+        for _ in range(trims):
             e = end - self.q[:5]
             if np.abs(e).max() < 0.5 or self.frozen:
                 break
@@ -236,7 +246,7 @@ def main():
         return {"joints": {n: round(float(v), 1) for n, v in zip(NAMES, arm.q)},
                 "tip_cm": [round(float(v) * 100, 1) for v in T[:3, 3]],
                 "yaw": round(float(np.degrees(np.arctan2(T[1, 0], T[0, 0]))), 0),
-                "gripper": round(float(arm.q[5]), 1), "frozen": arm.frozen, "event": arm.event}
+                "gripper": round(float(arm.q[5]), 1), "temp": arm.temp, "frozen": arm.frozen, "event": arm.event}
 
     def home():
         g = arm.cmd.copy(); g[1], g[2] = min(g[1], -40), min(max(g[2], 20), 60); g[3] = 80; arm.go(g, 40)
@@ -248,7 +258,9 @@ def main():
         if path == "/snap":
             time.sleep(0.15)
             for n, c in cams.items():
-                end = time.time() + 8                       # long enough for a reopen
+                if b.get("top") and n != "top" or b.get("wrist") and n != "wrist":
+                    continue
+                end = time.time() + 15                      # long enough for a reopen
                 while time.time() < end and time.time() - c.t > 0.3:
                     time.sleep(0.05)
                 if c.f is None or time.time() - c.t > 1.0:
@@ -257,7 +269,8 @@ def main():
                     cv2.imwrite(str(out / f"{n}.jpg"), c.f)
                     print(f"[cam {n}] {c.good}/{c.seen} frames whole, {c.drops} reopens", flush=True)
         elif path == "/tip":
-            r = arm.line(float(b["x"]), float(b["y"]), float(b["z"]), float(b.get("yaw", 90)), float(b.get("speed", 30)))
+            r = arm.line(float(b["x"]), float(b["y"]), float(b["z"]), float(b.get("yaw", 90)), float(b.get("speed", 30)),
+                         trims=int(b.get("trims", 4)))
         elif path == "/grip":
             g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), LO[5], HI[5]); arm.go(g, wait=3)
             time.sleep(0.3)
