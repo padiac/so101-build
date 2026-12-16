@@ -1,0 +1,309 @@
+r"""The only process that touches the follower while a language model drives it.
+
+A frontier model (Claude, GPT, Gemini) is slow (10-20 s per decision) and has no
+feel for the hardware, so it never talks to the motors. It looks at saved camera
+frames and sends targets such as "tip to x=24 y=9 z=10 cm" over HTTP; this
+process turns them into joint motion and refuses what would hurt the arm.
+
+    .venv-win\Scripts\python.exe tools\llm\arm_server.py --port COM8 --top 2 --wrist 1
+
+    GET  /state                      joints, tip position, last guard event
+    GET  /snap                       saves top.jpg, wrist.jpg into --out
+    POST /tip   {x,y,z,yaw,speed}    cm in the base frame; fingers point down;
+                                     yaw = direction of the jaw opening axis in
+                                     the base frame, degrees (90 = along +y)
+    POST /grip  {pos}                0 closed .. 40 open
+    POST /joints {shoulder_pan:..}   named joints, degrees
+    POST /home                       fold up, then go to the rest pose
+    POST /stop, /resume, /quit       freeze with torque on / clear / park and exit
+
+Guards: joint range seen in the recordings, speed limit, tip never commanded
+below FLOOR, and a stall check that freezes the arm when a joint falls behind
+its command (on 2026-10-16 a stalled elbow tripped and killed the power supply).
+Creating a file named STOP next to this script freezes the arm too.
+"""
+import argparse, json, sys, threading, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "kinematics")]
+from so101_kinematics import RobotKinematics  # noqa: E402
+
+NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+LO = np.array([-60, -100, -95, 20, -165, 0.0])
+HI = np.array([60, 75, 96, 102, 60, 45.0])
+REST = np.array([20.0, -99.0, 93.8, 76.2, -86.9, 1.0])
+FLOOR = -0.6          # cm; lowest tip height in the recordings is -0.7
+HZ, STALL_DEG, STALL_S = 30, 14.0, 0.5
+STOPFILE = Path(__file__).with_name("STOP")
+kin = RobotKinematics()
+
+
+def tip(q):
+    return kin.forward_kinematics(q[:5])
+
+
+def solve(x, y, z, yaw, q0, lean):
+    """Five equations, five joints: tip position, lean of the fingers, jaw yaw."""
+    q = np.array(q0[:5], float)
+
+    def err(q):
+        T = tip(q)
+        r = np.array([x, y]) / max(np.hypot(x, y), 1e-6)
+        l = np.degrees(np.arctan2(T[:2, 2] @ r, -T[2, 2]))
+        a = np.degrees(np.arctan2(T[1, 0], T[0, 0]))
+        d = (a - yaw + 90) % 180 - 90                      # a jaw axis has no sign
+        return np.r_[(T[:3, 3] * 100 - [x, y, z]) * 10, l - lean, d]
+
+    for _ in range(80):
+        e = err(q)
+        if np.abs(e).max() < 0.2:
+            break
+        J = np.stack([(err(q + np.eye(5)[i] * 0.05) - e) / 0.05 for i in range(5)], 1)
+        q = q - np.clip(np.linalg.solve(J.T @ J + 0.5 * np.eye(5), J.T @ e), -12, 12)
+    ok = np.abs(err(q)).max() < 1.0 and (q >= LO[:5]).all() and (q <= HI[:5]).all()
+    return (q if ok else None), err(q)
+
+
+def ik(x, y, z, yaw, q0):
+    """Straight down if reachable, else the smallest lean that is. Among the jaw
+    yaws 180 deg apart, the one that turns the wrist least."""
+    best = None
+    for lean in (0, 6, 12, 20, 28, 36, -8):
+        for roll in (q0[4], -90, -130, -50, 0):
+            s = np.array(q0[:5], float); s[4] = roll
+            s[0] = -np.degrees(np.arctan2(y, x - 3.9))
+            q, _ = solve(x, y, z, yaw, s, lean)
+            if q is not None:
+                c = abs(q[4] - q0[4])
+                if best is None or c < best[0]:
+                    best = (c, q, lean)
+        if best:
+            return best[1], best[2]
+    return None, None
+
+
+class Cam(threading.Thread):
+    """Keeps the newest frame. The wrist camera's stream sometimes drops when the
+    wrist turns; the device stays listed, so reopening it is enough."""
+
+    def __init__(self, i, intact=lambda f: True):
+        super().__init__(daemon=True)
+        self.i, self.f, self.t, self.drops, self.seen, self.good = i, None, 0.0, 0, 0, 0
+        self.intact = intact
+        self.open(); self.start()
+
+    def open(self):
+        self.c = cv2.VideoCapture(self.i, cv2.CAP_MSMF); self.c.set(3, 640); self.c.set(4, 480)
+
+    def run(self):
+        bad = 0
+        while True:
+            ok, f = self.c.read()
+            if ok:
+                bad = 0
+                self.seen += 1
+                if self.intact(f):
+                    self.f, self.t = f, time.time(); self.good += 1
+                continue
+            bad += 1; time.sleep(0.05)
+            if bad > 10:
+                self.drops += 1; print(f"[cam {self.i}] stream lost, reopening", flush=True)
+                self.c.release(); time.sleep(0.5); self.open(); bad = 0
+
+
+def finger_visible(f):
+    """A torn MJPEG frame loses its lower part. The fixed finger always sits
+    black in the lower left corner, so if it is there the frame is whole."""
+    return f[440:478, 120:185].mean() < 75 and f[300:478].std() > 12
+
+
+class Arm(threading.Thread):
+    def __init__(self, port):
+        super().__init__(daemon=True)
+        import lerobot_patch
+        lerobot_patch.apply(verbose=False)
+        from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
+        self.dev = SO101Follower(SO101FollowerConfig(port=port, id="my_follower", max_relative_target=None))
+        self.dev.connect(calibrate=False)
+        self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
+        self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
+        self.late = np.zeros(6); self.lock = threading.Lock()
+        self.start()
+
+    def read(self):
+        o = self.dev.get_observation()
+        return np.array([o[n + ".pos"] for n in NAMES], float)
+
+    def freeze(self, why):
+        self.frozen, self.event = True, time.strftime("%H:%M:%S ") + why
+        self.cmd[:5] = self.q[:5]; self.goal = self.cmd.copy()
+        print("[FREEZE]", why, flush=True)
+
+    def run(self):
+        misses = 0
+        while self.alive:
+            t = time.perf_counter()
+            try:
+                with self.lock:
+                    self.q = self.read()
+                    if STOPFILE.exists() and not self.frozen:
+                        self.freeze("STOP file")
+                    if not self.frozen:
+                        lim = np.array([self.speed] * 5 + [60.0]) / HZ
+                        d = self.goal - self.cmd
+                        # all joints arrive together, so the path stays the one planned
+                        k = max(1.0, (np.abs(d[:5]) / lim[:5]).max())
+                        step = np.r_[d[:5] / k, np.clip(d[5], -lim[5], lim[5])]
+                        self.cmd = np.clip(self.cmd + step, np.minimum(LO, self.q), np.maximum(HI, self.q))
+                        behind = np.abs(self.cmd - self.q)[:5] > STALL_DEG
+                        self.late[:5] = np.where(behind, self.late[:5] + 1 / HZ, 0)
+                        if self.late.max() > STALL_S:
+                            i = int(self.late.argmax()); self.late[:] = 0
+                            self.freeze(f"{NAMES[i]} stalled: command {self.cmd[i]:.0f}, arm {self.q[i]:.0f}")
+                    self.dev.send_action({n + ".pos": float(v) for n, v in zip(NAMES, self.cmd)})
+                misses = 0
+            except Exception as e:
+                misses += 1; print("[bus]", e, flush=True)
+                if misses > 15:
+                    self.frozen, self.event = True, f"bus lost: {e}"; time.sleep(1)
+            time.sleep(max(0, 1 / HZ - (time.perf_counter() - t)))
+
+    def go(self, goal, speed=None, wait=20.0):
+        """Returns when the command has arrived and the arm has settled."""
+        if self.frozen:
+            return
+        if speed:
+            self.speed = float(np.clip(speed, 5, 90))
+        self.goal = np.array(goal, float)
+        end = time.time() + wait
+        while time.time() < end and not self.frozen and np.abs(self.goal - self.cmd).max() > 0.05:
+            time.sleep(0.02)
+        time.sleep(0.25)
+
+    def line(self, x, y, z, yaw, speed):
+        """Straight line for the tip, then trim out sag so the MEASURED tip is on target."""
+        z = max(z, FLOOR)
+        end, lean = ik(x, y, z, yaw, self.cmd)
+        if end is None:
+            return f"refused: x={x} y={y} z={z} yaw={yaw} is out of reach"
+        T = tip(self.cmd); p0 = T[:3, 3] * 100; p1 = np.array([x, y, z], float)
+        n = max(1, int(np.linalg.norm(p1 - p0) / 1.5)); start = self.cmd.copy(); way = []
+        for i in range(1, n + 1):
+            s = i / n; g = start.copy(); g[:5] = start[:5] + s * (end - start[:5])
+            p = p0 + s * (p1 - p0)
+            # bend the joint-space path back onto the line, position only
+            TT = tip(g).copy(); TT[:3, 3] = p / 100
+            if i < n:
+                g[:5] = np.clip(kin.inverse_kinematics(g[:5], TT, orientation_weight=0.002), LO[:5], HI[:5])
+            else:
+                g[:5] = end
+            way.append(g)
+        for g in way:
+            if self.frozen:
+                return "frozen: " + self.event
+            self.speed = speed; self.goal = np.r_[g[:5], self.goal[5]]
+            while not self.frozen and np.abs(self.goal - self.cmd)[:5].max() > 1.0:
+                time.sleep(0.01)
+        self.go(np.r_[end, self.goal[5]], speed)
+        trim = np.zeros(5)
+        for _ in range(4):
+            e = end - self.q[:5]
+            if np.abs(e).max() < 0.5 or self.frozen:
+                break
+            trim = np.clip(trim + 0.7 * e, -7, 7)
+            g = np.r_[np.clip(end + trim, LO[:5], HI[:5]), self.goal[5]]
+            self.go(g, speed)
+        return "ok" if not self.frozen else "frozen: " + self.event
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", default="COM8"); ap.add_argument("--top", type=int, default=2)
+    ap.add_argument("--wrist", type=int, default=1); ap.add_argument("--http", type=int, default=8765)
+    ap.add_argument("--out", default=str(ROOT / "figures" / "llm"))
+    a = ap.parse_args()
+    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    cams = {"top": Cam(a.top), "wrist": Cam(a.wrist, finger_visible)}
+    arm = Arm(a.port)
+
+    def state():
+        T = tip(arm.q)
+        return {"joints": {n: round(float(v), 1) for n, v in zip(NAMES, arm.q)},
+                "tip_cm": [round(float(v) * 100, 1) for v in T[:3, 3]],
+                "yaw": round(float(np.degrees(np.arctan2(T[1, 0], T[0, 0]))), 0),
+                "gripper": round(float(arm.q[5]), 1), "frozen": arm.frozen, "event": arm.event}
+
+    def home():
+        g = arm.cmd.copy(); g[1], g[2] = min(g[1], -40), min(max(g[2], 20), 60); g[3] = 80; arm.go(g, 40)
+        g[4] = REST[4]; g[5] = REST[5]; arm.go(g, 50)
+        arm.go(REST, 40)
+
+    def handle(path, b):
+        r = "ok"
+        if path == "/snap":
+            time.sleep(0.15)
+            for n, c in cams.items():
+                end = time.time() + 8                       # long enough for a reopen
+                while time.time() < end and time.time() - c.t > 0.3:
+                    time.sleep(0.05)
+                if c.f is None or time.time() - c.t > 1.0:
+                    r = f"{n} camera gives no fresh frame"
+                else:
+                    cv2.imwrite(str(out / f"{n}.jpg"), c.f)
+                    print(f"[cam {n}] {c.good}/{c.seen} frames whole, {c.drops} reopens", flush=True)
+        elif path == "/tip":
+            r = arm.line(float(b["x"]), float(b["y"]), float(b["z"]), float(b.get("yaw", 90)), float(b.get("speed", 30)))
+        elif path == "/grip":
+            g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), LO[5], HI[5]); arm.go(g, wait=3)
+            time.sleep(0.3)
+        elif path == "/joints":
+            g = arm.goal.copy()
+            for k, v in b.items():
+                if k in NAMES:
+                    i = NAMES.index(k); g[i] = np.clip(float(v), LO[i], HI[i])
+            if tip(g)[2, 3] * 100 < FLOOR and tip(g)[2, 3] < tip(arm.q)[2, 3]:
+                r = "refused: tip would go below the table"
+            else:
+                arm.go(g, float(b.get("speed", 30)))
+        elif path == "/home":
+            home()
+        elif path == "/stop":
+            arm.freeze("stop command")
+        elif path == "/resume":
+            STOPFILE.unlink(missing_ok=True); arm.goal = arm.cmd.copy(); arm.late[:] = 0
+            arm.frozen, arm.event = False, ""
+        elif path == "/quit":
+            home(); arm.alive = False; time.sleep(0.2); arm.dev.disconnect()
+            threading.Thread(target=srv.shutdown).start()
+        elif path != "/state":
+            r = "unknown command"
+        return {"result": r if not arm.frozen or path == "/stop" else "frozen: " + arm.event, **state()}
+
+    class H(BaseHTTPRequestHandler):
+        def do(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                res = handle(self.path, json.loads(self.rfile.read(n) or b"{}"))
+            except Exception as e:
+                res = {"result": f"error: {type(e).__name__}: {e}"}
+            print(time.strftime("%H:%M:%S"), self.path, json.dumps(res), flush=True)
+            body = json.dumps(res).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+            self.wfile.write(body)
+        do_GET = do_POST = do
+
+        def log_message(self, *x):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", a.http), H)
+    print("ready", json.dumps(state()), flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
