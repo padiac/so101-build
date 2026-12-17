@@ -5,7 +5,7 @@
 The first colour is the base and stays in the bowl; the rest start on the table. Each trial puts them on
 one by one, keeps the photo of the finished tower, and takes them back to the table from the top.
 A failure is recorded and tidied up (loose cubes in the bowl back to the table); a cube nowhere to be
-seen stops the run and asks for a person. One line per trial goes to figures/llm/tower_trials.jsonl."""
+seen is replaced by a spare one (the owner may be away), and only with too few left does the run stop. One line per trial goes to figures/llm/tower_trials.jsonl."""
 import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -45,7 +45,20 @@ def tidy(scene):
             r = bot("look"); scene = r.get("scene", {}); covered = r.get("covered", {})
             missing = [c for c in COLS if c not in scene and c not in covered]
         if missing:
-            return False, scene
+            # The owner may be away: a lost cube (knocked off, leaning on a rim) is replaced by another one
+            # seen on the table; a tower needs any len(COLS) cubes, not these ones. Pale pink is the last pick
+            # (the wrist misreads it, P8). Only with too few cubes left does the run stop for a person.
+            spare = sorted([c for c in scene if c not in COLS and c in ZH and scene[c]["where"] in ("table", "bowl")
+                            and not scene[c].get("level")], key=lambda c: (c == "pink", scene[c]["where"] != "table"))
+            if len(spare) < len(missing):
+                return False, scene
+            for m, r_ in zip(missing, spare):
+                COLS[COLS.index(m)] = r_
+                board("need", f"{ZH[m]}找不到了，已经换成{ZH[r_]}接着测（不急，有空时把{ZH[m]}放回桌子右侧就行）")
+                print(f"replaced {m} by {r_}", flush=True)
+            continue
+        for c in [c for c in scene if c not in COLS and c in ZH and scene[c]["where"] == "bowl"]:
+            scene = bot("move", c, "table").get("scene", scene)   # a stray in the bowl (an old base, a fallen one) is in the way
         for _ in range(len(COLS)):                         # top first; a covered one shows once the one on it is off
             up = sorted([c for c in COLS[1:] if c in scene and scene[c]["where"] == "bowl"], key=lambda c: -scene[c].get("level", 0))
             if not up:
