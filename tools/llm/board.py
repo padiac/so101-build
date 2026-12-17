@@ -134,6 +134,8 @@ if __name__ == "__main__":
         ag["next"] = a[1:]
     elif a[0] == "need":
         ag.setdefault("needs", []).append({"what": " ".join(a[1:]), "since": time.strftime("%H:%M")})
+    elif a[0] == "step":
+        ag["step"], ag["step_t"] = " ".join(a[1:]), time.time()
     elif a[0] == "done-need":
         ag["needs"] = [n for i, n in enumerate(ag.get("needs", [])) if i != int(a[1])]
     save(ag); print(json.dumps(ag, ensure_ascii=False, indent=1))

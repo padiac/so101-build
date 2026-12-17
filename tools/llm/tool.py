@@ -315,6 +315,7 @@ def move(color, dest):
             after[color]["level"] = level         # the wrist checked the height; the top camera over-reads tall towers
         return ok, (f"{color} is on {under} (checked from above)" if ok else why), after
     src = c["where"]
+    board.step(f"把{S.ZH.get(color, color)}{'从塔顶' if c.get('level') else ''}{'拿到桌上' if dest == 'table' else '放进碗里'}")
     t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
     if t:
         return False, f"the tower topped by {t} stands in the way of reaching {color}: take another cube, or take the tower down first", cubes

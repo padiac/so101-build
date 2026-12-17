@@ -31,6 +31,10 @@ def board(*a):
 ZH = dict(red="红", yellow="黄", green="绿", blue="蓝", purple="紫", pink="粉")
 
 
+def step(text):
+    board("step", text)
+
+
 def tidy(scene):
     """Base alone in the bowl, the others on the table. False if a cube is nowhere. A cube under
     another is not missing: taking the tower down from the top brings it back (PROBLEMS.md P12)."""
@@ -58,6 +62,7 @@ def tidy(scene):
 scene = bot("look").get("scene", {})
 for i in range(N):
     board("now", f"叠四层稳定性测试 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
+    step(f"准备第 {i + 1} 轮：把上一轮的塔从上往下拆掉，方块放回桌上（{ZH[COLS[0]]}留在碗里当底座）")
     ok, scene = tidy(scene)
     if not ok:
         board("need", f"叠四层测试停了：看不到 {'、'.join(ZH[c] for c in COLS if c not in scene) or '某块'}，或收拾不回原样。请把方块放回桌子右侧（{ZH[COLS[0]]}放碗里）")
@@ -70,6 +75,7 @@ for i in range(N):
         if not r.get("ok"):
             break
         layers += 1
+    step(f"第 {i + 1} 轮叠到了 {layers} 层，拍照记下" + ("；接着拆掉，开始下一轮" if i + 1 < N else ""))
     if layers == len(COLS):
         shutil.copy(ROOT / "figures" / "llm" / "look.jpg", ROOT / "figures" / "llm" / f"tower4_{time.strftime('%m%d_%H%M%S')}.jpg")
     rec = {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "trial": i + 1, "cols": COLS, "layers": layers,
