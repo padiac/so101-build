@@ -48,7 +48,10 @@ def needs():
             puts = json.loads((ROOT / "figures" / "llm" / "own_puts.json").read_text())
         except (OSError, ValueError):
             puts = {}
-        covered = {k.get("on") for c, k in puts.items() if c in d["cubes"]}
+        covered = set()                                    # under a seen cube, and under that one, and so on
+        for c in [c for c in puts if c in d["cubes"]]:
+            while c in puts and puts[c].get("on") and puts[c]["on"] not in covered:
+                c = puts[c]["on"]; covered.add(c)
         gone = [c for c in COLOURS if c not in d["cubes"] and c not in covered]
         if gone:
             out.append({"what": f"看不到 {'、'.join(ZH[c] for c in gone)}：可能被压在别的方块下面，或者被碰出了工作区。"

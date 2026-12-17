@@ -116,7 +116,15 @@ def centre(c, yaw, log):
         C.cmd(f"grip pos={C.GRIP_OPEN}"); C.move(*t, C.TABLE_Z + 6, across)
         if ok:
             break
+    else:
+        # No nip: the wrist reading alone is ~1 cm too far out (nips tonight said 0.7 to 1.15 in), and all three
+        # stack.grab misses of 2026-12-16 late came after a skipped nip (PROBLEMS.md P8). Take the known offset off.
+        r = np.array([c["x"] - BASE_X, c["y"]]); r = r / np.linalg.norm(r)
+        c = {**c, "x": float(c["x"] - NIP_IN * r[0]), "y": float(c["y"] - NIP_IN * r[1])}; log.append(("no_nip_moved_in", NIP_IN))
     return c
+
+
+NIP_IN = 0.95
 
 
 def grab(c, yaw, lean, log):

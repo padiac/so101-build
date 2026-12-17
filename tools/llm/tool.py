@@ -140,11 +140,14 @@ def look():
         if not k or depth > 6 or k.get("on") in (None, c):
             return 0
         return 1 + put_level(k["on"], depth + 1)
+    # In the bowl too: on a four-high tower the top camera read blue a layer too high and 5 cm out, so the
+    # wrist looked in the wrong place and the fifth cube was not put down (2026-12-16). The read drifts out
+    # about 1.7 cm a layer, so how far off the record may be grows with the height.
     for c, p in cubes.items():
-        k = puts.get(c)
-        if p["where"] == "table" and not p.get("level") and k and k.get("on") not in cubes \
-                and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) < 3.5:
-            p["level"] = put_level(c)
+        k = puts.get(c); n = put_level(c)
+        if p["where"] in ("table", "bowl") and k and n and k.get("on") not in cubes \
+                and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) < 3.5 + 1.8 * n:
+            p["level"] = n
             p["x"], p["y"] = k["x"], k["y"]                # the top camera reads a raised cube ~2 cm out; the close
                                                             # look missed it from there and the grab hit the tower
     annotate(img, cubes); C.cmd("home")
@@ -210,12 +213,12 @@ def move(color, dest):
             d = own_puts(); d[color] = dict(S.LAST_PUT, t=time.time(), on=under); PUT.write_text(json.dumps(d))
         del cubes["_under"]; after = look()
         miss = None if color not in after else round(math.hypot(after[color]["x"] - u["x"], after[color]["y"] - u["y"]), 1)
-        ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why,
+        ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why, steps=why,
                       off_target_cm=miss, side_effects=side_effects(cubes, after, color, dest),
                       aim=[round(S.LAST_PUT.get("x", 0), 2), round(S.LAST_PUT.get("y", 0), 2)] if S.LAST_PUT else None,
                       landed={k: S.LAST_PUT[k] for k in ("landed_dx", "landed_dy", "landed_out") if k in S.LAST_PUT})
         if ok and color in after:                          # the wrist camera checked it: trust that over the top camera
-            after[color]["level"] = max(after[color].get("level", 0), level)
+            after[color]["level"] = level         # the wrist checked the height; the top camera over-reads tall towers
         return ok, (f"{color} is on {under} (checked from above)" if ok else why), after
     src = c["where"]
     t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
