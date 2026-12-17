@@ -21,9 +21,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools" / "llm"))
 import ledger  # noqa: E402
+import board  # noqa: E402
 PY = sys.executable
 ARM = "http://127.0.0.1:8765"
-PORT = 8770
+PORT = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--port=")), 8770))
 COLOURS = [("red", "红", "#e8453c"), ("yellow", "黄", "#e9b500"), ("green", "绿", "#2ea44f"),
            ("blue", "蓝", "#3b78e7"), ("purple", "紫", "#8b5cf6"), ("pink", "粉", "#ec7fa9")]
 
@@ -151,6 +152,11 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, data, "image/jpeg")
             except Exception:
                 return self.send(404, b"", "image/jpeg")
+        if self.path == "/board":
+            try:
+                return self.send(200, board.board())
+            except Exception as x:
+                return self.send(200, {"error": str(x)})
         if self.path == "/status":
             try:
                 s = arm("/state", timeout=2)
@@ -214,10 +220,22 @@ table{border-collapse:collapse;width:100%}td{padding:4px 2px}td:first-child{widt
 .dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 #log{background:#14161a;color:#d7dae0;border-radius:8px;padding:10px;height:340px;overflow:auto;font:12.5px/1.45 Consolas,monospace;white-space:pre-wrap;margin:0}
 .hint{color:var(--mut);font-size:12.5px;margin-top:6px}.chips button{font-size:13px;padding:5px 9px;color:var(--mut)}
+.board{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.1fr;gap:16px;padding:16px 16px 0;max-width:1400px;margin:auto}
+@media(max-width:1100px){.board{grid-template-columns:1fr 1fr}}
+.board ul{margin:0;padding-left:18px}.board li{margin:3px 0}.mut{color:var(--mut);font-size:12.5px}
+.need{background:#fff7e0;border-color:#f0d98a}.need li{font-weight:600}.big{font-size:22px;font-weight:700}
+.ok{color:#1e7e34}.bad{color:#b3261e}.tier{display:inline-block;font-size:11px;border-radius:4px;padding:0 5px;margin-right:4px;background:#eee}
+.t大{background:#fde2e0}.t中{background:#fff0c7}.t小{background:#e8f0fe}
 #banner{display:none;background:#fdecea;color:#8a1c12;border:1px solid #f5c2bc;border-radius:10px;padding:10px 14px;margin:12px 16px 0}
 </style></head><body>
 <header><h1>SO-101 机械臂控制台</h1><span id="state">连接中…</span><button id="stop" onclick="stopNow()">■ 停止</button></header>
 <div id="banner"></div>
+<div class="board">
+<div class="card"><h2>正在做</h2><div id="now" style="font-weight:600"></div><h2 style="margin-top:10px">接下来</h2><ol id="next" style="margin:0;padding-left:20px"></ol><div class="mut" id="upd"></div></div>
+<div class="card" id="needcard"><h2>需要你</h2><ul id="needs"></ul></div>
+<div class="card"><h2>今天</h2><div id="today"></div></div>
+<div class="card"><h2>问题清单（PROBLEMS.md）</h2><div id="probs"></div><div class="mut" id="goal" style="margin-top:8px"></div></div>
+</div>
 <main>
 <section><div class="card"><div class="cams">
 <div><img id="top" alt=""><div>头顶相机</div></div><div><img id="wrist" alt=""><div>手腕相机</div></div></div></div>
@@ -259,7 +277,21 @@ function tick(){fetch('/status').then(r=>r.json()).then(s=>{
  L.textContent=s.lines.length?s.lines.join('\\n'):'（还没有任务）';if(atEnd)L.scrollTop=L.scrollHeight;
 }).catch(()=>{document.getElementById('state').textContent='页面后台没响应'})}
 function cams(){['top','wrist'].forEach(n=>{const i=new Image();i.onload=()=>document.getElementById(n).src=i.src;i.src='/frame/'+n+'?'+Date.now()})}
-setInterval(tick,1000);setInterval(cams,500);tick();cams();
+const pc=(k,n,lo,hi)=>n?`${k}/${n}（${Math.round(100*k/n)}%，区间 ${Math.round(100*lo)}–${Math.round(100*hi)}%）`:'还没有';
+function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
+ const a=b.agenda||{};document.getElementById('now').textContent=a.now||'（空闲）';
+ document.getElementById('next').innerHTML=(a.next||[]).map(x=>`<li>${x}</li>`).join('');
+ document.getElementById('upd').textContent=a.updated?('更新于 '+a.updated):'';
+ const N=b.needs||[];document.getElementById('needs').innerHTML=N.length?N.map(n=>`<li>${n.what} <span class="mut">${n.since||''}</span></li>`).join(''):'<span class="mut">没有，一切正常</span>';
+ document.getElementById('needcard').classList.toggle('need',N.length>0);
+ const t=b.today;const [gk,gn,gl,gh]=t.grasp,[ok,on,ol,oh]=t.place_on;
+ document.getElementById('today').innerHTML=`<div>任务 <b>${t.tasks}</b> 个</div><div>抓取：${pc(gk,gn,gl,gh)}</div><div>放到另一块上：${pc(ok,on,ol,oh)}</div>`+
+  (t.median_move_s?`<div>每块中位用时 ${t.median_move_s} 秒</div>`:'')+
+  `<div class="mut" style="margin-top:6px">最近：</div><ul class="mut">`+t.recent.slice(0,5).map(r=>`<li><span class="${r.ok?'ok':'bad'}">${r.ok?'✓':'✗'}</span> ${r.when} ${r.cmd}${r.side&&r.side.length?' · '+r.side.join('，'):''}</li>`).join('')+'</ul>';
+ document.getElementById('probs').innerHTML=(b.problems||[]).filter(p=>p.tier!=='小'||!/已修/.test(p.status)).slice(0,8).map(p=>`<div><span class="tier t${p.tier}">${p.tier}</span>${p.title}<div class="mut">${p.status}</div></div>`).join('');
+ document.getElementById('goal').textContent=b.goal?('目标顺序：'+b.goal):'';
+}).catch(()=>{})}
+setInterval(tick,1000);setInterval(cams,500);setInterval(brd,5000);tick();cams();brd();
 </script></body></html>""".replace("%COLOURS%", json.dumps(COLOURS, ensure_ascii=False))
 
 

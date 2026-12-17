@@ -28,6 +28,7 @@ import stack as S  # noqa: E402
 from arm import send  # noqa: E402
 import ledger  # noqa: E402
 import preflight  # noqa: E402
+from clip import Clip  # noqa: E402
 
 LOCK = HERE / "tool.lock"
 C.WRIST["ok"] = True
@@ -39,6 +40,20 @@ def scene(cubes):
 
 
 SEEN = HERE.parents[1] / "figures" / "llm" / "seen.json"
+PUT = HERE.parents[1] / "figures" / "llm" / "own_puts.json"     # where the arm itself put cubes on others
+
+
+def own_puts():
+    try:
+        return json.loads(PUT.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def forget_put(color):
+    d = own_puts()
+    if d.pop(color, None) is not None:
+        PUT.write_text(json.dumps(d))
 
 
 def recent():
@@ -131,7 +146,12 @@ def move(color, dest):
         u = cubes[under]; level = u.get("level", 0) + 1
         z0 = (C.BOWL_Z if u["where"] == "bowl" else C.TABLE_Z) + level * S.LAYER
         cubes["_under"] = under
-        ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes)
+        k = own_puts().get(under)                          # the arm put `under` there itself, and it still stands there
+        known = (k["x"], k["y"], k["z0"]) if k and math.hypot(k["x"] - u["x"], k["y"] - u["y"]) < 3.5 else None   # the top camera does not tell layers on the table
+        forget_put(color)
+        ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes, known=known)
+        if ok and S.LAST_PUT:
+            d = own_puts(); d[color] = dict(S.LAST_PUT, t=time.time()); PUT.write_text(json.dumps(d))
         del cubes["_under"]; after = look()
         miss = None if color not in after else round(math.hypot(after[color]["x"] - u["x"], after[color]["y"] - u["y"]), 1)
         ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why,
@@ -139,7 +159,7 @@ def move(color, dest):
         if ok and color in after:                          # the wrist camera checked it: trust that over the top camera
             after[color]["level"] = max(after[color].get("level", 0), level)
         return ok, (f"{color} is on {under} (checked from above)" if ok else why), after
-    src = c["where"]
+    src = c["where"]; forget_put(color)
     if c.get("level"):                                     # off the top of a stack: from above, after a close look
         o = C.grasp_options(c, []); ok = C.pick(color, cubes, o[0]["yaw"], log)
     else:
@@ -169,6 +189,9 @@ def main():
     if own:
         ledger.record("task_start", source="command", task=" ".join(sys.argv[1:]))
     pf = preflight.check() if cmd not in ("state", "home") else {"ok": True}
+    rec = Clip(" ".join(sys.argv[1:])) if pf["ok"] and cmd in ("move", "stack", "spread") else None
+    if rec:
+        rec.__enter__()
     try:
         if not pf["ok"]:
             ok, said, cubes = False, "hardware problem, a person must fix it first: " + "; ".join(pf["problems"]), {}
@@ -192,6 +215,8 @@ def main():
         ok, said, cubes = False, f"stopped: {e}", {}
     finally:
         LOCK.unlink(missing_ok=True)
+        if rec:
+            rec.__exit__(None, None, None)
     try:
         s = send("state")
         if pf["ok"] and not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
@@ -200,7 +225,7 @@ def main():
         pass
     out = {"ok": ok, "said": said, "seconds": round(time.time() - t0), "scene": scene(cubes)}
     ledger.record("skill", cmd=" ".join(sys.argv[1:]) or "look", ok=ok, said=said, seconds=out["seconds"], scene=out["scene"],
-                  hardware=pf["ok"])
+                  hardware=pf["ok"], clip=str(rec.path.relative_to(HERE.parents[1])).replace("\\", "/") if rec and rec.n else None)
     if own:
         ledger.record("task_end", ok=ok, seconds=out["seconds"])
     print(json.dumps(out, ensure_ascii=False))

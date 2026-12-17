@@ -167,12 +167,17 @@ def feel_down(t, z, yaw, lean):
     return None
 
 
-def put(x, y, z, yaw, lean, travel, gap=0.25):
-    """Lower the held cube's centre onto x, y and leave without touching it."""
+def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False):
+    """Lower the held cube's centre onto x, y and leave without touching it. With need_touch, a
+    cube that meets nothing where the one below should be is not let go of: lifted, still held."""
     t = C.tip_for(x, y, yaw); tip(*t, travel, yaw, lean, speed=45, trims=2); frame("1_above")
     if send("state")["gripper"] < C.HELD_MIN:              # lost while crossing over: do not poke the tower empty-handed
         return None
-    touch = feel_down(t, z, yaw, lean); time.sleep(0.2); frame("2_lowered"); z = send("state")["tip_cm"][2]; gap = 0.0
+    touch = feel_down(t, z, yaw, lean); time.sleep(0.2); frame("2_lowered")
+    if touch is None and need_touch:                       # twice on 2026-12-16 nothing was felt, and the cube fell
+        wframe("2_no_touch"); tip(*t, travel, yaw, lean, speed=25, trims=1, must=False)
+        return dict(touch=None, held=True)
+    z = send("state")["tip_cm"][2]; gap = 0.0
     before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); wframe("3_opened")
     away = t + 0.35 * C.unit(yaw)
     # Slide the fixed finger off its face, then draw both fingers back towards the
@@ -395,10 +400,17 @@ def measure_top(color, guess, z0, log):
     return None
 
 
-def place_on(color, c, at, z0, cubes):
-    """Put a table cube down on whatever top is at `at`, whose upper face is at z0."""
+LAST_PUT = {}
+
+
+def place_on(color, c, at, z0, cubes, known=None):
+    """Put a table cube down on whatever top is at `at`, whose upper face is at z0. With known,
+    (x, y, z0) of where the arm itself put the cube below: aimed at directly. Measured from above,
+    a cube one layer up read up to 2.4 cm towards the base and the next one fell off (2026-12-16)."""
     log = []; under = cubes.get("_under")
-    if under:                                              # where the target really is, from right above it
+    if known:
+        at, z0 = (known[0], known[1]), known[2]; log.append(("aim_at_own_put", round(known[0], 2), round(known[1], 2)))
+    elif under:                                            # where the target really is, from right above it
         m = measure_top(under, at, z0 - LAYER, log)
         if not m:                                          # placing blind knocked a tower over (2026-12-16 19:05)
             C.ready(); C.cmd("home")
@@ -417,7 +429,19 @@ def place_on(color, c, at, z0, cubes):
     side = (TOWER[0], -TOWER[1])
     if tip(*side, travel, tangential(*side), lean, must=False)["result"] != "ok":
         C.ready(); return False, "cannot climb that high"
-    done = put(*at, z0 + h, tangential(*at), lean, travel)
+    LAST_PUT.clear(); LAST_PUT.update(x=float(at[0]), y=float(at[1]), z0=float(z0) + LAYER)
+    done = put(*at, z0 + h, tangential(*at), lean, travel, need_touch=True)
+    if done and done.get("held") and under:                # nothing felt: look again from above, one more try
+        log.append(("no_touch", round(float(at[0]), 2), round(float(at[1]), 2)))
+        tip(20, -4, min(travel, 14), tangential(20, -4), lean, must=False)
+        m = measure_top(under, at, z0 - LAYER, log)
+        if m:
+            at, z0 = (m[0], m[1]), m[2] + LAYER
+            tip(*side, travel, tangential(*side), lean, must=False)
+            done = put(*at, z0 + h, tangential(*at), lean, travel, need_touch=True)
+    if done and done.get("held"):                          # still nothing: set it down on the table, not in the air
+        log.append(("no_touch_again",)); C.ready(); C.place("table", {k: v for k, v in cubes.items() if not k.startswith("_")}, 90, {}, held=color); C.ready(); C.cmd("home")
+        return False, f"felt nothing where {under or 'the target'} should be, so put {color} back on the table {log}"
     tip(20, -4, min(travel, 14), tangential(20, -4), lean, must=False)
     m = measure_top(color, at, z0, log) if done is not None else None   # did it stay up there?
     keep(C.OUT / "wrist.jpg", f"on_{color}_check_wrist.jpg"); C.cmd("snap top=1"); keep(C.OUT / "top.jpg", f"on_{color}_check_top.jpg")

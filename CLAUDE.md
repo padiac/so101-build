@@ -25,6 +25,16 @@
     - If the list were empty, what would be the next goal?
     - What are others doing now? Send sub-agents to search, and put their reports in `docs/next/`.
   - Propose new tasks that build general abilities. List any props they need, for the owner to decide.
+- **Keep the console's progress panel current.** The owner may not be in the room, and checks it at a glance.
+  - Use `python tools\llm\board.py now "..."`, `next "..." "..."`, `need "..."` and `done-need N`.
+  - Say what is being done and what comes next.
+  - Say anything only a person can do: a cube knocked out of reach, a prop to buy, a decision.
+  - Cubes that cannot be seen, and hardware alerts, appear there by themselves.
+- **Photos and videos are short-term; the ledger and PROBLEMS.md are long-term.**
+  - Each skill records a 5 fps clip under `figures/llm/clips/<task>/`.
+  - `tools/llm/retention.py --apply` deletes anything older than 14 days. It keeps files that PROBLEMS.md or NEXT.md point to,
+    and keeps key frames of failures for 60 days.
+  - When a clip or photo is evidence for a problem, write its path into PROBLEMS.md.
 - **Check the hardware before blaming the code.** `tools/llm/preflight.py` refuses to run on a hardware fault.
   - Hardware faults are for the owner to fix. Ask for them to be fixed.
   - They never become "lessons".

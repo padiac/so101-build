@@ -1,0 +1,121 @@
+r"""What the console's progress panel shows: what is being done, what needs a person, how today
+went, and the problem list. ui.py serves it as /board.
+
+    python tools\llm\board.py                          print it
+    python tools\llm\board.py now "P3: stacking on the table, round 2"
+    python tools\llm\board.py next "P10: keep the arm clear of standing towers" "Three Men's Morris"
+    python tools\llm\board.py need "yellow and purple fell beside the bowl: please put them back"
+    python tools\llm\board.py done-need 0              clear a request once it is dealt with
+
+Claude Code writes the agenda (figures/llm/agenda.json) as it works; everything else is read from
+the ledger, the last look and PROBLEMS.md / NEXT.md.
+"""
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE)]
+import ledger  # noqa: E402
+
+ROOT = HERE.parents[1]
+AGENDA = ROOT / "figures" / "llm" / "agenda.json"
+SEEN = ROOT / "figures" / "llm" / "seen.json"
+COLOURS = ["red", "yellow", "green", "blue", "purple", "pink"]
+ZH = {"red": "红", "yellow": "黄", "green": "绿", "blue": "蓝", "purple": "紫", "pink": "粉"}
+
+
+def agenda():
+    try:
+        return json.loads(AGENDA.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"now": "", "next": [], "needs": [], "updated": None}
+
+
+def save(a):
+    a["updated"] = time.strftime("%F %T"); AGENDA.parent.mkdir(parents=True, exist_ok=True)
+    AGENDA.write_text(json.dumps(a, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def needs():
+    """Things only a person can fix, found automatically, plus the ones Claude Code asked for."""
+    out = []
+    try:
+        d = json.loads(SEEN.read_text())
+        gone = [c for c in COLOURS if c not in d["cubes"]]
+        if gone:
+            out.append({"what": f"看不到 {'、'.join(ZH[c] for c in gone)}：可能被压在别的方块下面，或者被碰出了工作区。"
+                                f"如果在桌边、碗和底座之间，请放回碗右边的空地", "since": time.strftime("%H:%M", time.localtime(d["t"])), "auto": True})
+    except (OSError, ValueError, KeyError):
+        pass
+    ok_since = max([e["t"] for e in ledger.read(("skill",)) if e.get("ok")] or [0])
+    for e in ledger.read(("alert",))[-3:]:
+        if e["t"] > ok_since:                              # gone once a command has worked since
+            out.append({"what": "硬件：" + "；".join(e.get("problems", [])), "since": e["when"][11:16], "auto": True})
+    for i, n in enumerate(agenda().get("needs", [])):
+        out.append({"what": n["what"], "since": n.get("since", ""), "auto": False, "i": i})
+    return out
+
+
+def today():
+    day = time.strftime("%F"); ev = [e for e in ledger.read() if e["when"].startswith(day)]
+    g = [e for e in ev if e["kind"] == "grasp"]
+    on = [e for e in g if e.get("skill") == "move on"]
+    plain = [e for e in g if e.get("skill") != "move on" and e.get("skill") != "stack"]
+    rate = lambda xs: (sum(bool(e.get("ok")) for e in xs), len(xs), *ledger.wilson(sum(bool(e.get("ok")) for e in xs), len(xs)))
+    secs = sorted(e["seconds"] for e in ev if e["kind"] == "skill" and e.get("ok") and str(e.get("cmd", "")).startswith("move") and "on:" not in e.get("cmd", ""))
+    recent = [dict(when=e["when"][11:16], cmd=e.get("cmd"), ok=e.get("ok"), said=(e.get("said") or "")[:90])
+              for e in ev if e["kind"] == "skill" and e.get("cmd") not in ("look", "state", "home")][-8:]
+    side = {}
+    for e in g:
+        for s in e.get("side_effects") or []:
+            side.setdefault(e["run"], []).append(s)
+    for r, e in zip(recent, [e for e in ev if e["kind"] == "skill" and e.get("cmd") not in ("look", "state", "home")][-8:]):
+        r["side"] = side.get(e["run"], [])
+    days = {}
+    for e in ledger.read(("grasp",)):
+        d = days.setdefault(e["when"][:10], [0, 0]); d[0] += bool(e.get("ok")); d[1] += 1
+    return {"tasks": sum(e["kind"] == "task_start" for e in ev), "grasp": rate(plain), "place_on": rate(on),
+            "median_move_s": secs[len(secs) // 2] if secs else None, "recent": recent[::-1],
+            "days": [(k, *v) for k, v in sorted(days.items())[-7:]]}
+
+
+def problems():
+    text = (ROOT / "PROBLEMS.md").read_text(encoding="utf-8") if (ROOT / "PROBLEMS.md").exists() else ""
+    out, tier = [], None
+    for block in re.split(r"\n(?=## |### )", text):
+        h = block.splitlines()[0]
+        if h.startswith("## "):
+            tier = h[3:].strip(); continue
+        if h.startswith("### ") and tier in ("大", "中", "小"):
+            st = re.search(r"- 状态：(.+)", block)
+            out.append({"tier": tier, "title": h[4:].strip(), "status": st.group(1).strip() if st else ""})
+    return out
+
+
+def goal():
+    text = (ROOT / "NEXT.md").read_text(encoding="utf-8") if (ROOT / "NEXT.md").exists() else ""
+    m = re.search(r"\*\*建议顺序\*\*：(.+)", text)
+    return m.group(1).strip() if m else ""
+
+
+def board():
+    return {"agenda": agenda(), "needs": needs(), "today": today(), "problems": problems(), "goal": goal()}
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if not a:
+        print(json.dumps(board(), ensure_ascii=False, indent=1)); sys.exit()
+    ag = agenda()
+    if a[0] == "now":
+        ag["now"] = " ".join(a[1:])
+    elif a[0] == "next":
+        ag["next"] = a[1:]
+    elif a[0] == "need":
+        ag.setdefault("needs", []).append({"what": " ".join(a[1:]), "since": time.strftime("%H:%M")})
+    elif a[0] == "done-need":
+        ag["needs"] = [n for i, n in enumerate(ag.get("needs", [])) if i != int(a[1])]
+    save(ag); print(json.dumps(ag, ensure_ascii=False, indent=1))
