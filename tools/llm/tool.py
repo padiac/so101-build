@@ -159,10 +159,12 @@ def look():
         k = puts.get(c); n = put_level(c)
         if not k or c.startswith("_"):
             continue
-        # The tower fell: the camera sees the cube lying flat in the bowl (its top face one layer's size)
-        # and away from where it was put. Believe the camera and drop the record; 2026-12-17 03:24 a fallen
-        # purple 2.9 cm from its put place still counted as a standing tower and blocked the clean-up.
-        if p["where"] == "bowl" and not p.get("level") and n and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) > 1.5:
+        # The stack came apart: the cube it was put on is in plain sight, away from it (a covered one cannot be
+        # seen). Believe the camera and drop the record: 2026-12-17 03:24 a fallen purple still counted as standing
+        # on green and blocked the clean-up. (Judging by distance alone dropped a standing yellow: a raised cube
+        # reads ~1.7 cm a layer outwards.)
+        u = k.get("on")
+        if u in cubes and math.hypot(cubes[u]["x"] - p["x"], cubes[u]["y"] - p["y"]) > 2.0:
             forget_put(c); puts.pop(c, None); continue
         if p["where"] in ("table", "bowl") and n and k.get("on") not in cubes \
                 and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) < 3.5 + 1.8 * n:
@@ -320,7 +322,7 @@ def move(color, dest):
             if color not in cubes or under not in cubes:
                 return False, f"lost sight of {color if color not in cubes else under} while carrying {color} to the good grab area", cubes
             c, u = cubes[color], cubes[under]
-            if not good_grab(c["x"], c["y"], margin=-1.0):  # 2026-12-16 23:53 it ended up at the far back (the grip had
+            if not good_grab(c["x"], c["y"], margin=-2.5):  # only the gross misses (0.1 cm short once failed it). 2026-12-16 23:53 it ended up at the far back (the grip had
                 return False, (f"carried {color} to put it where the stacking grip works, but it is at "   # slipped); the
                                f"({c['x']:.1f}, {c['y']:.1f}), not there; not grabbing it from there"), cubes   # grab then pushed it away
         u = cubes[under]; level = u.get("level", 0) + 1
