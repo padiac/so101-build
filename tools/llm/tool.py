@@ -371,6 +371,12 @@ def move(color, dest):
         at = (x, y, (90, 0, 180, 45, 135)); dest = "bowl" if math.hypot(x - C.BOWL[0], y - C.BOWL[1]) < 9 else "table"
         if math.hypot(c["x"] - x, c["y"] - y) < 1.0 and c["where"] == dest:
             return True, f"{color} is already at ({x}, {y})", cubes
+    elif dest == "aside":                                  # onto the table but out of the good grab area: it is kept free for
+        dest = "table"                                     # the cube that is needed first (a test with three waiting cubes
+        clear = lambda x, y: not good_grab(x, y, margin=-1.5) and not in_the_way(x, y, cubes, skip=(color,)) and \
+            all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k != color and not k.startswith("_"))
+        if C.free_spots("table", cubes, held=color, keep=clear)[0]:   # filled it and the last had nowhere to go)
+            keep = clear
     elif dest == "table":                                    # onto the table: where the stacking grip works, if there is
         good = lambda x, y: good_grab(x, y, margin=0.3) and not in_the_way(x, y, cubes, skip=(color,)) and \
             all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k != color and not k.startswith("_"))   # room, so the next

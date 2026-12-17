@@ -489,6 +489,7 @@ def place_on(color, c, at, z0, cubes, known=None):
     lean = common_lean(c, yaw, np.array(at), z, travel)
     if lean is None:
         return False, f"{color} cannot be carried up there with one lean: move it nearer to the base first"
+    log.append(("lean", lean))                             # the fourth layer's misses came at a bigger lean (P8)
     if "nip" in SKIP:                                      # trying without the nip: the known wrist offset instead
         r_ = np.array([c["x"] - BASE_X, c["y"]]); r_ = r_ / np.linalg.norm(r_)
         c = {**c, "x": float(c["x"] - NIP_IN * r_[0]), "y": float(c["y"] - NIP_IN * r_[1])}; log.append(("skip_nip_moved_in", NIP_IN))

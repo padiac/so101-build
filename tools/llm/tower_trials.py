@@ -77,7 +77,9 @@ def tidy(scene):
             up = sorted([c for c in COLS[1:] if c in scene and scene[c]["where"] == "bowl"], key=lambda c: -scene[c].get("level", 0))
             if not up:
                 break
-            scene = bot("move", up[0], "table").get("scene", scene)
+            # The one stacked first goes where the stacking grip works; the rest aside, so that area stays free
+            # for them to be carried into one at a time (three at once did not fit, 2026-12-17).
+            scene = bot("move", up[0], "table" if up[0] == COLS[1] else "aside").get("scene", scene)
         if COLS[0] in scene and scene[COLS[0]]["where"] != "bowl":
             scene = bot("move", COLS[0], "bowl").get("scene", scene)
         covered = {}
