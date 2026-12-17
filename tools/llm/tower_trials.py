@@ -20,9 +20,15 @@ def bot(*a):
     p = subprocess.run([sys.executable, "tools/llm/tool.py", *a], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     line = next((l for l in p.stdout.splitlines() if l.startswith("{")), "{}")
     try:
-        return json.loads(line)
+        r = json.loads(line)
     except ValueError:
-        return {"ok": False, "said": (p.stdout + p.stderr)[-300:], "scene": {}}
+        r = {"ok": False, "said": (p.stdout + p.stderr)[-300:], "scene": {}}
+    if "no fresh frame" in str(r.get("said")):
+        # A dead camera is a hardware fault (CLAUDE.md): on 2026-12-17 the run went on for four rounds without the
+        # wrist, failed each, and swapped in spare cubes for ones it simply could not see. Stop and ask instead.
+        board("need", "腕部相机没画面，测试停了。请看一下腕部相机的线和 USB 插头")
+        print("stopped: wrist camera", flush=True); sys.exit(2)
+    return r
 
 
 def board(*a):
