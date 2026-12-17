@@ -44,6 +44,17 @@ PUT = HERE.parents[1] / "figures" / "llm" / "own_puts.json"
 NEAR_BASE = 20.0        # cm from the base: closer than this, the stacking grip missed (P8)     # where the arm itself put cubes on others
 
 
+def good_grab(x, y, margin=0.0):
+    """Where the stacking grip has worked. It leans in from above and trusts one wrist photo for the
+    cube's angle; at the table's corners and by the base that photo fitted badly (error 8.8 against 1-2)
+    and the fingers closed on an edge or on nothing: (31.2,-15.6), (28.3,-13.2), (27.2,-17.6), (26.0,-17.0),
+    (16.5,-16.4) all missed on 2026-12-16; the hits came from x 23-29, y -6 to -13. A cube elsewhere is first
+    carried in with the ordinary grip, which looks closer and corrects itself (it did not miss that night)."""
+    # x from 25.5, not 23: below that the parked arm hides the table (P7), and a cube carried there was
+    # found only roughly by the wrist camera, 8 cm off, and the grab went to the wrong place (23:18).
+    return 25.5 + margin <= x <= 29.5 - margin and -12.5 + margin <= y <= -5.5 - margin
+
+
 def own_puts():
     try:
         return json.loads(PUT.read_text())
@@ -267,18 +278,18 @@ def move(color, dest):
         t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
         if t:
             return False, f"the tower topped by {t} stands in the way of reaching {color}: move {color} somewhere nearer first", cubes
-        if math.hypot(c["x"] - S.BASE_X, c["y"]) < NEAR_BASE:
+        if not good_grab(c["x"], c["y"]):
             # The stacking grip leans over the cube; this close to the base it closed on nothing three times
             # (PROBLEMS.md P8). The ordinary grip works there: carry it out to open table first.
             log = {}; o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == "table"])
             if not o or not C.pick(color, cubes, o[0]["yaw"], log):
                 C.ready(); return False, f"{color} is too near the base to stack from, and could not be carried out: {log}", look()
-            far = lambda x, y: math.hypot(x - S.BASE_X, y) >= NEAR_BASE + 2 and not in_the_way(x, y, cubes, skip=(color, under))
+            far = lambda x, y: good_grab(x, y, margin=1.0) and not in_the_way(x, y, cubes, skip=(color, under))
             C.place("table", cubes, 90, log, held=color, keep=far); C.ready()
-            ledger.record("grasp", skill="move", color=color, src="table", dest="table (out from the base)", ok=True, detail=log)
+            ledger.record("grasp", skill="move", color=color, src="table", dest="table (into the good grab area)", ok=True, detail=log)
             cubes = look()
             if color not in cubes or under not in cubes:
-                return False, f"lost sight of {color if color not in cubes else under} while carrying {color} out from the base", cubes
+                return False, f"lost sight of {color if color not in cubes else under} while carrying {color} to the good grab area", cubes
             c, u = cubes[color], cubes[under]
         u = cubes[under]; level = u.get("level", 0) + 1
         z0 = (C.BOWL_Z if u["where"] == "bowl" else C.TABLE_Z) + level * S.LAYER

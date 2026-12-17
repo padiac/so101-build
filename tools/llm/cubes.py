@@ -399,12 +399,15 @@ def scan(full=False):
         s = send("state")
         if s["tip_cm"][2] < 1.5 and abs(s["joints"]["shoulder_pan"] - 20) < 4:      # parked
             cubes = look_top(); img = cv2.imread(str(OUT / "top.jpg")); wrist_parked(cubes)
-            if set(cubes) >= expected():
+            # A rough wrist sighting (cut by the frame edge) is a hint, not a place to grab: once it was 8 cm off.
+            # Only when every cube is properly placed is the quick look enough; else the arm swings aside.
+            if {c for c, p in cubes.items() if p.get("score", 1) > 0.3} >= expected():
                 return cubes, img
             # a cube in the patch the folded arm hides: swing it 15 degrees towards the bowl, still folded
             cmd("joints shoulder_lift=-60 elbow_flex=75 wrist_flex=80 speed=45"); cmd("joints shoulder_pan=5 speed=35")
             for k, p in look_top("table").items():
-                cubes.setdefault(k, p)
+                if k not in cubes or cubes[k].get("score", 1) <= 0.3:
+                    cubes[k] = p
             cmd("joints shoulder_pan=20 speed=35"); cmd("home")
             if set(cubes) >= expected():
                 return cubes, img

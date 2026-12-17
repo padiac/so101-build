@@ -127,16 +127,42 @@ def centre(c, yaw, log):
 NIP_IN = 0.95
 
 
-def grab(c, yaw, lean, log):
-    """Pick a table cube up; returns the tip height above the table while held."""
+def in_fingers(color):
+    """The cube of that colour in the last wrist photo, where it is against the fingers: area, centre
+    and tilt of its outline. With the grip open around a cube it fills the lower middle (2026-12-16:
+    centre near (400, 350), area ~45000 px); held and lifted, it sits between the fingers (~(340, 350))."""
+    if color is None:
+        return None
+    im = cv2.imread(str(C.OUT / "wrist.jpg")); hs = [h for h in v.hulls(im, color, 3000) if v.centroid(h)[1] > 200]
+    if not hs:
+        return {"area": 0}
+    h = hs[0]; (cx, cy), _, ang = cv2.minAreaRect(h.astype(np.float32))
+    return {"area": int(cv2.contourArea(h.astype(np.float32))), "cx": int(cx), "cy": int(cy), "tilt": int(round((ang + 45) % 90 - 45))}
+
+
+def grab(c, yaw, lean, log, color=None):
+    """Pick a table cube up; returns the tip height above the table while held. With the colour,
+    the wrist camera checks the cube is between the open fingers before closing (the owner saw the
+    grip close beside a cube whose place had been misjudged) and in them after lifting."""
     t = C.tip_for(c["x"], c["y"], yaw, 0.8); C.cmd(f"grip pos={C.GRIP_OPEN}")
     for z, speed, trims in ((7, C.FAST, 1), (HOLD_Z, C.SLOW, 4)):
         if tip(*t, C.TABLE_Z + z, yaw, lean, speed=speed, trims=trims, must=False)["result"] != "ok":
             log.append(("refused", z)); return None
+    if color and C.cmd("snap wrist=1", must=False)["result"] == "ok":
+        f = in_fingers(color); log.append(("before_close", f)); wframe("0_before_close")
+        if f["area"] < 8000 or not 200 <= f["cx"] <= 580:     # loose on purpose: only the plain misses, for now
+            log.append(("not_between_fingers",)); tip(*t, C.TABLE_Z + 8, yaw, lean, must=False); return None
     r = C.cmd(f"grip soft={FIRM}"); h = r["tip_cm"][2] - C.TABLE_Z; log.append(("grip", r["gripper"]))
     if not C.HELD_MIN < r["gripper"] < C.DIAGONAL:
         C.cmd(f"grip pos={C.GRIP_OPEN + 2}"); tip(*t, C.TABLE_Z + 8, yaw, lean); return None
     tip(r["tip_cm"][0], r["tip_cm"][1], C.TABLE_Z + 7.5, yaw, lean)
+    if color and C.cmd("snap wrist=1", must=False)["result"] == "ok":
+        f = in_fingers(color); log.append(("after_lift", f)); wframe("0_after_lift")
+        # Held, it is right in front of the lens: 40000+ px. On 2026-12-16 23:24 the grip read 17.8 as if
+        # holding, yet purple had slipped out on the way up; the camera saw it on the table below, 18401 px,
+        # and the arm went to put down an empty hand.
+        if f["area"] < 28000:
+            log.append(("not_held_after_lift",)); C.cmd(f"grip pos={C.GRIP_OPEN}"); return None
     return h
 
 
@@ -293,7 +319,7 @@ def build(colors=None, high=3, on=None):
             lean = common_lean(c, yaw, at, z, travel)
             if lean is None:
                 print(color, "cannot be reached with one lean for both ends", flush=True); fails[color] = fails.get(color, 0) + 1; continue
-            log.append(("lean", lean)); c = centre(c, yaw, log); h = grab(c, yaw, lean, log)
+            log.append(("lean", lean)); c = centre(c, yaw, log); h = grab(c, yaw, lean, log, color)
             if h is not None:
                 break
             fails[color] = fails.get(color, 0) + 1; print("missed", color, log, flush=True)
@@ -442,7 +468,15 @@ def place_on(color, c, at, z0, cubes, known=None):
     lean = common_lean(c, yaw, np.array(at), z, travel)
     if lean is None:
         return False, f"{color} cannot be carried up there with one lean: move it nearer to the base first"
-    c = centre(c, yaw, log); h = grab(c, yaw, lean, log)
+    c = centre(c, yaw, log); h = grab(c, yaw, lean, log, color)
+    if h is None and not any(e[0] == "refused" for e in log if isinstance(e, tuple)):
+        # The wrist saw it miss (not between the fingers, or not held after lifting): it is still on the
+        # table, so measure it again from above and try once more, instead of giving up or pushing on.
+        C.ready(); m = measure_top(color, (c["x"], c["y"]), C.TABLE_Z, log)
+        if m:
+            c = {**c, "x": m[0], "y": m[1], "th": m[3] % 90}; yaw = square(c)
+            lean = common_lean(c, yaw, np.array(at), z, travel) or lean
+            log.append(("again",)); c = centre(c, yaw, log); h = grab(c, yaw, lean, log, color)
     if h is None:
         C.ready(); return False, f"could not pick up {color}: {log}"
     # Climb straight up where the cube was picked, then cross over high. The fixed climbing point of
