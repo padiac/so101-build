@@ -368,7 +368,10 @@ def move(color, dest):
     keep = None; at = None
     if dest.startswith("at:"):                             # a given point: "at:25.5,9.5" (cm, the arm's frame)
         x, y = (float(v) for v in dest[3:].split(","))
-        at = (x, y, (90, 0, 180, 45, 135)); dest = "bowl" if math.hypot(x - C.BOWL[0], y - C.BOWL[1]) < 9 else "table"
+        # Faces square to the arm there, as every stacked layer is put (stack.tangential): a base set down at
+        # yaw 90 or 45 sat turned under the layers, and they stood on its corners (wrist photos, 2026-12-17 09:49).
+        w = S.tangential(x, y)
+        at = (x, y, (w, w - 90, w + 90, 90, 0, 180)); dest = "bowl" if math.hypot(x - C.BOWL[0], y - C.BOWL[1]) < 9 else "table"
         if math.hypot(c["x"] - x, c["y"] - y) < 1.0 and c["where"] == dest:
             return True, f"{color} is already at ({x}, {y})", cubes
     elif dest == "aside":                                  # onto the table but out of the good grab area: it is kept free for

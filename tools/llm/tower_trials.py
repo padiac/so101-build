@@ -89,7 +89,7 @@ def tidy(scene):
             # for them to be carried into one at a time (three at once did not fit, 2026-12-17).
             scene = bot("move", up[0], "table" if up[0] == COLS[1] else "aside").get("scene", scene)
         if COLS[0] in scene and scene[COLS[0]]["where"] != "bowl":
-            scene = bot("move", COLS[0], "bowl").get("scene", scene)
+            scene = bot("move", COLS[0], f"at:{HOME[0]},{HOME[1]}").get("scene", scene)   # square to the arm, like the layers
         covered = {}
         b = scene.get(COLS[0])
         if b and b["where"] == "bowl" and ((b["x"] - HOME[0]) ** 2 + (b["y"] - HOME[1]) ** 2) ** 0.5 > 2.0:
