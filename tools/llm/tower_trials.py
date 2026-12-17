@@ -1,4 +1,4 @@
-"""Build a four-high tower in the bowl with `move X on:Y`, take it down, again: how steady is it?
+"""Build a tower (four high by default) in the bowl with `move X on:Y`, take it down, again: how steady is it?
 
     python tools/llm/tower_trials.py 5 green,purple,yellow,blue
 
@@ -61,11 +61,11 @@ def tidy(scene):
 
 scene = bot("look").get("scene", {})
 for i in range(N):
-    board("now", f"叠四层稳定性测试 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
+    board("now", f"叠{len(COLS)}层稳定性测试 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
     step(f"准备第 {i + 1} 轮：把上一轮的塔从上往下拆掉，方块放回桌上（{ZH[COLS[0]]}留在碗里当底座）")
     ok, scene = tidy(scene)
     if not ok:
-        board("need", f"叠四层测试停了：看不到 {'、'.join(ZH[c] for c in COLS if c not in scene) or '某块'}，或收拾不回原样。请把方块放回桌子右侧（{ZH[COLS[0]]}放碗里）")
+        board("need", f"叠{len(COLS)}层测试停了：看不到 {'、'.join(ZH[c] for c in COLS if c not in scene) or '某块'}，或收拾不回原样。请把方块放回桌子右侧（{ZH[COLS[0]]}放碗里）")
         print("stopped: could not set up", flush=True); break
     t0 = time.time(); steps = []; layers = 1
     for under, c in zip(COLS, COLS[1:]):
@@ -85,4 +85,4 @@ for i in range(N):
     print("TRIAL", i + 1, "layers", layers, "ok", rec["ok"], rec["seconds"], "s", flush=True)
 ok, scene = tidy(scene)
 done = [json.loads(l) for l in open(OUT, encoding="utf-8")][-N:]
-board("now", f"叠四层测试结束：{sum(d['ok'] for d in done)}/{len(done)} 轮叠成四层")
+board("now", f"叠{len(COLS)}层测试结束：{sum(d['ok'] for d in done)}/{len(done)} 轮叠成{len(COLS)}层")
