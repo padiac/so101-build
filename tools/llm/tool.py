@@ -52,6 +52,30 @@ def recent():
     return look()
 
 
+def side_effects(before, after, color=None, dest=None):
+    """What happened besides what was asked: other cubes bumped or gone from sight, the moved one
+    landing on another cube without being told to. Logged even when the task does not care."""
+    out = []
+    for c, p in before.items():
+        if c.startswith("_"):
+            continue
+        q = after.get(c)
+        if q is None:
+            if dest != f"on:{c}":                          # covered by the cube put on it: as asked
+                out.append(f"{c} out of sight")
+        elif c != color:
+            d = math.hypot(q["x"] - p["x"], q["y"] - p["y"])
+            if d > 1.0 or q["where"] != p["where"]:        # the top camera repeats within 0.5 cm
+                out.append(f"{c} bumped {d:.1f} cm" + (f" ({p['where']} -> {q['where']})" if q["where"] != p["where"] else ""))
+    m = after.get(color) if color else None
+    if m and m.get("level") and not str(dest).startswith("on:"):
+        out.append(f"{color} landed on another cube (level {m['level']})")
+    for c, q in after.items():
+        if c not in before and not c.startswith("_"):
+            out.append(f"{c} came into sight")
+    return out
+
+
 def look():
     """Both sides in view, plus which cubes stand on others."""
     cubes, img = C.scan()
@@ -109,7 +133,9 @@ def move(color, dest):
         cubes["_under"] = under
         ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes)
         del cubes["_under"]; after = look()
-        ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why)
+        miss = None if color not in after else round(math.hypot(after[color]["x"] - u["x"], after[color]["y"] - u["y"]), 1)
+        ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why,
+                      off_target_cm=miss, side_effects=side_effects(cubes, after, color, dest))
         if ok and color in after:                          # the wrist camera checked it: trust that over the top camera
             after[color]["level"] = max(after[color].get("level", 0), level)
         return ok, (f"{color} is on {under} (checked from above)" if ok else why), after
@@ -122,12 +148,15 @@ def move(color, dest):
             return False, f"no way to grip {color} without hitting a neighbour", cubes
         ok = C.pick(color, cubes, o[0]["yaw"], log)
     if not ok:
-        ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=False, why="not picked up", detail=log)
-        C.ready(); return False, f"could not pick up {color}: {log}", look()
+        C.ready(); after = look()
+        ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=False, why="not picked up", detail=log,
+                      side_effects=side_effects(cubes, after, color, dest))
+        return False, f"could not pick up {color}: {log}", after
     C.place(dest, cubes, 90, log, held=color); C.ready()
     after = look(); ok = color in after and after[color]["where"] == dest
     ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=ok,
-                  why=None if ok else f"ended up {after.get(color, {}).get('where', 'out of sight')}", detail=log)
+                  why=None if ok else f"ended up {after.get(color, {}).get('where', 'out of sight')}", detail=log,
+                  side_effects=side_effects(cubes, after, color, dest))
     return ok, f"{color} moved to the {dest}" if ok else f"{color} ended up {after.get(color, {}).get('where', 'out of sight')}", after
 
 

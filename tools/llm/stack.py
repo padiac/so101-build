@@ -137,7 +137,19 @@ LEVEL = [0]
 
 def frame(name):
     """Photo of this step, to see afterwards which one upset the tower."""
-    C.cmd("snap top=1"); (C.OUT / "steps").mkdir(exist_ok=True); shutil.copy(C.OUT / "top.jpg", C.OUT / "steps" / f"L{LEVEL[0] + 1}_{name}.jpg")
+    C.cmd("snap top=1"); keep(C.OUT / "top.jpg", f"L{LEVEL[0] + 1}_{name}.jpg")
+
+
+def wframe(name):
+    """The wrist camera's view of this step: the top camera cannot see past the arm when placing."""
+    if C.cmd("snap wrist=1", must=False)["result"] == "ok":
+        keep(C.OUT / "wrist.jpg", f"L{LEVEL[0] + 1}_{name}_wrist.jpg")
+
+
+def keep(src, name):
+    """A copy under steps/ (newest) and under steps/<task id>/ (kept, to look at afterwards)."""
+    d = C.OUT / "steps" / ledger.run_id(); d.mkdir(parents=True, exist_ok=True)
+    shutil.copy(src, C.OUT / "steps" / name); shutil.copy(src, d / name)
 
 
 def feel_down(t, z, yaw, lean):
@@ -161,13 +173,14 @@ def put(x, y, z, yaw, lean, travel, gap=0.25):
     if send("state")["gripper"] < C.HELD_MIN:              # lost while crossing over: do not poke the tower empty-handed
         return None
     touch = feel_down(t, z, yaw, lean); time.sleep(0.2); frame("2_lowered"); z = send("state")["tip_cm"][2]; gap = 0.0
-    before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); away = t + 0.35 * C.unit(yaw)
+    before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); wframe("3_opened")
+    away = t + 0.35 * C.unit(yaw)
     # Slide the fixed finger off its face, then draw both fingers back towards the
     # base, along the faces. Rising first and crossing over swept the cube off:
     # the arm sags and the fingertips were level with its top.
     back = away - 5.5 * np.array([t[0] - BASE_X, t[1]]) / np.hypot(t[0] - BASE_X, t[1])
-    for q, v_ in ((away, 12), (back, 22)):
-        tip_keep(*q, z, yaw, lean, v_)
+    for i, (q, v_) in enumerate(((away, 12), (back, 22))):
+        tip_keep(*q, z, yaw, lean, v_); wframe(f"4_back{i}")
     frame("4_back"); tip(*back, travel, yaw, lean, speed=40, trims=1, must=False); frame("5_up")
     return dict(touch=touch, sprang=drop)                                             # how far the arm sprang down on release: it was pressing
 
@@ -387,8 +400,10 @@ def place_on(color, c, at, z0, cubes):
     log = []; under = cubes.get("_under")
     if under:                                              # where the target really is, from right above it
         m = measure_top(under, at, z0 - LAYER, log)
-        if m:
-            at, z0 = (m[0], m[1]), m[2] + LAYER
+        if not m:                                          # placing blind knocked a tower over (2026-12-16 19:05)
+            C.ready(); C.cmd("home")
+            return False, f"could not see {under} from right above, so did not put {color} down (nothing moved)"
+        at, z0 = (m[0], m[1]), m[2] + LAYER
     m = measure_top(color, (c["x"], c["y"]), C.TABLE_Z, log)   # and the cube to be carried, the same way
     if m:
         c = {**c, "x": m[0], "y": m[1], "th": m[3] % 90}
@@ -405,6 +420,7 @@ def place_on(color, c, at, z0, cubes):
     done = put(*at, z0 + h, tangential(*at), lean, travel)
     tip(20, -4, min(travel, 14), tangential(20, -4), lean, must=False)
     m = measure_top(color, at, z0, log) if done is not None else None   # did it stay up there?
+    keep(C.OUT / "wrist.jpg", f"on_{color}_check_wrist.jpg"); C.cmd("snap top=1"); keep(C.OUT / "top.jpg", f"on_{color}_check_top.jpg")
     C.ready(); C.cmd("home")
     ok = m is not None and abs(m[2] - z0) < 1 and math.hypot(m[0] - at[0], m[1] - at[1]) < 1.6
     return ok, ("on top, checked from above" if ok else "not on top when checked from above") + f" {log + [done]}"

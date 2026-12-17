@@ -18,6 +18,13 @@
   - Ask whether it is a tuning problem or an approach problem.
     - After two or three rounds of tuning (force, speed, threshold, offset) without success, change the approach:
       posture, order, grip, which camera, how the task is split.
+- **Keep asking what comes next.** See `NEXT.md`.
+  - Look at it when the top problems are fixed or parked, and at least once a week.
+  - Ask three questions:
+    - Would clearing the problem list unlock anything, or only make things smoother?
+    - If the list were empty, what would be the next goal?
+    - What are others doing now? Send sub-agents to search, and put their reports in `docs/next/`.
+  - Propose new tasks that build general abilities. List any props they need, for the owner to decide.
 - **Check the hardware before blaming the code.** `tools/llm/preflight.py` refuses to run on a hardware fault.
   - Hardware faults are for the owner to fix. Ask for them to be fixed.
   - They never become "lessons".
