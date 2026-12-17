@@ -363,6 +363,28 @@ def expected():
 ASIDE = (16, 12, 14, 90)                                   # arm over the left side: the table is in view
 
 
+def wrist_parked(cubes):
+    """Colours the top camera missed, from the wrist camera of the parked arm. The parked arm and its
+    cable hide the patch beside the base from the top camera, and the wrist camera looks straight at
+    it: green and then yellow sat there and were reported "not seen" (2026-12-16). A cube cut by the
+    frame edge gets a rough place (its visible part, half a cube up); the grasp looks closer anyway."""
+    missing = [c for c in v.COLORS if c not in cubes]
+    if not missing:
+        return cubes
+    cmd("snap wrist=1"); joints = list(send("state")["joints"].values())
+    im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(joints[:5]))
+    for c in missing:
+        m = look_wrist(c, None, TABLE_Z, joints)
+        if m:
+            cubes[c] = dict(m[0], where="table", score=0.5, seen_by="wrist")
+            continue
+        hs = v.hulls(im, c, 2500)
+        if hs:
+            x, y = g.unproject_wrist(v.centroid(hs[0]), TABLE_Z + SIZE / 2, CAM["wrist"], T)[:2]
+            cubes[c] = dict(x=float(x), y=float(y), th=0.0, where="table", score=0.3, seen_by="wrist, rough")
+    return cubes
+
+
 def scan(full=False):
     """Every cube. From the rest pose the arm hides only a corner of the table, so one
     photo taken there usually finds them all and nothing moves. Only when a colour is
@@ -370,7 +392,7 @@ def scan(full=False):
     if not full:
         s = send("state")
         if s["tip_cm"][2] < 1.5 and abs(s["joints"]["shoulder_pan"] - 20) < 4:      # parked
-            cubes = look_top(); img = cv2.imread(str(OUT / "top.jpg"))
+            cubes = look_top(); img = cv2.imread(str(OUT / "top.jpg")); wrist_parked(cubes)
             if set(cubes) >= expected():
                 return cubes, img
             # a cube in the patch the folded arm hides: swing it 15 degrees towards the bowl, still folded
@@ -383,6 +405,7 @@ def scan(full=False):
     ready(); cubes = look_top("bowl"); img = cv2.imread(str(OUT / "top.jpg"))
     move(*ASIDE, must=False); cubes.update({c: p for c, p in look_top("table").items() if c not in cubes or p["score"] > cubes[c]["score"]})
     both = cv2.imread(str(OUT / "top.jpg")); both[:, :470] = img[:, :470]
+    cmd("home"); wrist_parked(cubes)                       # else a cube beside the base drops off the expected list
     EXPECT_FILE.write_text(json.dumps(sorted(cubes)))      # what a full look finds is what to expect next time
     return cubes, both
 

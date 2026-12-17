@@ -401,6 +401,17 @@ def measure_top(color, guess, z0, log):
 
 
 LAST_PUT = {}
+# One grab with this grip and one put, aimed back at the same spot, leave a table cube ~1 cm nearer the
+# base: -1.03, -0.93, -0.93 by the nip, three in a row, sideways under 0.2 (2026-12-16, tools/llm/put_cycle.py).
+# stack.build never noticed: every layer shifts alike. Onto a cube put there by anything else it is the error.
+# Not in the bowl: there, with this 1 cm added, five landings came out 0.5 to 1.1 cm too far out (mean 0.89),
+# so the shift is a table-side thing (by the base); in the bowl nothing is added.
+PUT_OUT = 1.0
+
+
+def out_by(at, d):
+    """(x, y) moved d cm away from the base."""
+    r = np.array([at[0] - BASE_X, at[1]], float); return tuple(np.array(at, float) + d * r / np.linalg.norm(r))
 
 
 def place_on(color, c, at, z0, cubes, known=None):
@@ -446,15 +457,15 @@ def place_on(color, c, at, z0, cubes, known=None):
             return set_down("cannot climb that high from where the cube was, nor beside the target")
         log.append(("climbed_at", round(ways[0][0], 1), round(ways[0][1], 1)))
     LAST_PUT.clear(); LAST_PUT.update(x=float(at[0]), y=float(at[1]), z0=float(z0) + LAYER)
-    done = put(*at, z0 + h, tangential(*at), lean, travel, need_touch=True)
+    shift = PUT_OUT if not under or cubes.get(under, {}).get("where") != "bowl" else 0.0
+    done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True)
     if done and done.get("held") and under:                # nothing felt: look again from above, one more try
         log.append(("no_touch", round(float(at[0]), 2), round(float(at[1]), 2)))
         tip(20, -4, min(travel, 14), tangential(20, -4), lean, must=False)
         m = measure_top(under, at, z0 - LAYER, log)
         if m:
-            at, z0 = (m[0], m[1]), m[2] + LAYER
-            tip(*side, travel, tangential(*side), lean, must=False)
-            done = put(*at, z0 + h, tangential(*at), lean, travel, need_touch=True)
+            at, z0 = (m[0], m[1]), m[2] + LAYER          # put() goes over the target at travel height itself
+            done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True)
     if done and done.get("held"):                          # still nothing: set it down on the table, not in the air
         log.append(("no_touch_again",)); C.ready(); C.place("table", {k: v for k, v in cubes.items() if not k.startswith("_")}, 90, {}, held=color); C.ready(); C.cmd("home")
         return False, f"felt nothing where {under or 'the target'} should be, so put {color} back on the table {log}"

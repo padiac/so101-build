@@ -31,7 +31,7 @@ There is a black bowl, the table to its right, and six cubes: red, yellow, green
                             others are not listed. Also writes figures/llm/look.jpg.
 .\\bot.ps1 move COLOUR table     onto the table (from the bowl, or off the top of a stack)
 .\\bot.ps1 move COLOUR bowl      into the bowl
-.\\bot.ps1 move COLOUR on:OTHER  on top of OTHER. COLOUR must be on the table first.
+.\\bot.ps1 move COLOUR on:OTHER  on top of OTHER. COLOUR must be on the table first. Towers are built in the bowl: if OTHER is on the table it is carried into the bowl first.
 .\\bot.ps1 stack A,B,C           build a tower in the bowl from table cubes, A at the bottom (up to 5)
 .\\bot.ps1 spread                push the cubes in the bowl apart (helps when they are packed)
 .\\bot.ps1 home                  park the arm

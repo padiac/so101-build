@@ -3,7 +3,7 @@ r"""The arm's skills, one command each, for a language model to call.
     bot look                     what is where; also writes figures/llm/look.jpg
     bot move red table           take red out of the bowl (or off a stack) onto the table
     bot move red bowl            put red into the bowl
-    bot move red on:blue         put red on top of blue (blue may itself be on a stack)
+    bot move red on:blue         put red on top of blue (blue may itself be on a stack); towers are built in the bowl, so a blue on the table is carried there first
     bot stack blue,red,green     build a tower in the bowl from table cubes, bottom first
     bot spread                   push the cubes in the bowl apart
     bot home                     park the arm
@@ -131,6 +131,22 @@ def look():
             p["level"] = best[1]
             if len(best) > 2:
                 p["x"], p["y"] = best[2][0], best[2][1]       # +-1: the wrist camera settles it before a grasp
+    # The top camera does not tell layers on the table, so a cube put on another there read as flat and
+    # "move it table" did nothing (2026-12-16). The arm's own record says what it put on what: trust it while
+    # the cube still stands where it was put and the one under it is not seen anywhere else.
+    puts = own_puts()
+    def put_level(c, depth=0):
+        k = puts.get(c)
+        if not k or depth > 6 or k.get("on") in (None, c):
+            return 0
+        return 1 + put_level(k["on"], depth + 1)
+    for c, p in cubes.items():
+        k = puts.get(c)
+        if p["where"] == "table" and not p.get("level") and k and k.get("on") not in cubes \
+                and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) < 3.5:
+            p["level"] = put_level(c)
+            p["x"], p["y"] = k["x"], k["y"]                # the top camera reads a raised cube ~2 cm out; the close
+                                                            # look missed it from there and the grab hit the tower
     annotate(img, cubes); C.cmd("home")
     keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items() if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in cubes.items()}
     SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep}))
@@ -158,6 +174,15 @@ def move(color, dest):
             return False, f"{under} not seen", cubes
         if c["where"] != "table":
             return False, f"{color} must be on the table first (move {color} table)", cubes
+        if cubes[under]["where"] == "table" and not cubes[under].get("level"):
+            # Towers go in the bowl. On the table, by the base, the top camera is blocked by the arm and the
+            # wrist sees part of it: 7/20 there, 5/5 onto a cube in the bowl (2026-12-16, PROBLEMS.md P3).
+            ok, said, cubes = move(under, "bowl")
+            if not ok or under not in cubes or color not in cubes:
+                return False, f"towers are built in the bowl, and moving {under} there first failed: {said}", cubes
+            c = cubes[color]
+            if c["where"] != "table":
+                return False, f"{color} ended up in the {c['where']} while {under} was moved", cubes
         t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
         if t:
             return False, f"the tower topped by {t} stands in the way of reaching {color}: move {color} somewhere nearer first", cubes
