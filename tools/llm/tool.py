@@ -182,7 +182,7 @@ def move(color, dest):
         forget_put(color)
         ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes, known=known)
         if ok and S.LAST_PUT:
-            d = own_puts(); d[color] = dict(S.LAST_PUT, t=time.time()); PUT.write_text(json.dumps(d))
+            d = own_puts(); d[color] = dict(S.LAST_PUT, t=time.time(), on=under); PUT.write_text(json.dumps(d))
         del cubes["_under"]; after = look()
         miss = None if color not in after else round(math.hypot(after[color]["x"] - u["x"], after[color]["y"] - u["y"]), 1)
         ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why,

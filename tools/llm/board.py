@@ -44,7 +44,12 @@ def needs():
     out = []
     try:
         d = json.loads(SEEN.read_text())
-        gone = [c for c in COLOURS if c not in d["cubes"]]
+        try:                                               # put under another cube by the arm itself: covered, not lost
+            puts = json.loads((ROOT / "figures" / "llm" / "own_puts.json").read_text())
+        except (OSError, ValueError):
+            puts = {}
+        covered = {k.get("on") for c, k in puts.items() if c in d["cubes"]}
+        gone = [c for c in COLOURS if c not in d["cubes"] and c not in covered]
         if gone:
             out.append({"what": f"看不到 {'、'.join(ZH[c] for c in gone)}：可能被压在别的方块下面，或者被碰出了工作区。"
                                 f"如果在桌边、碗和底座之间，请放回碗右边的空地", "since": time.strftime("%H:%M", time.localtime(d["t"])), "auto": True})
