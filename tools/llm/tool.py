@@ -155,9 +155,16 @@ def look():
     # In the bowl too: on a four-high tower the top camera read blue a layer too high and 5 cm out, so the
     # wrist looked in the wrong place and the fifth cube was not put down (2026-12-16). The read drifts out
     # about 1.7 cm a layer, so how far off the record may be grows with the height.
-    for c, p in cubes.items():
+    for c, p in list(cubes.items()):
         k = puts.get(c); n = put_level(c)
-        if p["where"] in ("table", "bowl") and k and n and k.get("on") not in cubes \
+        if not k or c.startswith("_"):
+            continue
+        # The tower fell: the camera sees the cube lying flat in the bowl (its top face one layer's size)
+        # and away from where it was put. Believe the camera and drop the record; 2026-12-17 03:24 a fallen
+        # purple 2.9 cm from its put place still counted as a standing tower and blocked the clean-up.
+        if p["where"] == "bowl" and not p.get("level") and n and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) > 1.5:
+            forget_put(c); puts.pop(c, None); continue
+        if p["where"] in ("table", "bowl") and n and k.get("on") not in cubes \
                 and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) < 3.5 + 1.8 * n:
             p["level"] = n
             p["x"], p["y"] = k["x"], k["y"]                # the top camera reads a raised cube ~2 cm out; the close
