@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "figures" / "llm" / "tower_trials.jsonl"
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 5
 COLS = (sys.argv[2] if len(sys.argv) > 2 else "green,purple,yellow,blue").split(",")
+HOME = (23.5, 10.0)     # where the base stands in the bowl at the start of every round
 
 
 def bot(*a):
@@ -80,6 +81,12 @@ def tidy(scene):
         if COLS[0] in scene and scene[COLS[0]]["where"] != "bowl":
             scene = bot("move", COLS[0], "bowl").get("scene", scene)
         covered = {}
+        b = scene.get(COLS[0])
+        if b and b["where"] == "bowl" and ((b["x"] - HOME[0]) ** 2 + (b["y"] - HOME[1]) ** 2) ** 0.5 > 2.0:
+            # Each round pushed the base a little (P13); by the tenth it was 3 cm off and a layer did not stay.
+            # Start every round from the same place, as a single build would.
+            step(f"底座{ZH[COLS[0]]}被前几轮推开了，先挪回碗里原来的位置")
+            scene = bot("move", COLS[0], f"at:{HOME[0]},{HOME[1]}").get("scene", scene)
         if all(c in scene for c in COLS) and scene[COLS[0]]["where"] == "bowl" and all(scene[c]["where"] == "table" for c in COLS[1:]):
             return True, scene
     return False, scene

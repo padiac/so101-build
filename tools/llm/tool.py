@@ -3,6 +3,7 @@ r"""The arm's skills, one command each, for a language model to call.
     bot look                     what is where; also writes figures/llm/look.jpg
     bot move red table           take red out of the bowl (or off a stack) onto the table
     bot move red bowl            put red into the bowl
+    bot move red at:25.5,9.5     put red down at that point (cm), in the bowl or on the table
     bot move red on:blue         put red on top of blue (blue may itself be on a stack); towers are built in the bowl, so a blue on the table is carried there first
     bot stack blue,red,green     build a tower in the bowl from table cubes, bottom first
     bot spread                   push the cubes in the bowl apart
@@ -284,7 +285,7 @@ def move(color, dest):
         return False, f"{color} not seen", cubes
     c = cubes[color]
     if dest == c["where"] and not c.get("level"):
-        return True, f"{color} is already in the {dest}", cubes
+        return True, f"{color} is already in the {dest}", cubes   # ("at:x,y" is never equal to a where)
     if dest.startswith("on:"):
         under = dest[3:]
         if under not in cubes:
@@ -364,14 +365,21 @@ def move(color, dest):
         ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=False, why="not picked up", detail=log,
                       side_effects=side_effects(cubes, after, color, dest))
         return False, f"could not pick up {color}: {log}", after
-    keep = None
-    if dest == "table":                                    # onto the table: where the stacking grip works, if there is
+    keep = None; at = None
+    if dest.startswith("at:"):                             # a given point: "at:25.5,9.5" (cm, the arm's frame)
+        x, y = (float(v) for v in dest[3:].split(","))
+        at = (x, y, (90, 0, 180, 45, 135)); dest = "bowl" if math.hypot(x - C.BOWL[0], y - C.BOWL[1]) < 9 else "table"
+        if math.hypot(c["x"] - x, c["y"] - y) < 1.0 and c["where"] == dest:
+            return True, f"{color} is already at ({x}, {y})", cubes
+    elif dest == "table":                                    # onto the table: where the stacking grip works, if there is
         good = lambda x, y: good_grab(x, y, margin=0.3) and not in_the_way(x, y, cubes, skip=(color,)) and \
             all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k != color and not k.startswith("_"))   # room, so the next
         if C.free_spots("table", cubes, held=color, keep=good)[0]:                                       # stack need not
             keep = good                                    # carry it there first (that made the towers slow, the owner saw)
-    C.place(dest, cubes, 90, log, held=color, keep=keep); C.ready()
+    C.place(dest, cubes, 90, log, held=color, keep=keep, at=at); C.ready()
     after = look(); ok = color in after and after[color]["where"] == dest
+    if ok and at:
+        ok = math.hypot(after[color]["x"] - at[0], after[color]["y"] - at[1]) < 2.0
     ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=ok,
                   why=None if ok else f"ended up {after.get(color, {}).get('where', 'out of sight')}", detail=log,
                   side_effects=side_effects(cubes, after, color, dest))
