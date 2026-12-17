@@ -114,6 +114,7 @@ def tidy(scene):
     return False, scene
 
 
+T_START = time.time()
 scene = bot("look").get("scene", {})
 for i in range(N):
     board("now", f"叠{len(COLS)}层稳定性测试{('（去掉：' + os.environ['SO101_SKIP'] + '）') if os.environ.get('SO101_SKIP') else ''} 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
@@ -146,3 +147,5 @@ for i in range(N):
 ok, scene = tidy(scene)
 done = [json.loads(l) for l in open(OUT, encoding="utf-8")][-N:]
 board("now", f"叠{len(COLS)}层测试结束：{sum(d['ok'] for d in done)}/{len(done)} 轮叠成{len(COLS)}层")
+# Look back over this batch for small things that kept going wrong (reflect.py; the owner's idea, 2026-12-17)
+subprocess.run([sys.executable, "tools/llm/reflect.py", "--hours", f"{(time.time() - T_START) / 3600 + 0.1:.2f}"], cwd=ROOT)

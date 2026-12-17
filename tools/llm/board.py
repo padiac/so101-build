@@ -107,9 +107,20 @@ def needs():
                 c = puts[c]["on"]; covered.add(c)
         covered |= set(d.get("covered", {}))                # what look() inferred: vanished where another cube now stands
         gone = [c for c in COLOURS if c not in d["cubes"] and c not in covered]
-        if gone:
-            out.append({"what": f"看不到 {'、'.join(ZH[c] for c in gone)}：可能被压在别的方块下面，或者被碰出了工作区。"
-                                f"如果在桌边、碗和底座之间，请放回碗右边的空地", "since": time.strftime("%H:%M", time.localtime(d["t"])), "auto": True})
+        # Not seen once is not lost. A look back over two days (reflect.py, 2026-12-17) found 30 cubes "gone" that came
+        # back within 3 cm, nobody having moved them; most were missed for one or two looks. Ask a person only
+        # when a cube has not been seen for 10 minutes, and say where it was last.
+        try:
+            last = json.loads((ROOT / "figures" / "llm" / "last_seen.json").read_text())
+        except (OSError, ValueError):
+            last = {}
+        long_gone = [c for c in gone if time.time() - last.get(c, {}).get("t", 0) > 600]
+        if long_gone:
+            where = "；".join(f"{ZH[c]}上次在{'碗里' if last[c]['where'] == 'bowl' else '桌上'}（{last[c]['x']:.0f}, {last[c]['y']:.0f}）"
+                             f"，{time.strftime('%H:%M', time.localtime(last[c]['t']))}" for c in long_gone if c in last)
+            out.append({"what": f"十分钟以上没看见 {'、'.join(ZH[c] for c in long_gone)}" + (f"（{where}）" if where else "") +
+                                "：可能被碰出了工作区。如果在桌边、碗和底座之间，请放回碗右边的空地",
+                        "since": time.strftime("%H:%M", time.localtime(d["t"])), "auto": True})
     except (OSError, ValueError, KeyError):
         pass
     ok_since = max([e["t"] for e in ledger.read(("skill",)) if e.get("ok")] or [0])

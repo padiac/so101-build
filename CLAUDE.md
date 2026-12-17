@@ -18,6 +18,12 @@
   - Ask whether it is a tuning problem or an approach problem.
     - After two or three rounds of tuning (force, speed, threshold, offset) without success, change the approach:
       posture, order, grip, which camera, how the task is split.
+- **Look back after every batch of real-arm work, and at the start of a session.** Run `python tools\llm\reflect.py` (`--hours N` or `--all`).
+  - It lists the small failures that keep coming back, by count and time lost. It also lists cubes reported
+    "not seen" that later turned up where they were, meaning nobody moved them and the looking failed.
+  - Ask of the top lines: was it really what it seemed? Is it one cause appearing in many places?
+    Fix that cause once, rather than patching each symptom.
+  - Put what you find under a problem in `PROBLEMS.md`. `tower_trials.py` runs it at the end by itself. Reports go to `figures/llm/reflect/`.
 - **Keep asking what comes next.** See `NEXT.md`.
   - Look at it when the top problems are fixed or parked, and at least once a week.
   - Ask three questions:

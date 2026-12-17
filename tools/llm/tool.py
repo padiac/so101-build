@@ -446,7 +446,9 @@ def main():
                                   else "remembered, not seen") for c, v in d["covered"].items()}
     except (OSError, ValueError, KeyError):
         pass
+    # covered: so that a look back (reflect.py) can tell a buried cube from one that was not seen
     ledger.record("skill", cmd=" ".join(sys.argv[1:]) or "look", ok=ok, said=said, seconds=out["seconds"], scene=out["scene"],
+                  covered=out.get("covered") or None,
                   hardware=pf["ok"], clip=str(rec.path.relative_to(HERE.parents[1])).replace("\\", "/") if rec and rec.n else None)
     if own:
         ledger.record("task_end", ok=ok, seconds=out["seconds"])
