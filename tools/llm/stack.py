@@ -24,6 +24,7 @@ import numpy as np
 import arm_server as A
 import cubes as C
 import ledger
+import board as B
 import camgeom as g
 import vision as v
 from arm import send
@@ -160,12 +161,20 @@ def grab(c, yaw, lean, log, color=None):
         C.cmd(f"grip pos={C.GRIP_OPEN + 2}"); tip(*t, C.TABLE_Z + 8, yaw, lean); return None
     tip(r["tip_cm"][0], r["tip_cm"][1], C.TABLE_Z + 7.5, yaw, lean)
     if color and C.cmd("snap wrist=1", must=False)["result"] == "ok":
-        f = in_fingers(color); log.append(("after_lift", f)); wframe("0_after_lift")
-        # Held, it is right in front of the lens: 40000+ px. On 2026-12-16 23:24 the grip read 17.8 as if
-        # holding, yet purple had slipped out on the way up; the camera saw it on the table below, 18401 px,
-        # and the arm went to put down an empty hand.
-        if f["area"] < 28000:
-            log.append(("not_held_after_lift",)); C.cmd(f"grip pos={C.GRIP_OPEN}"); return None
+        # Held or not, by moving: a cube in the fingers rides with the camera and keeps its size in the picture;
+        # one left on the table shrinks as the camera rises. On 2026-12-16 23:24 the grip read 17.8 as if
+        # holding while purple had slipped out (seen on the table, 18401 px); a size threshold alone then
+        # judged a held purple (25672 px) not held, and letting go in the air dropped it by the base.
+        f = in_fingers(color); wframe("0_after_lift")
+        tip(r["tip_cm"][0], r["tip_cm"][1], C.TABLE_Z + 10.0, yaw, lean, must=False)
+        C.cmd("snap wrist=1", must=False); f2 = in_fingers(color)
+        ratio = round(f2["area"] / f["area"], 2) if f["area"] else 0.0
+        log.append(("after_lift", f, "higher", f2.get("area"), "ratio", ratio))
+        if ratio < 0.8:
+            # Not in the fingers. Open low where it was picked, not in the air: if this is wrong, it is only put back.
+            log.append(("not_held_after_lift",)); B.step("没夹住：降回原处再松手（如果其实夹住了，也只是放回原地）"); tip(*t, C.TABLE_Z + HOLD_Z + 0.3, yaw, lean, speed=C.SLOW, must=False)
+            C.cmd(f"grip pos={C.GRIP_OPEN}"); tip(*t, C.TABLE_Z + 8, yaw, lean, must=False); return None
+        tip(r["tip_cm"][0], r["tip_cm"][1], C.TABLE_Z + 7.5, yaw, lean, must=False)
     return h
 
 
@@ -451,6 +460,9 @@ def out_by(at, d):
     r = np.array([at[0] - BASE_X, at[1]], float); return tuple(np.array(at, float) + d * r / np.linalg.norm(r))
 
 
+ZH = dict(red="红", yellow="黄", green="绿", blue="蓝", purple="紫", pink="粉")
+
+
 def place_on(color, c, at, z0, cubes, known=None):
     """Put a table cube down on whatever top is at `at`, whose upper face is at z0. With known,
     (x, y, z0) of where the arm itself put the cube below: aimed at directly. Measured from above,
@@ -459,11 +471,13 @@ def place_on(color, c, at, z0, cubes, known=None):
     if known:
         at, z0 = (known[0], known[1]), known[2]; log.append(("aim_at_own_put", round(known[0], 2), round(known[1], 2)))
     elif under:                                            # where the target really is, from right above it
+        B.step(f"到{ZH.get(under, under)}正上方，用腕部相机量它的准确位置（还没开始叠）")
         m = measure_top(under, at, z0 - LAYER, log)
         if not m:                                          # placing blind knocked a tower over (2026-12-16 19:05)
             C.ready(); C.cmd("home")
             return False, f"could not see {under} from right above, so did not put {color} down (nothing moved)"
         at, z0 = (m[0], m[1]), m[2] + LAYER
+    B.step(f"到{ZH.get(color, color)}正上方，用腕部相机量它的位置")
     m = measure_top(color, (c["x"], c["y"]), C.TABLE_Z, log)   # and the cube to be carried, the same way
     if m:
         c = {**c, "x": m[0], "y": m[1], "th": m[3] % 90}
@@ -471,7 +485,8 @@ def place_on(color, c, at, z0, cubes, known=None):
     lean = common_lean(c, yaw, np.array(at), z, travel)
     if lean is None:
         return False, f"{color} cannot be carried up there with one lean: move it nearer to the base first"
-    c = centre(c, yaw, log); h = grab(c, yaw, lean, log, color)
+    B.step(f"轻夹一下{ZH.get(color, color)}再松开：校准它的确切位置（不拿起来）"); c = centre(c, yaw, log)
+    B.step(f"正式夹起{ZH.get(color, color)}（合拢前、抬起后各用腕部相机核对一次）"); h = grab(c, yaw, lean, log, color)
     if h is None and not any(e[0] == "refused" for e in log if isinstance(e, tuple)):
         # The wrist saw it miss (not between the fingers, or not held after lifting): it is still on the
         # table, so measure it again from above and try once more, instead of giving up or pushing on.
@@ -479,6 +494,7 @@ def place_on(color, c, at, z0, cubes, known=None):
         if m:
             c = {**c, "x": m[0], "y": m[1], "th": m[3] % 90}; yaw = square(c)
             lean = common_lean(c, yaw, np.array(at), z, travel) or lean
+            B.step(f"刚才没夹好，重新量过，再夹一次{ZH.get(color, color)}")
             log.append(("again",)); c = centre(c, yaw, log); h = grab(c, yaw, lean, log, color)
     if h is None:
         C.ready(); return False, f"could not pick up {color}: {log}"
@@ -503,6 +519,7 @@ def place_on(color, c, at, z0, cubes, known=None):
         log.append(("climbed_at", round(ways[0][0], 1), round(ways[0][1], 1)))
     LAST_PUT.clear(); LAST_PUT.update(x=float(at[0]), y=float(at[1]), z0=float(z0) + LAYER)
     shift = PUT_OUT if not under or cubes.get(under, {}).get("where") != "bowl" else 0.0
+    B.step(f"把{ZH.get(color, color)}放到{ZH.get(under, under) if under else '目标'}上")
     done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True)
     if done and done.get("held") and under:                # nothing felt: look again from above, one more try
         log.append(("no_touch", round(float(at[0]), 2), round(float(at[1]), 2)))
@@ -515,6 +532,7 @@ def place_on(color, c, at, z0, cubes, known=None):
         log.append(("no_touch_again",)); C.ready(); C.place("table", {k: v for k, v in cubes.items() if not k.startswith("_")}, 90, {}, held=color); C.ready(); C.cmd("home")
         return False, f"felt nothing where {under or 'the target'} should be, so put {color} back on the table {log}"
     tip(20, -4, min(travel, 14), tangential(20, -4), lean, must=False)
+    B.step(f"从上面确认{ZH.get(color, color)}有没有稳稳地在上面")
     m = measure_top(color, at, z0, log) if done is not None else None   # did it stay up there?
     keep(C.OUT / "wrist.jpg", f"on_{color}_check_wrist.jpg"); C.cmd("snap top=1"); keep(C.OUT / "top.jpg", f"on_{color}_check_top.jpg")
     C.ready(); C.cmd("home")

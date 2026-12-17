@@ -27,6 +27,7 @@ import cubes as C  # noqa: E402
 import stack as S  # noqa: E402
 from arm import send  # noqa: E402
 import ledger  # noqa: E402
+import board  # noqa: E402
 import preflight  # noqa: E402
 from clip import Clip  # noqa: E402
 
@@ -269,7 +270,7 @@ def move(color, dest):
         if cubes[under]["where"] == "table" and not cubes[under].get("level"):
             # Towers go in the bowl. On the table, by the base, the top camera is blocked by the arm and the
             # wrist sees part of it: 7/20 there, 5/5 onto a cube in the bowl (2026-12-16, PROBLEMS.md P3).
-            ok, said, cubes = move(under, "bowl")
+            board.step(f"塔都建在碗里：先把{S.ZH.get(under, under)}搬进碗"); ok, said, cubes = move(under, "bowl")
             if not ok or under not in cubes or color not in cubes:
                 return False, f"towers are built in the bowl, and moving {under} there first failed: {said}", cubes
             c = cubes[color]
@@ -281,6 +282,7 @@ def move(color, dest):
         if not good_grab(c["x"], c["y"]):
             # The stacking grip leans over the cube; this close to the base it closed on nothing three times
             # (PROBLEMS.md P8). The ordinary grip works there: carry it out to open table first.
+            board.step(f"先把{S.ZH.get(color, color)}挪到桌子中间：那里叠放用的夹法夹得准（这一步不是在叠）")
             log = {}; o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == "table"])
             if not o or not C.pick(color, cubes, o[0]["yaw"], log):
                 C.ready(); return False, f"{color} is too near the base to stack from, and could not be carried out: {log}", look()
@@ -291,7 +293,7 @@ def move(color, dest):
             if color not in cubes or under not in cubes:
                 return False, f"lost sight of {color if color not in cubes else under} while carrying {color} to the good grab area", cubes
             c, u = cubes[color], cubes[under]
-            if not good_grab(c["x"], c["y"]):              # 2026-12-16 23:53 it was carried to the far back instead (cause
+            if not good_grab(c["x"], c["y"], margin=-1.0):  # 2026-12-16 23:53 it was carried to the far back instead (cause
                 return False, (f"carried {color} to put it where the stacking grip works, but it is at "   # unknown); the
                                f"({c['x']:.1f}, {c['y']:.1f}), not there; not grabbing it from there"), cubes   # grab then pushed it out of reach
         u = cubes[under]; level = u.get("level", 0) + 1

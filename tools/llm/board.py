@@ -39,6 +39,15 @@ def save(a):
     AGENDA.write_text(json.dumps(a, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def step(text):
+    """The small step the arm is on now, shown under 正在做 for three minutes: from the console a careful
+    preparation (a nip, a look from above) looked like picking a cube up and putting it back for no reason."""
+    try:
+        a = agenda(); a["step"], a["step_t"] = text, time.time(); save(a)
+    except OSError:
+        pass
+
+
 def needs():
     """Things only a person can fix, found automatically, plus the ones Claude Code asked for."""
     out = []

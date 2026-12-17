@@ -349,7 +349,7 @@ button:disabled:hover{background:rgba(255,255,255,.045);border-color:var(--line2
 <div class="wrap">
 <div class="eyebrow">进度</div>
 <div class="board">
-<div class="card"><h2>正在做</h2><div id="now"></div><h2 style="margin-top:20px">接下来</h2><ol id="next"></ol><div class="mut" id="upd"></div></div>
+<div class="card"><h2>正在做</h2><div id="now"></div><div id="step" class="mut" style="margin-top:8px;font-size:15px"></div><h2 style="margin-top:20px">接下来</h2><ol id="next"></ol><div class="mut" id="upd"></div></div>
 <div class="card" id="needcard"><h2>需要你</h2><ul id="needs"></ul></div>
 <div class="card"><h2>今天</h2><div id="today"></div></div>
 <div class="card"><h2>问题清单（PROBLEMS.md）</h2><div id="probs"></div><div class="mut" id="goal"></div></div>
@@ -403,6 +403,7 @@ const tile=(lab,k,n,lo,hi)=>{const p=n?Math.round(100*k/n):0;return `<div class=
  `<div class="bar">`+(n?`<i class="rng" style="left:${100*lo}%;width:${100*(hi-lo)}%"></i>`:'')+`<i class="val" style="width:${p}%"></i></div></div>`};
 function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
  const a=b.agenda||{};document.getElementById('now').textContent=a.now||'（空闲）';
+ const st=a.step&&a.step_t&&(Date.now()/1000-a.step_t<180);document.getElementById('step').textContent=st?('这一步：'+a.step):'';
  document.getElementById('next').innerHTML=(a.next||[]).map(x=>`<li>${x}</li>`).join('');
  document.getElementById('upd').textContent=a.updated?('更新于 '+a.updated):'';
  const N=b.needs||[];document.getElementById('needs').innerHTML=N.length?N.map(n=>`<li>${n.what} <span class="mut">${n.since||''}</span></li>`).join(''):'<span class="mut">没有，一切正常</span>';
