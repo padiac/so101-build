@@ -463,6 +463,10 @@ def place_on(color, c, at, z0, cubes, known=None):
     keep(C.OUT / "wrist.jpg", f"on_{color}_check_wrist.jpg"); C.cmd("snap top=1"); keep(C.OUT / "top.jpg", f"on_{color}_check_top.jpg")
     C.ready(); C.cmd("home")
     ok = m is not None and abs(m[2] - z0) < 1 and math.hypot(m[0] - at[0], m[1] - at[1]) < 1.6
+    if m is not None:                                      # where it landed against where it was aimed: the data for P3
+        LAST_PUT["landed_dx"], LAST_PUT["landed_dy"] = round(m[0] - at[0], 2), round(m[1] - at[1], 2)
+        rad = np.array([at[0] - BASE_X, at[1]]); rad = rad / np.linalg.norm(rad)
+        LAST_PUT["landed_out"] = round(float(np.dot([m[0] - at[0], m[1] - at[1]], rad)), 2)
     return ok, ("on top, checked from above" if ok else "not on top when checked from above") + f" {log + [done]}"
 
 

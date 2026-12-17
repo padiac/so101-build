@@ -186,7 +186,9 @@ def move(color, dest):
         del cubes["_under"]; after = look()
         miss = None if color not in after else round(math.hypot(after[color]["x"] - u["x"], after[color]["y"] - u["y"]), 1)
         ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why,
-                      off_target_cm=miss, side_effects=side_effects(cubes, after, color, dest))
+                      off_target_cm=miss, side_effects=side_effects(cubes, after, color, dest),
+                      aim=[round(S.LAST_PUT.get("x", 0), 2), round(S.LAST_PUT.get("y", 0), 2)] if S.LAST_PUT else None,
+                      landed={k: S.LAST_PUT[k] for k in ("landed_dx", "landed_dy", "landed_out") if k in S.LAST_PUT})
         if ok and color in after:                          # the wrist camera checked it: trust that over the top camera
             after[color]["level"] = max(after[color].get("level", 0), level)
         return ok, (f"{color} is on {under} (checked from above)" if ok else why), after
