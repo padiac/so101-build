@@ -279,7 +279,7 @@ def move(color, dest):
         t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
         if t:
             return False, f"the tower topped by {t} stands in the way of reaching {color}: move {color} somewhere nearer first", cubes
-        if not good_grab(c["x"], c["y"]):
+        if not good_grab(c["x"], c["y"]) and "stage" not in S.SKIP:
             # The stacking grip leans over the cube; this close to the base it closed on nothing three times
             # (PROBLEMS.md P8). The ordinary grip works there: carry it out to open table first.
             board.step(f"先把{S.ZH.get(color, color)}挪到桌子中间：那里叠放用的夹法夹得准（这一步不是在叠）")

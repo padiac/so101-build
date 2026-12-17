@@ -14,6 +14,7 @@ the next one is aimed there.
 """
 import json
 import math
+import os
 import shutil
 import sys
 import time
@@ -447,6 +448,9 @@ def measure_top(color, guess, z0, log):
 
 
 LAST_PUT = {}
+# Steps left out on purpose, to see whether they earn their time (SO101_SKIP=nip,stage): the owner
+# watched the preparations and suspected some are redundant (2026-12-17).
+SKIP = set(filter(None, os.environ.get("SO101_SKIP", "").split(",")))
 # One grab with this grip and one put, aimed back at the same spot, leave a table cube ~1 cm nearer the
 # base: -1.03, -0.93, -0.93 by the nip, three in a row, sideways under 0.2 (2026-12-16, tools/llm/put_cycle.py).
 # stack.build never noticed: every layer shifts alike. Onto a cube put there by anything else it is the error.
@@ -485,7 +489,11 @@ def place_on(color, c, at, z0, cubes, known=None):
     lean = common_lean(c, yaw, np.array(at), z, travel)
     if lean is None:
         return False, f"{color} cannot be carried up there with one lean: move it nearer to the base first"
-    B.step(f"轻夹一下{ZH.get(color, color)}再松开：校准它的确切位置（不拿起来）"); c = centre(c, yaw, log)
+    if "nip" in SKIP:                                      # trying without the nip: the known wrist offset instead
+        r_ = np.array([c["x"] - BASE_X, c["y"]]); r_ = r_ / np.linalg.norm(r_)
+        c = {**c, "x": float(c["x"] - NIP_IN * r_[0]), "y": float(c["y"] - NIP_IN * r_[1])}; log.append(("skip_nip_moved_in", NIP_IN))
+    else:
+        B.step(f"轻夹一下{ZH.get(color, color)}再松开：校准它的确切位置（不拿起来）"); c = centre(c, yaw, log)
     B.step(f"正式夹起{ZH.get(color, color)}（合拢前、抬起后各用腕部相机核对一次）"); h = grab(c, yaw, lean, log, color)
     if h is None and not any(e[0] == "refused" for e in log if isinstance(e, tuple)):
         # The wrist saw it miss (not between the fingers, or not held after lifting): it is still on the

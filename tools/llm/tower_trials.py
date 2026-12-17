@@ -6,7 +6,7 @@ The first colour is the base and stays in the bowl; the rest start on the table.
 one by one, keeps the photo of the finished tower, and takes them back to the table from the top.
 A failure is recorded and tidied up (loose cubes in the bowl back to the table); a cube nowhere to be
 seen stops the run and asks for a person. One line per trial goes to figures/llm/tower_trials.jsonl."""
-import json, shutil, subprocess, sys, time
+import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,7 +61,7 @@ def tidy(scene):
 
 scene = bot("look").get("scene", {})
 for i in range(N):
-    board("now", f"叠{len(COLS)}层稳定性测试 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
+    board("now", f"叠{len(COLS)}层稳定性测试{('（去掉：' + os.environ['SO101_SKIP'] + '）') if os.environ.get('SO101_SKIP') else ''} 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
     step(f"准备第 {i + 1} 轮：把上一轮的塔从上往下拆掉，方块放回桌上（{ZH[COLS[0]]}留在碗里当底座）")
     ok, scene = tidy(scene)
     if not ok:
@@ -79,6 +79,7 @@ for i in range(N):
     if layers == len(COLS):
         shutil.copy(ROOT / "figures" / "llm" / "look.jpg", ROOT / "figures" / "llm" / f"tower4_{time.strftime('%m%d_%H%M%S')}.jpg")
     rec = {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "trial": i + 1, "cols": COLS, "layers": layers,
+           "skip": os.environ.get("SO101_SKIP", ""),
            "ok": layers == len(COLS), "seconds": round(time.time() - t0), "steps": steps}
     with open(OUT, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
