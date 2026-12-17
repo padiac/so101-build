@@ -160,6 +160,7 @@ class Cam(threading.Thread):
     def __init__(self, i, intact=lambda f: True):
         super().__init__(daemon=True)
         self.i, self.f, self.t, self.drops, self.seen, self.good = i, None, 0.0, 0, 0, 0
+        self.raw, self.traw = None, 0.0
         self.intact = intact
         self.open(); self.start()
 
@@ -172,7 +173,7 @@ class Cam(threading.Thread):
             ok, f = self.c.read()
             if ok:
                 bad = 0
-                self.seen += 1
+                self.seen += 1; self.raw, self.traw = f, time.time()     # kept to show what a rejected frame looked like
                 if self.intact(f):
                     self.f, self.t = f, time.time(); self.good += 1
                 continue
@@ -185,7 +186,10 @@ class Cam(threading.Thread):
 def finger_visible(f):
     """A torn MJPEG frame loses its lower part. The fixed finger always sits
     black in the lower left corner, so if it is there the frame is whole."""
-    return f[440:478, 120:185].mean() < 75 and f[300:478].std() > 12
+    # Or: the bottom rows are not one flat fill. In sunlight (2026-12-17, reaching over the bowl) the black finger read
+    # 83, every frame was thrown away as torn for minutes, and it looked like a loose cable (wrist_rejected.jpg).
+    # The flattest whole frame among 400 saved ones had 12.8 there; a torn one is a single fill, near 0.
+    return (f[440:478, 120:185].mean() < 75 and f[300:478].std() > 12) or f[440:478].std() > 6
 
 
 class Arm(threading.Thread):
@@ -405,6 +409,8 @@ def main():
                     time.sleep(0.05)
                 if c.f is None or time.time() - c.t > 1.0:
                     r = f"{n} camera gives no fresh frame"
+                    if c.raw is not None and time.time() - c.traw < 1.0:     # frames arrive, but are judged torn
+                        cv2.imwrite(str(out / f"{n}_rejected.jpg"), c.raw); r += " (frames arrive but are rejected as torn)"
                 else:
                     cv2.imwrite(str(out / f"{n}.jpg"), c.f)
                     print(f"[cam {n}] {c.good}/{c.seen} frames whole, {c.drops} reopens", flush=True)
