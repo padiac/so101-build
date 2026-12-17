@@ -235,6 +235,10 @@ class Arm(threading.Thread):
         self.traj = None
         self.frozen, self.event = True, time.strftime("%H:%M:%S ") + why
         self.cmd[:5] = self.q[:5]; self.goal = self.cmd.copy()
+        if why.startswith("motor hot") and self.temp and self.temp[5] >= max(self.temp):
+            # The gripper itself is the hot one: keep it closed (a cube may be up in the air) but stop squeezing.
+            # Frozen at full squeeze on 2026-12-17 03:02, it kept pressing a cube on the table and warmed on.
+            self.cmd[5] = self.goal[5] = max(0.0, float(self.q[5]) - 0.5)
         print("[FREEZE]", why, flush=True)
 
     def run(self):

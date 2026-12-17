@@ -35,6 +35,19 @@ def step(text):
     board("step", text)
 
 
+def cool_down(hot=50, ok=45, most=1800):
+    """Hours of squeezing warmed the gripper motor to 60 C and the arm froze mid-grab (2026-12-17 03:02).
+    Before a round, if any motor is at `hot` or more, rest until all are under `ok`."""
+    sys.path.insert(0, str(ROOT / "tools" / "llm")); from arm import send
+    t0, limit = time.time(), hot                           # start resting at `hot`, then wait for `ok`
+    while time.time() - t0 < most:
+        temp = send("state").get("temp") or [0]
+        if max(temp) < limit:
+            return
+        limit = ok
+        step(f"电机 {max(temp)}°C，先歇着降温（降到 {ok}°C 以下再接着测）"); time.sleep(60)
+
+
 def tidy(scene):
     """Base alone in the bowl, the others on the table. False if a cube is nowhere. A cube under
     another is not missing: taking the tower down from the top brings it back (PROBLEMS.md P12)."""
@@ -75,6 +88,7 @@ def tidy(scene):
 scene = bot("look").get("scene", {})
 for i in range(N):
     board("now", f"叠{len(COLS)}层稳定性测试{('（去掉：' + os.environ['SO101_SKIP'] + '）') if os.environ.get('SO101_SKIP') else ''} 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
+    cool_down()
     step(f"准备第 {i + 1} 轮：把上一轮的塔从上往下拆掉，方块放回桌上（{ZH[COLS[0]]}留在碗里当底座）")
     ok, scene = tidy(scene)
     if not ok:
