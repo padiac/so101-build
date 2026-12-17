@@ -30,6 +30,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "kinematics")]
 import camgeom as g  # noqa: E402
 import vision as v  # noqa: E402
 from arm import send  # noqa: E402
+import ledger  # noqa: E402
 from so101_kinematics import RobotKinematics  # noqa: E402
 
 OUT = HERE.parents[1] / "figures" / "llm"
@@ -192,8 +193,9 @@ def let_go(log):
         raise ArmError(f"gripper did not open: {held} -> {r['gripper']}")
 
 
-def pick(color, cubes, yaw, log):
-    """True if the cube is in the gripper, held clear of everything."""
+def pick(color, cubes, yaw, log, again=False):
+    """True if the cube is in the gripper, held clear of everything. A miss without a close look
+    is tried once more on the spot, with one: the top camera was wrong about this cube."""
     c = cubes[color]; z0 = (BOWL_Z if c["where"] == "bowl" else TABLE_Z) + c.get("level", 0) * LAYER
     others = [p for k, p in cubes.items() if k != color and p["where"] == c["where"] and not c.get("level")]
     if send("state")["tip_cm"][2] < 9:                     # from the rest pose a straight line to the hover goes through the
@@ -204,7 +206,7 @@ def pick(color, cubes, yaw, log):
     # A close look only where the top camera is not good enough: towers, the far right of the
     # table (up to 1 cm off there), pale pink, or a doubtful outline. Elsewhere it is 0.2-0.5 cm
     # against 0.9 cm of room on each side of the open fingers (44 of 46 held with it alone).
-    close = bool(c.get("level") or c["x"] > 29 or color == "pink" or c.get("score", 1) < 0.85)
+    close = bool(again or c.get("level") or c["x"] > 29 or color == "pink" or c.get("score", 1) < 0.85)
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
     r = move(*hover, z0 + 8.0, yaw, trims=2 if close else 0, must=False) if close else {"result": "ok"}
     if r["result"] != "ok":
@@ -223,6 +225,7 @@ def pick(color, cubes, yaw, log):
     elif close:
         log["wrist"] = "not found"
     gap = (GAP - SIZE) / 2; t = tip_for(c["x"], c["y"], yaw, gap - 0.1)
+    log["aim"] = [round(float(c["x"]), 2), round(float(c["y"]), 2), round(float(yaw))]
     for z, s in ((z0 + 5.2, FAST), (z0 + 1.0, SLOW)):
         r = move(*t, z, yaw, speed=s, trims=3 if z < 3 else 1, must=False)
         if r["result"] != "ok":
@@ -238,7 +241,12 @@ def pick(color, cubes, yaw, log):
     tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
     r = move(tip[0], tip[1], 9.5, yaw, must=False)
     log["grip"] = r["gripper"]
-    return r["gripper"] > HELD_MIN
+    if r["gripper"] > HELD_MIN:
+        return True
+    if not close and not again and WRIST["ok"] and r["result"] == "ok":
+        log["missed_first"] = {k: log.pop(k) for k in ("load", "alarm", "grip") if k in log}
+        return pick(color, cubes, yaw, log, again=True)
+    return False
 
 
 def workspace():
@@ -421,6 +429,9 @@ def run(direction, colors, brain=None, limit=None):
     stamp = time.strftime("%m%d_%H%M%S"); (OUT / "runs").mkdir(exist_ok=True)
     cv2.imwrite(str(OUT / "runs" / f"{stamp}_{brain.name}_{direction}.jpg"), np.hstack([before, after])); left = [c for c, p in cubes.items() if p["where"] == src and (colors == "all" or c in colors)]
     print(f"{sum(e['ok'] for e in log)} moved in {total:.0f} s, {len(log)} attempts, still in {src}: {left or 'none'}", flush=True)
+    for e in log:
+        ledger.record("grasp", skill=f"cubes {direction}", color=e.get("color"), ok=bool(e.get("ok")), why=e.get("why"),
+                      sec=e.get("sec"), dest=dst, detail={k: x for k, x in e.items() if k not in ("color", "ok", "why", "sec")})
     with open(OUT / "runs.jsonl", "a") as f:
         f.write(json.dumps(dict(when=time.strftime("%F %T"), cmd=f"{direction} {colors}", stamp=stamp, wrist=WRIST["ok"], brain=brain.name, total=round(total, 1), left=left, log=log)) + "\n")
     return log, left
@@ -449,6 +460,14 @@ if __name__ == "__main__":
     if LOCK.exists() and time.time() - LOCK.stat().st_mtime < 600:
         sys.exit("another command is running")
     LOCK.write_text(str(os.getpid())); import atexit; atexit.register(lambda: LOCK.unlink(missing_ok=True))
+    import preflight
+    pf = preflight.check()
+    if not pf["ok"]:
+        sys.exit("hardware problem, not starting: " + "; ".join(pf["problems"]))
+    own = "SO101_RUN" not in os.environ; t_start = time.time()
+    if own:
+        ledger.record("task_start", source="program", task=" ".join(sys.argv[1:]), preflight=pf)
+        atexit.register(lambda: ledger.record("task_end", seconds=round(time.time() - t_start, 1)))
     if sys.argv[1] == "look":
         for c, p in scan()[0].items():
             print(f"{c:7s} {p['where']:5s} x {p['x']:.1f} y {p['y']:.1f} angle {p['th']:.0f} px {p['px']} score {p['score']}")

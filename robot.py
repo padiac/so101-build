@@ -18,6 +18,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "tools" / "llm"))
+import ledger  # noqa: E402
+import preflight  # noqa: E402
 LOG = ROOT / "figures" / "llm" / "brain"
 
 RULES = """You control a small robot arm (SO-101) on a desk, through one command: .\\bot.ps1 (PowerShell)
@@ -36,6 +39,8 @@ There is a black bowl, the table to its right, and six cubes: red, yellow, green
 Every command prints JSON: {"ok": ..., "said": ..., "seconds": ..., "scene": {...}}. Each takes 20-120 s.
 
 How to work:
+- Before your first command, write one line that starts with GOAL: and says the end state you will
+  aim for, in terms of where each cube should be (e.g. "GOAL: red in the bowl; the others where they are").
 - Commands are slow. Always give the PowerShell tool a timeout of 600000 ms and never run a command in
   the background; wait for its result.
 - Start with .\\bot.ps1 look. Run one command at a time and read its result before the next.
@@ -59,7 +64,14 @@ def main():
     task = " ".join(args).strip()
     if not task:
         sys.exit(__doc__)
+    pf = preflight.check()
+    ledger.record("task_start", source="sentence", task=task, model=model, preflight=pf)
+    if not pf["ok"]:
+        print("hardware problem, not starting:\n  " + "\n  ".join(pf["problems"]), flush=True)
+        ledger.record("task_end", ok=False, seconds=pf["seconds"], said="hardware problem: " + "; ".join(pf["problems"]))
+        return 2
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ANTHROPIC_BASE_URL")}
+    env["SO101_RUN"] = ledger.run_id()                    # the skills it calls log under this task
     rules = LOG / "rules.txt"; LOG.mkdir(parents=True, exist_ok=True); rules.write_text(RULES, encoding="utf-8")
     # A list of arguments goes through cmd.exe on Windows (claude is a .cmd): a line break in one
     # of them cut the rest off, so the rules travel in a file.
@@ -68,6 +80,7 @@ def main():
            "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
            "--output-format", "stream-json", "--verbose"]
     LOG.mkdir(parents=True, exist_ok=True); stamp = time.strftime("%m%d_%H%M%S"); t0 = time.time(); calls = []
+    goal, res = None, {}
     print(f"[{model}] {task}", flush=True)
     with open(LOG / f"{stamp}.jsonl", "w", encoding="utf-8") as log:
         p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
@@ -79,6 +92,9 @@ def main():
             except ValueError:
                 continue
             for b in (m.get("message") or {}).get("content", []) if isinstance(m.get("message"), dict) else []:
+                if b.get("type") == "text" and goal is None and "GOAL:" in b.get("text", ""):
+                    goal = b["text"].split("GOAL:", 1)[1].strip().splitlines()[0].strip()
+                    print(f"  goal: {goal}", flush=True)
                 if b.get("type") == "tool_use":
                     what = b["input"].get("command") or b["input"].get("file_path"); calls.append(what)
                     print(f"  {time.time() - t0:6.0f}s  > {what}", flush=True)
@@ -86,9 +102,13 @@ def main():
                     c = b.get("content"); c = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
                     print(f"           {c[:220]}", flush=True)
             if m.get("type") == "result":
+                res = m
                 print(f"\n{m.get('result')}\n\n{time.time() - t0:.0f} s, {len(calls)} commands, "
                       f"model time {m.get('duration_api_ms', 0) / 1000:.0f} s", flush=True)
         p.wait()
+    ledger.record("task_end", ok=None, goal=goal, claim=res.get("result"), commands=calls, seconds=round(time.time() - t0),
+                  model_seconds=round((res.get("duration_api_ms") or 0) / 1000, 1), cost=res.get("total_cost_usd"),
+                  exit=p.returncode, transcript=f"figures/llm/brain/{stamp}.jsonl")
     return p.returncode
 
 

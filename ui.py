@@ -19,6 +19,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "tools" / "llm"))
+import ledger  # noqa: E402
 PY = sys.executable
 ARM = "http://127.0.0.1:8765"
 PORT = 8770
@@ -165,6 +167,7 @@ class H(BaseHTTPRequestHandler):
                 arm("/stop")
             except Exception:
                 pass
+            ledger.record("event", what="stop pressed", job=job.title if job.busy() else None)
             job.cancel(); return self.send(200, {"ok": True})
         if self.path == "/resume":
             try:

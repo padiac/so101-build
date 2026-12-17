@@ -23,6 +23,7 @@ import numpy as np
 
 import arm_server as A
 import cubes as C
+import ledger
 import camgeom as g
 import vision as v
 from arm import send
@@ -254,7 +255,8 @@ def build(colors=None, high=3, on=None):
                 log.append(("turned", round(turn(c)))); e = {}
                 o = C.grasp_options(c, [p for k, p in left.items() if k != color])[0]
                 if not C.pick(color, left, o["yaw"], e):
-                    print("missed", color, e, flush=True); table = C.look_top("table") if not C.ready() else {}; continue
+                    print("missed", color, e, flush=True)
+                    ledger.record("grasp", skill="stack", color=color, layer=level + 1, ok=False, why="missed while turning it square", detail=e); table = C.look_top("table") if not C.ready() else {}; continue
                 s = free_spot([p for k, p in left.items() if k != color], at, z, travel)
                 yaw = tangential(*s); p = C.tip_for(*s, yaw); C.move(*p, 9, yaw); C.move(*p, C.TABLE_Z + 1.4, yaw, speed=35, trims=3); C.let_go({}); C.move(*p, 9, yaw)
                 now = parked_view(); table = {k: q for k, q in now.items() if q["where"] == "table"}
@@ -268,7 +270,8 @@ def build(colors=None, high=3, on=None):
             log.append(("lean", lean)); c = centre(c, yaw, log); h = grab(c, yaw, lean, log)
             if h is not None:
                 break
-            fails[color] = fails.get(color, 0) + 1; print("missed", color, log, flush=True); table = {k: q for k, q in parked_view().items() if q["where"] == "table"}
+            fails[color] = fails.get(color, 0) + 1; print("missed", color, log, flush=True)
+            ledger.record("grasp", skill="stack", color=color, layer=level + 1, ok=False, why="missed", detail=log); table = {k: q for k, q in parked_view().items() if q["where"] == "table"}
         else:
             print("gave up on layer", level + 1); break
         z = C.BOWL_Z + level * LAYER + h
@@ -295,6 +298,8 @@ def build(colors=None, high=3, on=None):
         pos = top_of(color, level, at); shutil.copy(C.OUT / "top.jpg", D / f"{stamp}_{level + 1}.jpg")
         off = None if pos is None else round(math.hypot(pos[0] - at[0], pos[1] - at[1]), 2)
         print(json.dumps(dict(layer=level + 1, color=color, off_cm=off, sec=round(time.time() - t, 1), log=log)), flush=True)
+        ledger.record("grasp", skill="stack", color=color, layer=level + 1, ok=pos is not None, off_cm=off,
+                      sec=round(time.time() - t, 1), why=None if pos is not None else "the tower is not standing", detail=log)
         if pos is None:
             print("the tower is not standing"); break
         if np.linalg.norm(axis - TOWER) < 0.01:                            # every cube was put there by the arm: its own repeatability

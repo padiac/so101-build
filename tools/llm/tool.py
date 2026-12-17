@@ -26,6 +26,8 @@ sys.path[:0] = [str(HERE)]
 import cubes as C  # noqa: E402
 import stack as S  # noqa: E402
 from arm import send  # noqa: E402
+import ledger  # noqa: E402
+import preflight  # noqa: E402
 
 LOCK = HERE / "tool.lock"
 C.WRIST["ok"] = True
@@ -107,6 +109,7 @@ def move(color, dest):
         cubes["_under"] = under
         ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes)
         del cubes["_under"]; after = look()
+        ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why)
         if ok and color in after:                          # the wrist camera checked it: trust that over the top camera
             after[color]["level"] = max(after[color].get("level", 0), level)
         return ok, (f"{color} is on {under} (checked from above)" if ok else why), after
@@ -119,9 +122,12 @@ def move(color, dest):
             return False, f"no way to grip {color} without hitting a neighbour", cubes
         ok = C.pick(color, cubes, o[0]["yaw"], log)
     if not ok:
+        ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=False, why="not picked up", detail=log)
         C.ready(); return False, f"could not pick up {color}: {log}", look()
     C.place(dest, cubes, 90, log, held=color); C.ready()
     after = look(); ok = color in after and after[color]["where"] == dest
+    ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=ok,
+                  why=None if ok else f"ended up {after.get(color, {}).get('where', 'out of sight')}", detail=log)
     return ok, f"{color} moved to the {dest}" if ok else f"{color} ended up {after.get(color, {}).get('where', 'out of sight')}", after
 
 
@@ -130,8 +136,14 @@ def main():
         print(json.dumps({"ok": False, "said": "another command is running"})); return 1
     LOCK.write_text(str(os.getpid()))
     t0 = time.time(); cmd = sys.argv[1] if len(sys.argv) > 1 else "look"
+    own = "SO101_RUN" not in os.environ                    # run by hand or by a button, not inside a sentence
+    if own:
+        ledger.record("task_start", source="command", task=" ".join(sys.argv[1:]))
+    pf = preflight.check() if cmd not in ("state", "home") else {"ok": True}
     try:
-        if send("state")["frozen"]:
+        if not pf["ok"]:
+            ok, said, cubes = False, "hardware problem, a person must fix it first: " + "; ".join(pf["problems"]), {}
+        elif send("state")["frozen"]:
             ok, said, cubes = False, "the arm is stopped: " + send("state")["event"], {}
         elif cmd == "look":
             cubes = look(); ok, said = True, "see figures/llm/look.jpg"
@@ -151,10 +163,18 @@ def main():
         ok, said, cubes = False, f"stopped: {e}", {}
     finally:
         LOCK.unlink(missing_ok=True)
-    s = send("state")
-    if not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
-        C.ready(); send("home")
-    print(json.dumps({"ok": ok, "said": said, "seconds": round(time.time() - t0), "scene": scene(cubes)}, ensure_ascii=False))
+    try:
+        s = send("state")
+        if pf["ok"] and not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
+            C.ready(); send("home")
+    except OSError:
+        pass
+    out = {"ok": ok, "said": said, "seconds": round(time.time() - t0), "scene": scene(cubes)}
+    ledger.record("skill", cmd=" ".join(sys.argv[1:]) or "look", ok=ok, said=said, seconds=out["seconds"], scene=out["scene"],
+                  hardware=pf["ok"])
+    if own:
+        ledger.record("task_end", ok=ok, seconds=out["seconds"])
+    print(json.dumps(out, ensure_ascii=False))
     return 0 if ok else 1
 
 
