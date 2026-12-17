@@ -379,15 +379,18 @@ def wrist_parked(cubes):
         return cubes
     cmd("snap wrist=1"); joints = list(send("state")["joints"].values())
     im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(joints[:5]))
-    for c in missing:
+    def taken(x, y, r=3.0):                                # an already found cube of another colour stands there: with
+        return any(math.hypot(x - p["x"], y - p["y"]) < r for p in cubes.values())   # purple under yellow, the wrist read the
+    for c in missing:                                      # blue by the base as purple (their hues overlap), 2026-12-17
         m = look_wrist(c, None, TABLE_Z, joints)
-        if m:
+        if m and not taken(m[0]["x"], m[0]["y"]):
             cubes[c] = dict(m[0], where="table", score=0.5, seen_by="wrist")
             continue
         hs = v.hulls(im, c, 2500)
         if hs:
             x, y = g.unproject_wrist(v.centroid(hs[0]), TABLE_Z + SIZE / 2, CAM["wrist"], T)[:2]
-            cubes[c] = dict(x=float(x), y=float(y), th=0.0, where="table", score=0.3, seen_by="wrist, rough")
+            if not taken(x, y, 4.0):                       # rough: the false purple was 3.1 cm from the blue
+                cubes[c] = dict(x=float(x), y=float(y), th=0.0, where="table", score=0.3, seen_by="wrist, rough")
     return cubes
 
 

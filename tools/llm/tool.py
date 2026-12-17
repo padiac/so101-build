@@ -162,7 +162,7 @@ def look():
             p["level"] = n
             p["x"], p["y"] = k["x"], k["y"]                # the top camera reads a raised cube ~2 cm out; the close
                                                             # look missed it from there and the grab hit the tower
-    covered = {}; under = remember(cubes)
+    trust_memory(cubes); covered = {}; under = remember(cubes)
     for c, o in under.items():
         top, depth = o, 1                                  # the visible cube at the top of its stack, and how far down
         while top in under and depth < 6:
@@ -179,6 +179,16 @@ def look():
 
 
 LAST = HERE.parents[1] / "figures" / "llm" / "last_seen.json"
+
+
+def trust_memory(cubes):
+    """A cube the arm itself buried, yet reported somewhere else by the wrist camera alone (score <= 0.5):
+    the wrist misread a neighbour (purple under yellow came out as the blue by the base, 2026-12-17)."""
+    puts = own_puts()
+    for c, k in puts.items():
+        u = k.get("on")
+        if u in cubes and cubes[u].get("score", 1) <= 0.5 and c in cubes and cubes[c]["where"] == "bowl":
+            del cubes[u]
 
 
 def remember(cubes):
