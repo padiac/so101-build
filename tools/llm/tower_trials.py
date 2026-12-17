@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "figures" / "llm" / "tower_trials.jsonl"
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 5
 COLS = (sys.argv[2] if len(sys.argv) > 2 else "green,purple,yellow,blue").split(",")
-HOME = (23.5, 10.0)     # where the base stands in the bowl at the start of every round
+HOME = tuple(float(v) for v in os.environ.get("TOWER_HOME", "23.5,10.0").split(","))   # where the base stands each round
 
 
 def bot(*a):
@@ -115,7 +115,7 @@ for i in range(N):
     if layers == len(COLS):
         shutil.copy(ROOT / "figures" / "llm" / "look.jpg", ROOT / "figures" / "llm" / f"tower4_{time.strftime('%m%d_%H%M%S')}.jpg")
     rec = {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "trial": i + 1, "cols": COLS, "layers": layers,
-           "skip": os.environ.get("SO101_SKIP", ""),
+           "skip": os.environ.get("SO101_SKIP", ""), "home": HOME,
            "ok": layers == len(COLS), "seconds": round(time.time() - t0), "steps": steps}
     with open(OUT, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
