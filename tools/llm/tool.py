@@ -296,7 +296,10 @@ def move(color, dest):
             log = {}; o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == "table"])
             if not o or not C.pick(color, cubes, o[0]["yaw"], log):
                 C.ready(); return False, f"{color} is too near the base to stack from, and could not be carried out: {log}", look()
-            far = lambda x, y: good_grab(x, y, margin=1.0) and not in_the_way(x, y, cubes, skip=(color, under))
+            far = lambda x, y: good_grab(x, y, margin=0.5) and not in_the_way(x, y, cubes, skip=(color, under)) and \
+                all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k not in (color, under) and not k.startswith("_"))
+            if not C.free_spots("table", cubes, held=color, keep=far)[0]:   # crowded (three cubes pushed each other about)
+                far = lambda x, y: good_grab(x, y, margin=0.5) and not in_the_way(x, y, cubes, skip=(color, under))
             C.place("table", cubes, 90, log, held=color, keep=far); C.ready()
             ledger.record("grasp", skill="move", color=color, src="table", dest="table (into the good grab area)", ok=True, detail=log)
             cubes = look()

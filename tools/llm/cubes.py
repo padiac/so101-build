@@ -193,6 +193,23 @@ def let_go(log):
         raise ArmError(f"gripper did not open: {held} -> {r['gripper']}")
 
 
+def held_area(color):
+    """Size in the wrist picture of the largest blob of that colour in its lower part (where a held cube is)."""
+    im = cv2.imread(str(OUT / "wrist.jpg")); hs = [h for h in v.hulls(im, color, 3000) if v.centroid(h)[1] > 200]
+    return float(cv2.contourArea(hs[0].astype(np.float32))) if hs else 0.0
+
+
+def still_held(color, tip, yaw, log):
+    """Lift 3 cm more and compare: a held cube keeps its size in the wrist picture, one left behind shrinks."""
+    if cmd("snap wrist=1", must=False)["result"] != "ok":
+        return True
+    a1 = held_area(color); move(tip[0], tip[1], 12.5, yaw, must=False)
+    if cmd("snap wrist=1", must=False)["result"] != "ok":
+        return True
+    a2 = held_area(color); log["held_check"] = [round(a1), round(a2)]
+    return a1 == 0 or a2 / a1 >= 0.8                        # not in view at all: no judgement
+
+
 def pick(color, cubes, yaw, log, again=False):
     """True if the cube is in the gripper, held clear of everything. A miss without a close look
     is tried once more on the spot, with one: the top camera was wrong about this cube."""
@@ -241,6 +258,11 @@ def pick(color, cubes, yaw, log, again=False):
     tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
     r = move(tip[0], tip[1], 9.5, yaw, must=False)
     log["grip"] = r["gripper"]
+    if r["gripper"] > HELD_MIN and WRIST["ok"] and not still_held(color, tip, yaw, log):
+        # The grip reads like holding, but the cube is not riding with the camera: caught by an edge and
+        # slipping (13.6 instead of 16.5-18 on 2026-12-17, dropped on the way). Put it back down low.
+        move(tip[0], tip[1], z0 + 2.0, yaw, speed=SLOW, must=False); cmd(f"grip pos={GRIP_OPEN}")
+        move(tip[0], tip[1], 9.5, yaw, must=False); return False
     if r["gripper"] > HELD_MIN:
         return True
     if not close and not again and WRIST["ok"] and r["result"] == "ok":
