@@ -150,10 +150,88 @@ def look():
             p["level"] = n
             p["x"], p["y"] = k["x"], k["y"]                # the top camera reads a raised cube ~2 cm out; the close
                                                             # look missed it from there and the grab hit the tower
+    covered = {}; under = remember(cubes)
+    for c, o in under.items():
+        top, depth = o, 1                                  # the visible cube at the top of its stack, and how far down
+        while top in under and depth < 6:
+            top, depth = under[top], depth + 1
+        try:
+            q = cubes[top]                             # the whole body under the visible top is searched
+            covered[c] = {"under": o, "seen": seen_under(img, c, q)}
+        except Exception as e:                             # a check that fails must not cost the look
+            covered[c] = {"under": o, "seen": None, "error": str(e)[:80]}
     annotate(img, cubes); C.cmd("home")
     keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items() if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in cubes.items()}
-    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep}))
+    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep, "covered": covered}))
     return cubes
+
+
+LAST = HERE.parents[1] / "figures" / "llm" / "last_seen.json"
+
+
+def remember(cubes):
+    """Where every cube was last seen, and which unseen ones are covered: {colour: the cube on top}.
+    Three times on 2026-12-16 the panel asked the owner to find a cube the arm itself had just buried
+    under another (blue under yellow, green under a tower twice): the record of its own puts was missing
+    whenever a put was reported failed, or a cube landed somewhere by accident. A cube that vanished where
+    another one now stands is under it, whoever put it there. (Raised cubes read ~1.7 cm a layer outwards.)"""
+    try:
+        last = json.loads(LAST.read_text())
+    except (OSError, ValueError):
+        last = {}
+    puts = own_puts(); covered = {}
+    for c, k in puts.items():                              # the arm's own record first, down the whole stack
+        while c in cubes or c in covered:
+            u = puts.get(c, {}).get("on")
+            if not u or u in cubes or u in covered:
+                break
+            covered[u] = c; c = u
+    for c, q in last.items():
+        if c in cubes or c in covered:
+            continue
+        near = [(math.hypot(p["x"] - q["x"], p["y"] - q["y"]), o) for o, p in cubes.items()
+                if not o.startswith("_") and math.hypot(p["x"] - q["x"], p["y"] - q["y"]) < 3.5 + 1.8 * max(p.get("level", 0), 1)]
+        if near:
+            covered[c] = min(near)[1]
+    now = time.time()
+    for c, p in cubes.items():
+        if not c.startswith("_"):
+            last[c] = {"x": float(p["x"]), "y": float(p["y"]), "where": p["where"], "level": int(p.get("level", 0)), "t": now}
+    LAST.write_text(json.dumps(last))
+    return covered
+
+
+SIDE_HUE = {"red": [(0, 7), (166, 180)], "yellow": [(15, 33)], "green": [(48, 95)], "blue": [(102, 115)],
+            "purple": [(116, 152)], "pink": [(160, 175)]}
+
+
+def seen_under(img, color, top):
+    """Memory says `color` is in the stack under the visible cube `top`: look for it in the top photo, on
+    the tower's body below the top face, where the owner sees the edges of the lower layers by eye.
+    The column is placed by the camera model but shifted onto where the top face was actually seen (the
+    model alone put it a cube off). Sides are in shade, so hue only, with low saturation and value floors.
+    Pixels of that colour on the body; 2026-12-16 three-high tower: green 163, purple 453, red/blue/pink 0."""
+    if top.get("px") is None:
+        return None
+    g, cam = C.g, C.CAM["top"]; base = C.BOWL_Z if top["where"] == "bowl" else C.TABLE_Z; n = max(top.get("level", 1), 1)
+    def proj(z0, z1):
+        return g.project(np.vstack([g.cube_corners(top["x"], top["y"], top.get("th", 0), C.SIZE, base + z * S.LAYER)[:4]
+                                    for z in (z0, z1)]), **cam)
+    d = np.array(top["px"], float) - g.project(g.cube_corners(top["x"], top["y"], top.get("th", 0), C.SIZE,
+                                                              base + n * S.LAYER)[4:], **cam).mean(0)
+    body = np.zeros(img.shape[:2], np.uint8); face = np.zeros_like(body)
+    cv2.fillConvexPoly(body, cv2.convexHull((proj(0, n + 1) + d).astype(np.int32)), 255)
+    cv2.fillConvexPoly(face, cv2.convexHull((proj(n, n + 1) + d).astype(np.int32)), 255)
+    reg = (cv2.dilate(body, np.ones((15, 15), np.uint8)) > 0) & (face == 0)
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); hue = np.zeros(reg.shape, bool)
+    for a, b in SIDE_HUE[color]:
+        hue |= (hsv[..., 0] >= a) & (hsv[..., 0] <= b)
+    hue &= (hsv[..., 1] >= 40) & (hsv[..., 2] >= 30)
+    hue = cv2.morphologyEx(hue.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+    return int((hue & reg).sum())
+
+
+SEEN_UNDER = 60         # pixels of the colour on the tower body to count as seen
 
 
 def annotate(img, cubes):
@@ -209,8 +287,8 @@ def move(color, dest):
         known = (k["x"], k["y"], k["z0"]) if k and math.hypot(k["x"] - u["x"], k["y"] - u["y"]) < 3.5 else None   # the top camera does not tell layers on the table
         forget_put(color)
         ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes, known=known)
-        if ok and S.LAST_PUT:
-            d = own_puts(); d[color] = dict(S.LAST_PUT, t=time.time(), on=under); PUT.write_text(json.dumps(d))
+        if S.LAST_PUT and (ok or S.LAST_PUT.get("on_top")):   # remember every cube put on another, checked or not centred
+            d = own_puts(); d[color] = dict(S.LAST_PUT, t=time.time(), on=under, checked=bool(ok)); PUT.write_text(json.dumps(d))
         del cubes["_under"]; after = look()
         miss = None if color not in after else round(math.hypot(after[color]["x"] - u["x"], after[color]["y"] - u["y"]), 1)
         ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why, steps=why,
@@ -289,6 +367,13 @@ def main():
     except OSError:
         pass
     out = {"ok": ok, "said": said, "seconds": round(time.time() - t0), "scene": scene(cubes)}
+    try:                                                   # unseen but known to be under another cube
+        d = json.loads(SEEN.read_text())
+        if d["t"] >= t0 and d.get("covered"):
+            out["covered"] = {c: f"under {v['under']}, " + ("its edge seen below it" if (v.get("seen") or 0) >= SEEN_UNDER
+                                  else "remembered, not seen") for c, v in d["covered"].items()}
+    except (OSError, ValueError, KeyError):
+        pass
     ledger.record("skill", cmd=" ".join(sys.argv[1:]) or "look", ok=ok, said=said, seconds=out["seconds"], scene=out["scene"],
                   hardware=pf["ok"], clip=str(rec.path.relative_to(HERE.parents[1])).replace("\\", "/") if rec and rec.n else None)
     if own:

@@ -52,6 +52,7 @@ def needs():
         for c in [c for c in puts if c in d["cubes"]]:
             while c in puts and puts[c].get("on") and puts[c]["on"] not in covered:
                 c = puts[c]["on"]; covered.add(c)
+        covered |= set(d.get("covered", {}))                # what look() inferred: vanished where another cube now stands
         gone = [c for c in COLOURS if c not in d["cubes"] and c not in covered]
         if gone:
             out.append({"what": f"看不到 {'、'.join(ZH[c] for c in gone)}：可能被压在别的方块下面，或者被碰出了工作区。"

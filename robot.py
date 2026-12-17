@@ -36,7 +36,7 @@ There is a black bowl, the table to its right, and six cubes: red, yellow, green
 .\\bot.ps1 spread                push the cubes in the bowl apart (helps when they are packed)
 .\\bot.ps1 home                  park the arm
 
-Every command prints JSON: {"ok": ..., "said": ..., "seconds": ..., "scene": {...}}. Each takes 20-120 s.
+Every command prints JSON: {"ok": ..., "said": ..., "seconds": ..., "scene": {...}}, and "covered": {"green": "under purple"} for cubes not seen because one stands on them (they are there; do not report them lost). Each takes 20-120 s.
 
 How to work:
 - Before your first command, write one line that starts with GOAL: and says the end state you will

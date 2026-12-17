@@ -202,57 +202,177 @@ class H(BaseHTTPRequestHandler):
 
 PAGE = """<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>机械臂控制台</title><style>
-:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--mut:#6b6b70;--line:#e2e0db;--acc:#2f6fdf}
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink)}
-header{display:flex;align-items:center;gap:12px;padding:12px 18px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
-h1{font-size:17px;margin:0;flex:1}#state{color:var(--mut);font-size:13px}
-#stop{background:#d93025;color:#fff;border:0;border-radius:10px;padding:12px 26px;font-size:17px;font-weight:700;cursor:pointer}
-#stop:active{transform:scale(.97)}main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;padding:16px;max-width:1400px;margin:auto}
-@media(max-width:900px){main{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
-.cams{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cams img{width:100%;border-radius:8px;background:#222;aspect-ratio:4/3;object-fit:cover}
-.cams div{font-size:12px;color:var(--mut)}h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;cursor:pointer}
-button:hover{border-color:#bbb}button:disabled{opacity:.45;cursor:not-allowed}
-.say{display:flex;gap:8px}.say input{flex:1;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px}
-.say button{background:var(--acc);color:#fff;border-color:var(--acc)}
-table{border-collapse:collapse;width:100%}td{padding:4px 2px}td:first-child{width:46px;font-weight:600}
-.dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-#log{background:#14161a;color:#d7dae0;border-radius:8px;padding:10px;height:340px;overflow:auto;font:12.5px/1.45 Consolas,monospace;white-space:pre-wrap;margin:0}
-.hint{color:var(--mut);font-size:12.5px;margin-top:6px}.chips button{font-size:13px;padding:5px 9px;color:var(--mut)}
-.board{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.1fr;gap:16px;padding:16px 16px 0;max-width:1400px;margin:auto}
-@media(max-width:1100px){.board{grid-template-columns:1fr 1fr}}
-.board ul{margin:0;padding-left:18px}.board li{margin:3px 0}.mut{color:var(--mut);font-size:12.5px}
-.need{background:#fff7e0;border-color:#f0d98a}.need li{font-weight:600}.big{font-size:22px;font-weight:700}
-.ok{color:#1e7e34}.bad{color:#b3261e}.tier{display:inline-block;font-size:11px;border-radius:4px;padding:0 5px;margin-right:4px;background:#eee}
-.t大{background:#fde2e0}.t中{background:#fff0c7}.t小{background:#e8f0fe}
-#banner{display:none;background:#fdecea;color:#8a1c12;border:1px solid #f5c2bc;border-radius:10px;padding:10px 14px;margin:12px 16px 0}
+:root{--bg:#0a0d14;--bg2:#0e131d;--card:#121826;--card2:#161d2d;--ink:#e7eaf1;--ink2:#c3c9d6;--mut:#8890a3;--dim:#5d6578;
+ --line:rgba(255,255,255,.075);--line2:rgba(255,255,255,.13);--acc:#5b8cff;--acc2:#7aa2ff;
+ --green:#3ccf7a;--amber:#f4b740;--red:#f0524a;--radius:16px;
+ --font:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}html{color-scheme:dark}
+body{margin:0;font:14.5px/1.6 var(--font);color:var(--ink);background:var(--bg);min-height:100vh;
+ background-image:radial-gradient(1200px 520px at 12% -10%,rgba(91,140,255,.13),transparent 60%),radial-gradient(900px 480px at 100% 0,rgba(60,207,122,.06),transparent 60%);
+ background-attachment:fixed;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+::selection{background:rgba(91,140,255,.35)}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:8px}::-webkit-scrollbar-track{background:transparent}
+/* ---------- header ---------- */
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:20px;padding:14px 32px;
+ background:rgba(10,13,20,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:14px;flex:1;min-width:0}
+.logo{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;
+ background:linear-gradient(145deg,#2a3c6b,#18213a);border:1px solid rgba(122,162,255,.3);box-shadow:0 6px 18px rgba(30,60,140,.35)}
+h1{font-size:19px;margin:0;font-weight:650;letter-spacing:.02em;white-space:nowrap}
+.sub{font-size:12px;color:var(--mut);letter-spacing:.06em;margin-top:1px}
+.statebox{display:flex;align-items:center;gap:10px;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line);max-width:52vw;min-width:0}
+.live{--c:var(--green);width:9px;height:9px;border-radius:50%;flex:none;background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 22%,transparent)}
+body:has(#go:disabled) .live{--c:var(--acc)}
+body:has(#banner[style*="block"]) .live{--c:var(--red)}
+#state{color:var(--ink2);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stop{display:inline-flex;align-items:center;gap:10px;flex:none;color:#fff;border:0;border-radius:14px;padding:14px 38px;
+ font:700 19px/1 var(--font);letter-spacing:.12em;cursor:pointer;
+ background:linear-gradient(180deg,#ff5a4f,#d92a1e);
+ box-shadow:0 0 0 1px rgba(255,120,110,.55) inset,0 0 0 4px rgba(240,82,74,.18),0 10px 28px rgba(230,50,40,.45);transition:transform .08s,filter .12s}
+#stop:hover{filter:brightness(1.08)}#stop:active{transform:scale(.97)}
+#banner{display:none;width:min(1656px,calc(100% - 64px));margin:18px auto 0;padding:14px 20px 14px 52px;border-radius:14px;position:relative;
+ background:linear-gradient(90deg,rgba(240,82,74,.2),rgba(240,82,74,.08));border:1px solid rgba(240,82,74,.5);color:#ffd3cf;font-weight:600}
+#banner::before{content:"!";position:absolute;left:18px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;
+ background:var(--red);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:800}
+.wrap{max-width:1720px;margin:auto;padding:0 32px}
+.eyebrow{display:flex;align-items:center;gap:10px;margin:26px 0 12px;font-size:12px;letter-spacing:.16em;color:var(--dim);font-weight:600}
+.eyebrow::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line2),transparent)}
+/* ---------- cards ---------- */
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;
+ box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 12px 32px rgba(0,0,0,.32)}
+h2{display:flex;align-items:center;gap:9px;font-size:13.5px;margin:0 0 14px;color:var(--ink2);font-weight:600;letter-spacing:.04em}
+h2::before{content:"";width:4px;height:14px;border-radius:2px;background:var(--acc);opacity:.85}
+.mut{color:var(--mut);font-size:12.5px}
+/* ---------- progress board ---------- */
+.board{display:grid;grid-template-columns:1.1fr .95fr 1.25fr 1.2fr;gap:18px;align-items:stretch}
+@media(max-width:1300px){.board{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.board{grid-template-columns:1fr}}
+#now{font-size:16px;font-weight:650;color:var(--ink);line-height:1.5;padding-left:20px;position:relative}
+#now::before{content:"";position:absolute;left:2px;top:.55em;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(60,207,122,.16)}
+#next{list-style:none;counter-reset:n;margin:0;padding:0}
+#next li{counter-increment:n;position:relative;padding:7px 0 7px 32px;color:var(--ink2);border-top:1px solid var(--line)}
+#next li:first-child{border-top:0}
+#next li::before{content:counter(n);position:absolute;left:0;top:8px;width:21px;height:21px;border-radius:7px;display:grid;place-items:center;
+ font-size:11.5px;font-weight:700;color:var(--acc2);background:rgba(91,140,255,.12);border:1px solid rgba(91,140,255,.25)}
+#upd{margin-top:12px;font-size:12px;color:var(--dim)}
+#needs{margin:0;padding:0;list-style:none}
+#needs li{padding:9px 0;border-top:1px solid var(--line)}#needs li:first-child{border-top:0;padding-top:0}
+#needcard:not(.need) #needs .mut{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13.5px}
+#needcard:not(.need) #needs .mut::before{content:"\\2713";width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;
+ color:var(--green);background:rgba(60,207,122,.12);border:1px solid rgba(60,207,122,.3)}
+.need{background:linear-gradient(180deg,rgba(244,183,64,.2),rgba(244,183,64,.07)) ,var(--card);border:1.5px solid rgba(244,183,64,.85);
+ box-shadow:0 0 0 4px rgba(244,183,64,.14),0 14px 40px rgba(244,183,64,.16)}
+.need h2{color:#ffd88a;font-size:15px}
+.need h2::before{content:"!";width:20px;height:20px;border-radius:50%;background:var(--amber);color:#1b1404;display:grid;place-items:center;
+ font-size:13px;font-weight:900;opacity:1;animation:ping 1.6s ease-out infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(244,183,64,.6)}100%{box-shadow:0 0 0 10px rgba(244,183,64,0)}}
+.need #needs li{font-weight:650;color:#fff3d6;font-size:15px;border-top-color:rgba(244,183,64,.25)}
+.need #needs li .mut{font-weight:400;color:#d9bf86}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:12px 14px 13px;min-width:0}
+.tl{font-size:12px;color:var(--mut);letter-spacing:.04em}
+.tv{font-size:26px;font-weight:700;line-height:1.25;color:var(--ink);letter-spacing:-.01em}
+.tv small{font-size:13px;font-weight:500;color:var(--mut);margin-left:3px;letter-spacing:0}
+.tv.none{font-size:16px;color:var(--dim);font-weight:500;line-height:1.95}
+.ts{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{position:relative;height:4px;border-radius:4px;background:rgba(255,255,255,.07);margin-top:9px;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;border-radius:4px}
+.bar .rng{background:rgba(122,162,255,.28)}
+.bar .val{left:0;background:linear-gradient(90deg,#4b7bf0,var(--acc2));box-shadow:0 0 10px rgba(91,140,255,.5)}
+.rhead{margin:16px 0 6px;font-size:12px;color:var(--dim);letter-spacing:.1em}
+.recent{list-style:none;margin:0;padding:0}
+.recent li{display:flex;gap:9px;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink2);line-height:1.5}
+.recent li:first-child{border-top:0}
+.recent .mk{flex:none;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font-size:11px;font-weight:800;margin-top:1px}
+.recent .ok{color:var(--green);background:rgba(60,207,122,.12)}.recent .bad{color:var(--red);background:rgba(240,82,74,.12)}
+.recent .rt{color:var(--dim);margin-right:6px}.recent .sd{color:var(--mut)}
+.ok{color:var(--green)}.bad{color:var(--red)}
+#probs{max-height:390px;overflow:auto;margin-right:-8px;padding-right:8px}
+#probs>div{padding:10px 0;border-top:1px solid var(--line);color:var(--ink);font-size:13.5px;line-height:1.55}
+#probs>div:first-child{border-top:0;padding-top:0}
+#probs .mut{margin-top:3px;line-height:1.55}
+.tier{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:0 7px;margin-right:8px;line-height:19px;vertical-align:1px;border:1px solid transparent}
+.t大{background:rgba(240,82,74,.14);color:#ff9a92;border-color:rgba(240,82,74,.3)}
+.t中{background:rgba(244,183,64,.13);color:#ffd27a;border-color:rgba(244,183,64,.28)}
+.t小{background:rgba(91,140,255,.13);color:#9db8ff;border-color:rgba(91,140,255,.28)}
+#goal:empty{display:none}#goal{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line2);color:var(--mut);font-size:12.5px}
+/* ---------- main ---------- */
+main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start;padding-bottom:40px}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+section>.card+.card{margin-top:18px}
+.cams{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cam{position:relative;margin:0;border-radius:12px;overflow:hidden;background:#05070b;border:1px solid var(--line2);
+ box-shadow:0 0 0 1px rgba(0,0,0,.5),0 10px 26px rgba(0,0,0,.45)}
+.cam img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:radial-gradient(circle at 50% 45%,#141a27,#06080d)}
+.cam figcaption{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:7px;padding:4px 10px 4px 9px;border-radius:999px;
+ font-size:12px;font-weight:600;color:#eef1f7;background:rgba(8,10,16,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.12)}
+.cam figcaption::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 6px rgba(240,82,74,.9)}
+#log{background:#070a10;color:#cdd3de;border:1px solid var(--line);border-radius:12px;padding:14px 16px;height:360px;overflow:auto;
+ font:12.5px/1.65 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace;white-space:pre-wrap;margin:0}
+button{font:inherit;color:var(--ink);background:rgba(255,255,255,.045);border:1px solid var(--line2);border-radius:10px;padding:9px 15px;cursor:pointer;
+ transition:background .12s,border-color .12s,color .12s}
+button:hover{background:rgba(255,255,255,.085);border-color:rgba(255,255,255,.22)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.38;cursor:not-allowed;transform:none}
+button:disabled:hover{background:rgba(255,255,255,.045);border-color:var(--line2)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.say{display:flex;gap:10px}
+.say input{flex:1;min-width:0;font:inherit;font-size:15px;color:var(--ink);padding:12px 16px;background:#0a0e16;border:1px solid var(--line2);border-radius:12px;outline:none;transition:border-color .12s,box-shadow .12s}
+.say input::placeholder{color:var(--dim)}
+.say input:focus{border-color:rgba(91,140,255,.7);box-shadow:0 0 0 4px rgba(91,140,255,.16)}
+#go{padding:0 26px;font-weight:650;color:#fff;border:0;background:linear-gradient(180deg,#6e98ff,#4775ec);box-shadow:0 6px 18px rgba(71,117,236,.35)}
+#go:hover{filter:brightness(1.08)}
+.chips{margin-top:12px}
+.chips button{font-size:12.5px;padding:5px 12px;border-radius:999px;color:var(--mut);background:transparent;border-color:var(--line2)}
+.chips button:hover{color:var(--ink);border-color:rgba(91,140,255,.5);background:rgba(91,140,255,.08)}
+#cubes{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;width:100%}#cubes tbody{display:contents}
+@media(max-width:1500px){#cubes{grid-template-columns:1fr}}
+#cubes tr{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 12px;border-radius:12px;background:rgba(255,255,255,.025);border:1px solid var(--line)}
+#cubes td{padding:0}#cubes td:first-child{flex:1;font-weight:650;white-space:nowrap}
+#cubes td:last-child{display:flex;gap:6px}
+#cubes .b{padding:6px 12px;font-size:13px}
+.dot{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:9px;vertical-align:-2px;box-shadow:0 0 0 1px rgba(255,255,255,.18) inset,0 0 10px rgba(255,255,255,.08)}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.acts button{padding:12px 10px}
+.acts .warn{color:#ffd27a;border-color:rgba(244,183,64,.4);background:rgba(244,183,64,.07)}
+.acts .warn:hover{background:rgba(244,183,64,.14);border-color:rgba(244,183,64,.6)}
+.hint{display:flex;gap:8px;align-items:flex-start;color:var(--mut);font-size:12.5px;margin-top:14px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid var(--line)}
+.hint::before{content:"i";flex:none;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font:700 10.5px/1 Georgia,serif;color:var(--acc2);border:1px solid rgba(122,162,255,.5);margin-top:2px}
+@media(max-width:900px){header{padding:12px 16px;gap:12px;flex-wrap:wrap}.wrap{padding:0 16px}.statebox{order:3;max-width:none;flex-basis:100%}#banner{width:calc(100% - 32px)}.sub{display:none}}
 </style></head><body>
-<header><h1>SO-101 机械臂控制台</h1><span id="state">连接中…</span><button id="stop" onclick="stopNow()">■ 停止</button></header>
+<header>
+<div class="brand"><div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9db8ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h9"/><path d="M8.5 21v-4"/><circle cx="8.5" cy="15" r="2"/><path d="M9.8 13.6 14 8.5"/><circle cx="15" cy="7.3" r="1.6"/><path d="M16.4 6.6 20 6"/><path d="M20 6l-.6 3.2M20 6l1.8 2.6"/></svg></div>
+<div><h1>SO-101 机械臂控制台</h1><div class="sub">ROBOT ARM CONSOLE</div></div></div>
+<div class="statebox"><span class="live"></span><span id="state">连接中…</span></div>
+<button id="stop" onclick="stopNow()">■ 停止</button></header>
 <div id="banner"></div>
+<div class="wrap">
+<div class="eyebrow">进度</div>
 <div class="board">
-<div class="card"><h2>正在做</h2><div id="now" style="font-weight:600"></div><h2 style="margin-top:10px">接下来</h2><ol id="next" style="margin:0;padding-left:20px"></ol><div class="mut" id="upd"></div></div>
+<div class="card"><h2>正在做</h2><div id="now"></div><h2 style="margin-top:20px">接下来</h2><ol id="next"></ol><div class="mut" id="upd"></div></div>
 <div class="card" id="needcard"><h2>需要你</h2><ul id="needs"></ul></div>
 <div class="card"><h2>今天</h2><div id="today"></div></div>
-<div class="card"><h2>问题清单（PROBLEMS.md）</h2><div id="probs"></div><div class="mut" id="goal" style="margin-top:8px"></div></div>
+<div class="card"><h2>问题清单（PROBLEMS.md）</h2><div id="probs"></div><div class="mut" id="goal"></div></div>
 </div>
+<div class="eyebrow">控制</div>
 <main>
 <section><div class="card"><div class="cams">
-<div><img id="top" alt=""><div>头顶相机</div></div><div><img id="wrist" alt=""><div>手腕相机</div></div></div></div>
-<div class="card" style="margin-top:16px"><h2>运行记录</h2><pre id="log">（还没有任务）</pre></div></section>
+<figure class="cam"><img id="top" alt=""><figcaption>头顶相机</figcaption></figure><figure class="cam"><img id="wrist" alt=""><figcaption>手腕相机</figcaption></figure></div></div>
+<div class="card"><h2>运行记录</h2><pre id="log">（还没有任务）</pre></div></section>
 <section>
 <div class="card"><h2>说一句话（Claude 来安排步骤，每条几分钟）</h2>
 <div class="say"><input id="text" placeholder="比如：把红色和蓝色的放进碗里" onkeydown="if(event.key==='Enter')say()"><button id="go" onclick="say()">执行</button></div>
-<div class="row chips" style="margin-top:8px">
+<div class="row chips">
 <button onclick="fill('把所有方块放进碗里')">把所有方块放进碗里</button><button onclick="fill('清空碗')">清空碗</button>
 <button onclick="fill('把红色的拿出来')">把红色的拿出来</button><button onclick="fill('把粉色放到蓝色上面')">把粉色放到蓝色上面（还不稳）</button></div></div>
-<div class="card" style="margin-top:16px"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>
-<div class="card" style="margin-top:16px"><h2>常用</h2><div class="row">
+<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>
+<div class="card"><h2>常用</h2><div class="row acts">
 <button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>
 <button onclick="act('spread')">把碗里的拨散</button><button onclick="act('look')">看一眼</button><button onclick="act('home')">归位</button>
-<button onclick="resume()">停止后恢复</button></div>
+<button class="warn" onclick="resume()">停止后恢复</button></div>
 <div class="hint">同一时间只做一件事；运行中其他按钮会变灰。手别伸进工作区。</div></div>
 </section></main>
+</div>
 <script>
 const C=%COLOURS%;
 const T=document.getElementById('cubes');
@@ -278,6 +398,9 @@ function tick(){fetch('/status').then(r=>r.json()).then(s=>{
 }).catch(()=>{document.getElementById('state').textContent='页面后台没响应'})}
 function cams(){['top','wrist'].forEach(n=>{const i=new Image();i.onload=()=>document.getElementById(n).src=i.src;i.src='/frame/'+n+'?'+Date.now()})}
 const pc=(k,n,lo,hi)=>n?`${k}/${n}（${Math.round(100*k/n)}%，区间 ${Math.round(100*lo)}–${Math.round(100*hi)}%）`:'还没有';
+const tile=(lab,k,n,lo,hi)=>{const p=n?Math.round(100*k/n):0;return `<div class="tile" title="${lab}：${pc(k,n,lo,hi)}"><div class="tl">${lab}</div>`+
+ (n?`<div class="tv">${p}<small>%</small></div><div class="ts">${k}/${n} · 区间 ${Math.round(100*lo)}–${Math.round(100*hi)}%</div>`:`<div class="tv none">还没有</div><div class="ts">&nbsp;</div>`)+
+ `<div class="bar">`+(n?`<i class="rng" style="left:${100*lo}%;width:${100*(hi-lo)}%"></i>`:'')+`<i class="val" style="width:${p}%"></i></div></div>`};
 function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
  const a=b.agenda||{};document.getElementById('now').textContent=a.now||'（空闲）';
  document.getElementById('next').innerHTML=(a.next||[]).map(x=>`<li>${x}</li>`).join('');
@@ -285,9 +408,10 @@ function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
  const N=b.needs||[];document.getElementById('needs').innerHTML=N.length?N.map(n=>`<li>${n.what} <span class="mut">${n.since||''}</span></li>`).join(''):'<span class="mut">没有，一切正常</span>';
  document.getElementById('needcard').classList.toggle('need',N.length>0);
  const t=b.today;const [gk,gn,gl,gh]=t.grasp,[ok,on,ol,oh]=t.place_on;
- document.getElementById('today').innerHTML=`<div>任务 <b>${t.tasks}</b> 个</div><div>抓取：${pc(gk,gn,gl,gh)}</div><div>放到另一块上：${pc(ok,on,ol,oh)}</div>`+
-  (t.median_move_s?`<div>每块中位用时 ${t.median_move_s} 秒</div>`:'')+
-  `<div class="mut" style="margin-top:6px">最近：</div><ul class="mut">`+t.recent.slice(0,5).map(r=>`<li><span class="${r.ok?'ok':'bad'}">${r.ok?'✓':'✗'}</span> ${r.when} ${r.cmd}${r.side&&r.side.length?' · '+r.side.join('，'):''}</li>`).join('')+'</ul>';
+ document.getElementById('today').innerHTML=`<div class="stats"><div class="tile"><div class="tl">任务</div><div class="tv">${t.tasks}<small>个</small></div></div>`+
+  (t.median_move_s?`<div class="tile"><div class="tl">每块中位用时</div><div class="tv">${t.median_move_s}<small>秒</small></div></div>`:'')+
+  tile('抓取',gk,gn,gl,gh)+tile('放到另一块上',ok,on,ol,oh)+`</div>`+
+  `<div class="rhead">最近：</div><ul class="recent">`+t.recent.slice(0,5).map(r=>`<li><span class="mk ${r.ok?'ok':'bad'}">${r.ok?'✓':'✗'}</span><span><span class="rt">${r.when}</span>${r.cmd}${r.side&&r.side.length?'<span class="sd"> · '+r.side.join('，')+'</span>':''}</span></li>`).join('')+'</ul>';
  document.getElementById('probs').innerHTML=(b.problems||[]).filter(p=>p.tier!=='小'||!/已修/.test(p.status)).slice(0,8).map(p=>`<div><span class="tier t${p.tier}">${p.tier}</span>${p.title}<div class="mut">${p.status}</div></div>`).join('');
  document.getElementById('goal').textContent=b.goal?('目标顺序：'+b.goal):'';
 }).catch(()=>{})}

@@ -1,0 +1,82 @@
+"""Build a four-high tower in the bowl with `move X on:Y`, take it down, again: how steady is it?
+
+    python tools/llm/tower_trials.py 5 green,purple,yellow,blue
+
+The first colour is the base and stays in the bowl; the rest start on the table. Each trial puts them on
+one by one, keeps the photo of the finished tower, and takes them back to the table from the top.
+A failure is recorded and tidied up (loose cubes in the bowl back to the table); a cube nowhere to be
+seen stops the run and asks for a person. One line per trial goes to figures/llm/tower_trials.jsonl."""
+import json, shutil, subprocess, sys, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "figures" / "llm" / "tower_trials.jsonl"
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+COLS = (sys.argv[2] if len(sys.argv) > 2 else "green,purple,yellow,blue").split(",")
+
+
+def bot(*a):
+    p = subprocess.run([sys.executable, "tools/llm/tool.py", *a], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    line = next((l for l in p.stdout.splitlines() if l.startswith("{")), "{}")
+    try:
+        return json.loads(line)
+    except ValueError:
+        return {"ok": False, "said": (p.stdout + p.stderr)[-300:], "scene": {}}
+
+
+def board(*a):
+    subprocess.run([sys.executable, "tools/llm/board.py", *a], cwd=ROOT, capture_output=True)
+
+
+ZH = dict(red="红", yellow="黄", green="绿", blue="蓝", purple="紫", pink="粉")
+
+
+def tidy(scene):
+    """Base alone in the bowl, the others on the table. False if a cube is nowhere. A cube under
+    another is not missing: taking the tower down from the top brings it back (PROBLEMS.md P12)."""
+    covered = {}
+    for _ in range(3):
+        missing = [c for c in COLS if c not in scene and c not in covered]
+        if missing:
+            r = bot("look"); scene = r.get("scene", {}); covered = r.get("covered", {})
+            missing = [c for c in COLS if c not in scene and c not in covered]
+        if missing:
+            return False, scene
+        for _ in range(len(COLS)):                         # top first; a covered one shows once the one on it is off
+            up = sorted([c for c in COLS[1:] if c in scene and scene[c]["where"] == "bowl"], key=lambda c: -scene[c].get("level", 0))
+            if not up:
+                break
+            scene = bot("move", up[0], "table").get("scene", scene)
+        if COLS[0] in scene and scene[COLS[0]]["where"] != "bowl":
+            scene = bot("move", COLS[0], "bowl").get("scene", scene)
+        covered = {}
+        if all(c in scene for c in COLS) and scene[COLS[0]]["where"] == "bowl" and all(scene[c]["where"] == "table" for c in COLS[1:]):
+            return True, scene
+    return False, scene
+
+
+scene = bot("look").get("scene", {})
+for i in range(N):
+    board("now", f"叠四层稳定性测试 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
+    ok, scene = tidy(scene)
+    if not ok:
+        board("need", f"叠四层测试停了：看不到 {'、'.join(ZH[c] for c in COLS if c not in scene) or '某块'}，或收拾不回原样。请把方块放回桌子右侧（{ZH[COLS[0]]}放碗里）")
+        print("stopped: could not set up", flush=True); break
+    t0 = time.time(); steps = []; layers = 1
+    for under, c in zip(COLS, COLS[1:]):
+        r = bot("move", c, f"on:{under}"); scene = r.get("scene", scene)
+        steps.append({"move": f"{c} on {under}", "ok": r.get("ok"), "said": str(r.get("said"))[:200], "s": r.get("seconds")})
+        print(i + 1, c, "on", under, r.get("ok"), r.get("seconds"), str(r.get("said"))[:120], flush=True)
+        if not r.get("ok"):
+            break
+        layers += 1
+    if layers == len(COLS):
+        shutil.copy(ROOT / "figures" / "llm" / "look.jpg", ROOT / "figures" / "llm" / f"tower4_{time.strftime('%m%d_%H%M%S')}.jpg")
+    rec = {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "trial": i + 1, "cols": COLS, "layers": layers,
+           "ok": layers == len(COLS), "seconds": round(time.time() - t0), "steps": steps}
+    with open(OUT, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    print("TRIAL", i + 1, "layers", layers, "ok", rec["ok"], rec["seconds"], "s", flush=True)
+ok, scene = tidy(scene)
+done = [json.loads(l) for l in open(OUT, encoding="utf-8")][-N:]
+board("now", f"叠四层测试结束：{sum(d['ok'] for d in done)}/{len(done)} 轮叠成四层")
