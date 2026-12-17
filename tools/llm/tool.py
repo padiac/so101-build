@@ -294,26 +294,28 @@ def move(color, dest):
         t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
         if t:
             return False, f"the tower topped by {t} stands in the way of reaching {color}: move {color} somewhere nearer first", cubes
-        if not good_grab(c["x"], c["y"]) and "stage" not in S.SKIP:
-            # The stacking grip leans over the cube; this close to the base it closed on nothing three times
-            # (PROBLEMS.md P8). The ordinary grip works there: carry it out to open table first.
+        # Tolerance: purple read 0.2 cm outside the area (within the top camera's error), was carried in for
+        # nothing, and the open fingers putting it down pushed yellow off the table twice (2026-12-17).
+        far = lambda x, y: good_grab(x, y, margin=0.5) and not in_the_way(x, y, cubes, skip=(color, under)) and \
+            all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k not in (color, under) and not k.startswith("_"))
+        if not good_grab(c["x"], c["y"], margin=-1.0) and "stage" not in S.SKIP and not C.free_spots("table", cubes, held=color, keep=far)[0]:
+            log = {"staging": "skipped: no spot 5 cm clear of the others, grabbing it where it is"}
+        elif not good_grab(c["x"], c["y"], margin=-1.0) and "stage" not in S.SKIP:
+            # The stacking grip leans over the cube and trusts one wrist photo: at the table's corners and by
+            # the base it missed (P8). The ordinary grip looks closer and corrects itself: carry it in first.
             board.step(f"先把{S.ZH.get(color, color)}挪到桌子中间：那里叠放用的夹法夹得准（这一步不是在叠）")
             log = {}; o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == "table"])
             if not o or not C.pick(color, cubes, o[0]["yaw"], log):
-                C.ready(); return False, f"{color} is too near the base to stack from, and could not be carried out: {log}", look()
-            far = lambda x, y: good_grab(x, y, margin=0.5) and not in_the_way(x, y, cubes, skip=(color, under)) and \
-                all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k not in (color, under) and not k.startswith("_"))
-            if not C.free_spots("table", cubes, held=color, keep=far)[0]:   # crowded (three cubes pushed each other about)
-                far = lambda x, y: good_grab(x, y, margin=0.5) and not in_the_way(x, y, cubes, skip=(color, under))
+                C.ready(); return False, f"{color} is not where the stacking grip works, and could not be carried there: {log}", look()
             C.place("table", cubes, 90, log, held=color, keep=far); C.ready()
             ledger.record("grasp", skill="move", color=color, src="table", dest="table (into the good grab area)", ok=True, detail=log)
             cubes = look()
             if color not in cubes or under not in cubes:
                 return False, f"lost sight of {color if color not in cubes else under} while carrying {color} to the good grab area", cubes
             c, u = cubes[color], cubes[under]
-            if not good_grab(c["x"], c["y"], margin=-1.0):  # 2026-12-16 23:53 it was carried to the far back instead (cause
-                return False, (f"carried {color} to put it where the stacking grip works, but it is at "   # unknown); the
-                               f"({c['x']:.1f}, {c['y']:.1f}), not there; not grabbing it from there"), cubes   # grab then pushed it out of reach
+            if not good_grab(c["x"], c["y"], margin=-1.0):  # 2026-12-16 23:53 it ended up at the far back (the grip had
+                return False, (f"carried {color} to put it where the stacking grip works, but it is at "   # slipped); the
+                               f"({c['x']:.1f}, {c['y']:.1f}), not there; not grabbing it from there"), cubes   # grab then pushed it away
         u = cubes[under]; level = u.get("level", 0) + 1
         z0 = (C.BOWL_Z if u["where"] == "bowl" else C.TABLE_Z) + level * S.LAYER
         cubes["_under"] = under
