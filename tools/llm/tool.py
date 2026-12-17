@@ -156,19 +156,22 @@ def look():
     # In the bowl too: on a four-high tower the top camera read blue a layer too high and 5 cm out, so the
     # wrist looked in the wrong place and the fifth cube was not put down (2026-12-16). The read drifts out
     # about 1.7 cm a layer, so how far off the record may be grows with the height.
-    for c, p in list(cubes.items()):
+    for c, p in sorted(cubes.items(), key=lambda cp: -put_level(cp[0])):   # from the top of a stack down
         k = puts.get(c); n = put_level(c)
-        if not k or c.startswith("_"):
+        if not k or c.startswith("_") or c not in cubes:
             continue
-        # The stack came apart: the cube it was put on is in plain sight, away from it (a covered one cannot be
-        # seen). Believe the camera and drop the record: 2026-12-17 03:24 a fallen purple still counted as standing
-        # on green and blocked the clean-up. (Judging by distance alone dropped a standing yellow: a raised cube
-        # reads ~1.7 cm a layer outwards.)
+        # The stack came apart: the cube it was put on is in plain sight, away from where this one was put on it.
+        # Believe the camera and drop the record: 2026-12-17 03:24 a fallen purple still counted as standing on
+        # green and blocked the clean-up. But on a four-high tower the top camera sees the side of the cube below
+        # the top one and reports it as seen, right where it should be, while the top one reads a layer too high
+        # and 8 cm out (look.jpg 2026-12-17 14:16, the tower standing). Measure from where it was put, not from the
+        # misread top: there the one below is covered, and the record stands.
         u = k.get("on")
-        if u in cubes and math.hypot(cubes[u]["x"] - p["x"], cubes[u]["y"] - p["y"]) > 2.0:
-            forget_put(c); puts.pop(c, None); continue
-        if p["where"] in ("table", "bowl") and n and k.get("on") not in cubes \
-                and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) < 3.5 + 1.8 * n:
+        if u in cubes:
+            if math.hypot(cubes[u]["x"] - k["x"], cubes[u]["y"] - k["y"]) > 2.5 or not p.get("level"):
+                forget_put(c); puts.pop(c, None); continue
+            cubes.pop(u)                                   # its side seen below the top one: covered (remember() says so)
+        if p["where"] in ("table", "bowl") and n and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) < 3.5 + 1.8 * n + 6.0 * (n >= 3):
             p["level"] = n
             p["x"], p["y"] = k["x"], k["y"]                # the top camera reads a raised cube ~2 cm out; the close
                                                             # look missed it from there and the grab hit the tower
