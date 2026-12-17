@@ -217,7 +217,17 @@ def feel_down(t, z, yaw, lean):
 def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False):
     """Lower the held cube's centre onto x, y and leave without touching it. With need_touch, a
     cube that meets nothing where the one below should be is not let go of: lifted, still held."""
-    t = C.tip_for(x, y, yaw); tip(*t, travel, yaw, lean, speed=45, trims=2); frame("1_above")
+    t = C.tip_for(x, y, yaw)
+    # Stop short of the tower, let the sag be trimmed there, then slide the last bit over it keeping that
+    # trim. At travel the carried cube clears the top by 2.8 cm only once the sag is trimmed; on the way it
+    # was not, and twice blue swept yellow off a three-high tower while being carried in (2026-12-17 14:37 and
+    # 14:47, clip frames 391-393). Crossing higher is no way out: at layer 4 the lean of 20 reaches 0.5 cm more.
+    here = np.array(send("state")["tip_cm"][:2], float); d = here - np.array(t[:2], float); n = np.linalg.norm(d)
+    if n > 7 and tip(*(np.array(t[:2], float) + 5.0 * d / n), travel, yaw, lean, speed=45, trims=2, must=False)["result"] == "ok":
+        frame("1_short"); tip_keep(*t[:2], travel, yaw, lean, 15)
+    else:
+        tip(*t, travel, yaw, lean, speed=45, trims=2)
+    frame("1_above")
     if send("state")["gripper"] < C.HELD_MIN:              # lost while crossing over: do not poke the tower empty-handed
         return None
     touch = feel_down(t, z, yaw, lean); time.sleep(0.2); frame("2_lowered")

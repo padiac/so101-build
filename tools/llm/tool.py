@@ -168,7 +168,13 @@ def look():
         # misread top: there the one below is covered, and the record stands.
         u = k.get("on")
         if u in cubes:
-            if math.hypot(cubes[u]["x"] - k["x"], cubes[u]["y"] - k["y"]) > 2.5 or not p.get("level"):
+            # Where the one below is: its own record when it was put there too and reads near it. Its side seen
+            # from above reads out like any raised cube (yellow, level 2, 2026-12-17 15:19): measured raw, the
+            # four-high tower that had just been checked counted as fallen, and the take-down looped 36 times.
+            q = cubes[u]; ku = puts.get(u); nu = put_level(u)
+            if ku and nu and math.hypot(ku["x"] - q["x"], ku["y"] - q["y"]) < 3.5 + 1.8 * nu:
+                q = ku
+            if math.hypot(q["x"] - k["x"], q["y"] - k["y"]) > 2.5 or not p.get("level"):
                 forget_put(c); puts.pop(c, None); continue
             cubes.pop(u)                                   # its side seen below the top one: covered (remember() says so)
         if p["where"] in ("table", "bowl") and n and math.hypot(k["x"] - p["x"], k["y"] - p["y"]) < 3.5 + 1.8 * n + 6.0 * (n >= 3):
