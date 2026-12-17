@@ -329,9 +329,9 @@ def move(color, dest):
         z0 = (C.BOWL_Z if u["where"] == "bowl" else C.TABLE_Z) + level * S.LAYER
         cubes["_under"] = under
         k = own_puts().get(under)                          # the arm put `under` there itself, and it still stands there
-        # Where it really landed, not where it was aimed: the wrist measured that right after putting it there
-        # (landed_dx/dy). Aiming at the aim alone, the fourth layer missed twice in a row (2026-12-17 03:15, 03:23).
-        known = (k["x"] + k.get("landed_dx", 0.0), k["y"] + k.get("landed_dy", 0.0), k["z0"]) \
+        # Tried 2026-12-17 03:30: aiming at the measured landing (landed_dx/dy) instead of the aim. Four layers 1/5,
+        # three layers 3/4 after it, against 9/10 before: no evidence it helps, so back to aiming at the aim.
+        known = (k["x"], k["y"], k["z0"]) \
             if k and math.hypot(k["x"] - u["x"], k["y"] - u["y"]) < 3.5 + 1.8 * u.get("level", 0) else None
         forget_put(color)
         ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes, known=known)
