@@ -291,6 +291,9 @@ def move(color, dest):
             if color not in cubes or under not in cubes:
                 return False, f"lost sight of {color if color not in cubes else under} while carrying {color} to the good grab area", cubes
             c, u = cubes[color], cubes[under]
+            if not good_grab(c["x"], c["y"]):              # 2026-12-16 23:53 it was carried to the far back instead (cause
+                return False, (f"carried {color} to put it where the stacking grip works, but it is at "   # unknown); the
+                               f"({c['x']:.1f}, {c['y']:.1f}), not there; not grabbing it from there"), cubes   # grab then pushed it out of reach
         u = cubes[under]; level = u.get("level", 0) + 1
         z0 = (C.BOWL_Z if u["where"] == "bowl" else C.TABLE_Z) + level * S.LAYER
         cubes["_under"] = under
@@ -326,7 +329,13 @@ def move(color, dest):
         ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=False, why="not picked up", detail=log,
                       side_effects=side_effects(cubes, after, color, dest))
         return False, f"could not pick up {color}: {log}", after
-    C.place(dest, cubes, 90, log, held=color); C.ready()
+    keep = None
+    if dest == "table":                                    # onto the table: where the stacking grip works, if there is
+        good = lambda x, y: good_grab(x, y, margin=0.3) and not in_the_way(x, y, cubes, skip=(color,)) and \
+            all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k != color and not k.startswith("_"))   # room, so the next
+        if C.free_spots("table", cubes, held=color, keep=good)[0]:                                       # stack need not
+            keep = good                                    # carry it there first (that made the towers slow, the owner saw)
+    C.place(dest, cubes, 90, log, held=color, keep=keep); C.ready()
     after = look(); ok = color in after and after[color]["where"] == dest
     ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=ok,
                   why=None if ok else f"ended up {after.get(color, {}).get('where', 'out of sight')}", detail=log,

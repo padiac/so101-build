@@ -326,7 +326,7 @@ def place(where, cubes, yaw, log, held=None, keep=None, at=None):
             if at is not None:
                 raise ArmError(f"something is already at {tuple(round(q, 1) for q in s)}")
             continue
-        let_go(log); move(*t, 11, yaw, must=False)
+        let_go(log); move(*t, 11, yaw, must=False); log["spot"] = [round(float(s[0]), 1), round(float(s[1]), 1)]
         return dict(x=float(s[0]), y=float(s[1]), th=yaw % 90, where=where)
     raise ArmError("no free spot found")
 

@@ -150,7 +150,10 @@ def grab(c, yaw, lean, log, color=None):
             log.append(("refused", z)); return None
     if color and C.cmd("snap wrist=1", must=False)["result"] == "ok":
         f = in_fingers(color); log.append(("before_close", f)); wframe("0_before_close")
-        if f["area"] < 8000 or not 200 <= f["cx"] <= 580:     # loose on purpose: only the plain misses, for now
+        # Loose on purpose: only the plain misses for now. cy: held right, the cube's middle is 330-350 down
+        # the picture; at 254 the fingers had stopped above it (the arm stretched to a misread place, shoulder
+        # high, the owner saw) and closed on air.
+        if f["area"] < 8000 or not 200 <= f["cx"] <= 580 or not 290 <= f.get("cy", 0) <= 410:
             log.append(("not_between_fingers",)); tip(*t, C.TABLE_Z + 8, yaw, lean, must=False); return None
     r = C.cmd(f"grip soft={FIRM}"); h = r["tip_cm"][2] - C.TABLE_Z; log.append(("grip", r["gripper"]))
     if not C.HELD_MIN < r["gripper"] < C.DIAGONAL:
