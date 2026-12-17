@@ -349,7 +349,7 @@ button:disabled:hover{background:rgba(255,255,255,.045);border-color:var(--line2
 <div class="wrap">
 <div class="eyebrow">进度</div>
 <div class="board">
-<div class="card"><h2>正在做</h2><div id="now"></div><div id="step" class="mut" style="margin-top:8px;font-size:15px"></div><h2 style="margin-top:20px">接下来</h2><ol id="next"></ol><div class="mut" id="upd"></div></div>
+<div class="card"><h2>正在做</h2><div id="live"></div><div id="step" class="mut" style="margin-top:8px;font-size:15px"></div><div class="mut" style="margin-top:12px;font-size:13px">计划：<span id="now"></span></div><h2 style="margin-top:20px">接下来</h2><ol id="next"></ol><div class="mut" id="upd"></div></div>
 <div class="card" id="needcard"><h2>需要你</h2><ul id="needs"></ul></div>
 <div class="card"><h2>今天</h2><div id="today"></div></div>
 <div class="card"><h2>问题清单（PROBLEMS.md）</h2><div id="probs"></div><div class="mut" id="goal"></div></div>
@@ -402,8 +402,12 @@ const tile=(lab,k,n,lo,hi)=>{const p=n?Math.round(100*k/n):0;return `<div class=
  (n?`<div class="tv">${p}<small>%</small></div><div class="ts">${k}/${n} · 区间 ${Math.round(100*lo)}–${Math.round(100*hi)}%</div>`:`<div class="tv none">还没有</div><div class="ts">&nbsp;</div>`)+
  `<div class="bar">`+(n?`<i class="rng" style="left:${100*lo}%;width:${100*(hi-lo)}%"></i>`:'')+`<i class="val" style="width:${p}%"></i></div></div>`};
 function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
- const a=b.agenda||{};document.getElementById('now').textContent=a.now||'（空闲）';
- const st=a.step&&a.step_t&&(Date.now()/1000-a.step_t<180);document.getElementById('step').textContent=st?('这一步：'+a.step):'';
+ const a=b.agenda||{};document.getElementById('now').textContent=a.now||'（没写）';
+ const L=b.live||{},C=L.command,M=L.llm;let h='';
+ if(M)h+=`<div>语言模型在做：${M.task||''}<span class="mut">（${M.seconds}s，已发 ${M.n||0} 条命令）</span></div>`+(M.goal?`<div class="mut">目标：${M.goal}</div>`:'')+(M.said&&!C?`<div class="mut">刚说：${M.said}</div>`:'');
+ if(C)h+=`<div>手臂在执行：${C.say}<span class="mut">（${C.seconds}s · ${C.cmd}）</span></div>`;
+ document.getElementById('live').innerHTML=h||'<span class="mut">空闲：没有命令在运行</span>';
+ document.getElementById('step').textContent=C&&C.step?('这一步：'+C.step):'';
  document.getElementById('next').innerHTML=(a.next||[]).map(x=>`<li>${x}</li>`).join('');
  document.getElementById('upd').textContent=a.updated?('更新于 '+a.updated):'';
  const N=b.needs||[];document.getElementById('needs').innerHTML=N.length?N.map(n=>`<li>${n.what} <span class="mut">${n.since||''}</span></li>`).join(''):'<span class="mut">没有，一切正常</span>';

@@ -48,6 +48,50 @@ def step(text):
         pass
 
 
+ZHC = dict(red="红", yellow="黄", green="绿", blue="蓝", purple="紫", pink="粉")
+
+
+def say_cmd(cmd):
+    """A bot command in plain Chinese."""
+    w = cmd.split()
+    if not w:
+        return cmd
+    if w[0] == "move" and len(w) >= 3:
+        c, d = ZHC.get(w[1], w[1]), w[2]
+        if d.startswith("on:"):
+            return f"把{c}放到{ZHC.get(d[3:], d[3:])}上"
+        return f"把{c}" + {"table": "拿到桌上", "bowl": "放进碗里"}.get(d, f"放到 {d}")
+    return {"look": "看一眼场景", "home": "归位", "state": "读手臂状态", "spread": "拨散碗里的方块"}.get(w[0], cmd) \
+        if len(w) == 1 else ("叠塔：" + "、".join(ZHC.get(c, c) for c in w[1].split(",")) if w[0] == "stack" else cmd)
+
+
+def live():
+    """What is really running, read from the running things themselves (not from the agenda,
+    which is a plan someone wrote): the arm command holding the lock, and the language model's task."""
+    out = {}; now = time.time()
+    lock = ROOT / "tools" / "llm" / "tool.lock"
+    try:
+        d = json.loads(lock.read_text())
+        if now - lock.stat().st_mtime < 600:
+            out["command"] = {"cmd": d["cmd"], "say": say_cmd(d["cmd"]), "seconds": round(now - d["t"])}
+            a = agenda()
+            if a.get("step") and a.get("step_t", 0) >= d["t"] - 1:
+                out["command"]["step"] = a["step"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    f = ROOT / "figures" / "llm" / "live.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if now - d.get("t", 0) < 900:
+            out["llm"] = {k: d.get(k) for k in ("task", "goal", "last", "said", "state", "n")}
+            out["llm"]["seconds"] = round(now - d.get("t0", now))
+            if d.get("last", "").startswith(".\\bot.ps1"):
+                out["llm"]["last_say"] = say_cmd(d["last"].split(".\\bot.ps1", 1)[1].strip())
+    except (OSError, ValueError):
+        pass
+    return out
+
+
 def needs():
     """Things only a person can fix, found automatically, plus the ones Claude Code asked for."""
     out = []
@@ -120,7 +164,7 @@ def goal():
 
 
 def board():
-    return {"agenda": agenda(), "needs": needs(), "today": today(), "problems": problems(), "goal": goal()}
+    return {"live": live(), "agenda": agenda(), "needs": needs(), "today": today(), "problems": problems(), "goal": goal()}
 
 
 if __name__ == "__main__":

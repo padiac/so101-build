@@ -349,7 +349,7 @@ def move(color, dest):
 def main():
     if LOCK.exists() and time.time() - LOCK.stat().st_mtime < 600:
         print(json.dumps({"ok": False, "said": "another command is running"})); return 1
-    LOCK.write_text(str(os.getpid()))
+    LOCK.write_text(json.dumps({"pid": os.getpid(), "cmd": " ".join(sys.argv[1:]) or "look", "t": time.time()}))   # read by the panel
     t0 = time.time(); cmd = sys.argv[1] if len(sys.argv) > 1 else "look"
     own = "SO101_RUN" not in os.environ                    # run by hand or by a button, not inside a sentence
     if own:
