@@ -226,6 +226,10 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False):
         return dict(touch=None, held=True)
     z = send("state")["tip_cm"][2]; gap = 0.0
     before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); wframe("3_opened")
+    # Open wide before drawing back: just open (22), the fingers still brushed the faces, caught on the raised
+    # question marks and dragged the top two cubes off a four-high tower towards the base (wrist photos
+    # 2026-12-17 06:00, steps/1217_055929_a0fb). The same pull is likely what moved the base inwards (P13).
+    C.cmd("grip pos=34", must=False)
     away = t + 0.35 * C.unit(yaw)
     # Slide the fixed finger off its face, then draw both fingers back towards the
     # base, along the faces. Rising first and crossing over swept the cube off:
