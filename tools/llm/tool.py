@@ -211,8 +211,13 @@ def remember(cubes):
     for c, q in last.items():
         if c in cubes or c in covered:
             continue
+        # Only a cube that stands a layer up can have one under it: a cube lying on the table covers nothing.
+        # (2026-12-17 the arm had just put purple down on the table where yellow had been, and this said
+        # yellow was under purple; yellow was leaning on the bowl's rim. The owner had called this rule
+        # a guess, not memory; it is the last resort now, after the arm's own record.)
         near = [(math.hypot(p["x"] - q["x"], p["y"] - q["y"]), o) for o, p in cubes.items()
-                if not o.startswith("_") and math.hypot(p["x"] - q["x"], p["y"] - q["y"]) < 3.5 + 1.8 * max(p.get("level", 0), 1)]
+                if not o.startswith("_") and p.get("level", 0) >= 1
+                and math.hypot(p["x"] - q["x"], p["y"] - q["y"]) < 3.5 + 1.8 * p["level"]]
         if near:
             covered[c] = min(near)[1]
     now = time.time()
