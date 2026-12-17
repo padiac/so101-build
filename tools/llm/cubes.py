@@ -258,7 +258,9 @@ def pick(color, cubes, yaw, log, again=False):
     tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
     r = move(tip[0], tip[1], 9.5, yaw, must=False)
     log["grip"] = r["gripper"]
-    if r["gripper"] > HELD_MIN and WRIST["ok"] and not still_held(color, tip, yaw, log):
+    # Only a grip that already reads small (on an edge) is checked: at a full 18.1 the size test once said
+    # "not held" for a cube held fine (31670 -> 17190 px) and put it back for nothing (2026-12-17 02:38).
+    if HELD_MIN < r["gripper"] < 15.5 and WRIST["ok"] and not still_held(color, tip, yaw, log):
         # The grip reads like holding, but the cube is not riding with the camera: caught by an edge and
         # slipping (13.6 instead of 16.5-18 on 2026-12-17, dropped on the way). Put it back down low.
         move(tip[0], tip[1], z0 + 2.0, yaw, speed=SLOW, must=False); cmd(f"grip pos={GRIP_OPEN}")
