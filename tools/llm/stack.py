@@ -426,9 +426,25 @@ def place_on(color, c, at, z0, cubes, known=None):
     c = centre(c, yaw, log); h = grab(c, yaw, lean, log)
     if h is None:
         C.ready(); return False, f"could not pick up {color}: {log}"
-    side = (TOWER[0], -TOWER[1])
-    if tip(*side, travel, tangential(*side), lean, must=False)["result"] != "ok":
-        C.ready(); return False, "cannot climb that high"
+    # Climb straight up where the cube was picked, then cross over high. The fixed climbing point of
+    # the bowl tower, (25, -7.5), is where towers on the table stand: rising towards it diagonally,
+    # the carried cube swept their top cube off, every time at the third layer (2026-12-16).
+    # If the lean cannot rise that high where the cube was, climb at a point as far out as the target
+    # (reachable at the same lean), turned about the base 10-16 cm away from it, on the side it came from.
+    here = send("state")["tip_cm"]
+
+    def set_down(why):
+        C.ready(); C.place("table", {k: v for k, v in cubes.items() if not k.startswith("_")}, 90, {}, held=color)
+        C.ready(); C.cmd("home"); return False, why + f" (put {color} back on the table)"
+    if tip(here[0], here[1], travel, yaw, lean, speed=30, must=False)["result"] != "ok":
+        r = math.hypot(at[0] - BASE_X, at[1]); a0 = math.atan2(at[1], at[0] - BASE_X)
+        towards = 1 if math.atan2(c["y"], c["x"] - BASE_X) > a0 else -1
+        ways = [(BASE_X + r * math.cos(a0 + sg * 2 * math.asin(d / (2 * r))), r * math.sin(a0 + sg * 2 * math.asin(d / (2 * r))))
+                for sg in (towards, -towards) for d in (10, 13, 16) if d < 2 * r]
+        ways = [w for w in ways if reachable(*w, (travel,), tangential(*w), lean)]
+        if not ways or tip(*ways[0], travel, tangential(*ways[0]), lean, must=False)["result"] != "ok":
+            return set_down("cannot climb that high from where the cube was, nor beside the target")
+        log.append(("climbed_at", round(ways[0][0], 1), round(ways[0][1], 1)))
     LAST_PUT.clear(); LAST_PUT.update(x=float(at[0]), y=float(at[1]), z0=float(z0) + LAYER)
     done = put(*at, z0 + h, tangential(*at), lean, travel, need_touch=True)
     if done and done.get("held") and under:                # nothing felt: look again from above, one more try

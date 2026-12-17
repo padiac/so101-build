@@ -284,10 +284,15 @@ def workspace():
 PARKED_ARM_PX = np.array([[470, 255], [560, 255], [560, 480], [470, 480]], np.float32)   # what the folded arm covers
 
 
-def free_spots(where, cubes, held=None, taken=()):
+def free_spots(where, cubes, held=None, taken=(), keep=None):
     """Spots of the workspace ordered best first: farthest from every other cube (and from
-    spots found taken), then nearest the base. One rule for the table and the bowl."""
+    spots found taken), then nearest the base. One rule for the table and the bowl.
+    keep(x, y) -> bool, if given, leaves out the spots it refuses."""
     pts = workspace()[where]
+    if keep is not None:
+        pts = np.array([q for q in pts if keep(*q)]).reshape(-1, 2)
+        if not len(pts):
+            return [], np.zeros(0)
     # how far each spot is from where the workspace ends (table edge, bowl wall, reach)
     grid = {(round(x), round(y)) for x, y in pts}
     edge = np.array([min([math.hypot(dx, dy) for dx in range(-6, 7) for dy in range(-6, 7)
@@ -298,14 +303,14 @@ def free_spots(where, cubes, held=None, taken=()):
     return [tuple(pts[i]) for i in np.argsort(-score)], room
 
 
-def place(where, cubes, yaw, log, held=None):
+def place(where, cubes, yaw, log, held=None, keep=None):
     """Put the held cube down on the free spot farthest from the others. If the arm touches
     something early on the way down (it stops short of where it was sent), a cube the list
     missed is there: lift and take the next spot. (A look with the wrist camera first was
     dropped: the held cube hides what is below it, and it misread empty spots as taken.)"""
     z0 = TABLE_Z if where == "table" else BOWL_Z; taken = []
     for _ in range(4):
-        order, room = free_spots(where, cubes, held, taken)
+        order, room = free_spots(where, cubes, held, taken, keep)
         if not order:
             break
         s = order[0]; yaw = 90; t = tip_for(*s, yaw)

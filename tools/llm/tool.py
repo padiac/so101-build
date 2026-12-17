@@ -40,7 +40,8 @@ def scene(cubes):
 
 
 SEEN = HERE.parents[1] / "figures" / "llm" / "seen.json"
-PUT = HERE.parents[1] / "figures" / "llm" / "own_puts.json"     # where the arm itself put cubes on others
+PUT = HERE.parents[1] / "figures" / "llm" / "own_puts.json"
+NEAR_BASE = 20.0        # cm from the base: closer than this, the stacking grip missed (P8)     # where the arm itself put cubes on others
 
 
 def own_puts():
@@ -48,6 +49,20 @@ def own_puts():
         return json.loads(PUT.read_text())
     except (OSError, ValueError):
         return {}
+
+
+def in_the_way(x, y, cubes, skip=()):
+    """A tower the arm itself built on the table that stands beside the path from the base to (x, y):
+    reaching past one, the forearm swept its top cube off (2026-12-16 19:18, PROBLEMS.md P10)."""
+    for c, k in own_puts().items():
+        p = cubes.get(c)
+        if c in skip or p is None or math.hypot(p["x"] - k["x"], p["y"] - k["y"]) > 3.5:
+            continue                                       # no longer standing where it was put
+        a = np.array([S.BASE_X, 0.0]); b = np.array([x, y]) - a; q = np.array([k["x"], k["y"]]) - a
+        s = float(np.clip(q @ b / (b @ b), 0, 1.2))
+        if np.linalg.norm(q - s * b) < 6.0 and np.linalg.norm(q) < np.linalg.norm(b) + 2.5:
+            return c
+    return None
 
 
 def forget_put(color):
@@ -143,6 +158,22 @@ def move(color, dest):
             return False, f"{under} not seen", cubes
         if c["where"] != "table":
             return False, f"{color} must be on the table first (move {color} table)", cubes
+        t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
+        if t:
+            return False, f"the tower topped by {t} stands in the way of reaching {color}: move {color} somewhere nearer first", cubes
+        if math.hypot(c["x"] - S.BASE_X, c["y"]) < NEAR_BASE:
+            # The stacking grip leans over the cube; this close to the base it closed on nothing three times
+            # (PROBLEMS.md P8). The ordinary grip works there: carry it out to open table first.
+            log = {}; o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == "table"])
+            if not o or not C.pick(color, cubes, o[0]["yaw"], log):
+                C.ready(); return False, f"{color} is too near the base to stack from, and could not be carried out: {log}", look()
+            far = lambda x, y: math.hypot(x - S.BASE_X, y) >= NEAR_BASE + 2 and not in_the_way(x, y, cubes, skip=(color, under))
+            C.place("table", cubes, 90, log, held=color, keep=far); C.ready()
+            ledger.record("grasp", skill="move", color=color, src="table", dest="table (out from the base)", ok=True, detail=log)
+            cubes = look()
+            if color not in cubes or under not in cubes:
+                return False, f"lost sight of {color if color not in cubes else under} while carrying {color} out from the base", cubes
+            c, u = cubes[color], cubes[under]
         u = cubes[under]; level = u.get("level", 0) + 1
         z0 = (C.BOWL_Z if u["where"] == "bowl" else C.TABLE_Z) + level * S.LAYER
         cubes["_under"] = under
@@ -159,7 +190,11 @@ def move(color, dest):
         if ok and color in after:                          # the wrist camera checked it: trust that over the top camera
             after[color]["level"] = max(after[color].get("level", 0), level)
         return ok, (f"{color} is on {under} (checked from above)" if ok else why), after
-    src = c["where"]; forget_put(color)
+    src = c["where"]
+    t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
+    if t:
+        return False, f"the tower topped by {t} stands in the way of reaching {color}: take another cube, or take the tower down first", cubes
+    forget_put(color)
     if c.get("level"):                                     # off the top of a stack: from above, after a close look
         o = C.grasp_options(c, []); ok = C.pick(color, cubes, o[0]["yaw"], log)
     else:
