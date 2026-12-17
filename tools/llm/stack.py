@@ -225,6 +225,11 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False):
         wframe("2_no_touch"); tip(*t, travel, yaw, lean, speed=25, trims=1, must=False)
         return dict(touch=None, held=True)
     z = send("state")["tip_cm"][2]; gap = 0.0
+    # Unload before opening. Pressing down, the arm springs on release (0.3 cm in run 1217_093946_54ba) and,
+    # leaned 20 degrees for the fourth layer, kicks the tower sideways: yellow and blue fell off in the 0.4 s
+    # of opening, while the two puts below, released unloaded (0.0), stayed. Rise by what is being pressed.
+    if touch is not None:
+        tip_keep(*t, z + 0.3, yaw, lean, 8); z = send("state")["tip_cm"][2]
     before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); wframe("3_opened")
     # Open wide before drawing back: just open (22), the fingers still brushed the faces, caught on the raised
     # question marks and dragged the top two cubes off a four-high tower towards the base (wrist photos
