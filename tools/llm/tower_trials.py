@@ -80,6 +80,12 @@ def tidy(scene):
                             and not scene[c].get("level")], key=lambda c: (c == "pink", scene[c]["where"] != "table"))
             if len(spare) < len(missing):
                 return False, scene
+            # Not seen is not lost when the wrist camera is down: it fills in the patch by the base the top camera
+            # cannot see. On 2026-12-17 four cubes were "replaced" that were all on the table (owner).
+            sys.path.insert(0, str(ROOT / "tools" / "llm")); from arm import send
+            if send("snap wrist=1").get("result") != "ok":
+                board("need", "腕部相机没画面，测试停了。请看一下腕部相机的线和 USB 插头")
+                print("stopped: wrist camera", flush=True); sys.exit(2)
             for m, r_ in zip(missing, spare):
                 COLS[COLS.index(m)] = r_
                 board("need", f"{ZH[m]}找不到了，已经换成{ZH[r_]}接着测（不急，有空时把{ZH[m]}放回桌子右侧就行）")
