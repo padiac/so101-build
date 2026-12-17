@@ -303,23 +303,29 @@ def free_spots(where, cubes, held=None, taken=(), keep=None):
     return [tuple(pts[i]) for i in np.argsort(-score)], room
 
 
-def place(where, cubes, yaw, log, held=None, keep=None):
+def place(where, cubes, yaw, log, held=None, keep=None, at=None):
     """Put the held cube down on the free spot farthest from the others. If the arm touches
     something early on the way down (it stops short of where it was sent), a cube the list
     missed is there: lift and take the next spot. (A look with the wrist camera first was
     dropped: the held cube hides what is below it, and it misread empty spots as taken.)"""
     z0 = TABLE_Z if where == "table" else BOWL_Z; taken = []
-    for _ in range(4):
-        order, room = free_spots(where, cubes, held, taken, keep)
+    # at=(x, y): that spot and no other (a board cell). The fingers point along the yaws given in
+    # turn, so they can be kept off the neighbours; something felt there is a failure, not a reason to move on.
+    yaws = [90] if at is None else [a for a in (at[2] if len(at) > 2 else (90,))]
+    for k in range(4 if at is None else len(yaws)):
+        order, room = free_spots(where, cubes, held, taken, keep) if at is None else ([tuple(at[:2])], None)
         if not order:
             break
-        s = order[0]; yaw = 90; t = tip_for(*s, yaw)
-        if move(*t, 12, yaw, must=False)["result"] != "ok":
+        s = order[0]; yaw = yaws[k] if at is not None else 90; t = tip_for(*s, yaw)
+        if (at is not None and not wrist_ok(*t, yaw)) or move(*t, 12, yaw, must=False)["result"] != "ok":
             taken.append(s); continue
         move(*t, z0 + DROP[where] + 1.5, yaw, speed=40, trims=2, must=False)
         want = z0 + DROP[where]; r = move(*t, want, yaw, speed=15, trims=0, must=False)
         if r["result"] == "ok" and r["tip_cm"][2] - want > 0.9:      # resting on something
-            log.setdefault("touched", []).append(s); taken.append(s); move(*t, 12, yaw, must=False); continue
+            log.setdefault("touched", []).append(s); taken.append(s); move(*t, 12, yaw, must=False)
+            if at is not None:
+                raise ArmError(f"something is already at {tuple(round(q, 1) for q in s)}")
+            continue
         let_go(log); move(*t, 11, yaw, must=False)
         return dict(x=float(s[0]), y=float(s[1]), th=yaw % 90, where=where)
     raise ArmError("no free spot found")
