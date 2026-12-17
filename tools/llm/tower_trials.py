@@ -36,9 +36,17 @@ def step(text):
     board("step", text)
 
 
-def cool_down(hot=50, ok=45, most=1800):
+def rest(seconds, why):
+    """A worn-out servo cannot be replaced mid-project (owner, 2026-12-17: "不要一直干"), so the arm
+    rests on a schedule too, not only when a motor is already warm."""
+    step(f"{why}：歇 {seconds // 60} 分钟")
+    print("rest", seconds, why, flush=True); time.sleep(seconds)
+
+
+def cool_down(hot=45, ok=40, most=2700):
     """Hours of squeezing warmed the gripper motor to 60 C and the arm froze mid-grab (2026-12-17 03:02).
-    Before a round, if any motor is at `hot` or more, rest until all are under `ok`."""
+    Before a round and before each layer, if any motor is at `hot` or more, rest until all are under `ok`.
+    Lowered from 50/45 at the owner's word: overheating must mean a rest, well before the 60 C freeze."""
     sys.path.insert(0, str(ROOT / "tools" / "llm")); from arm import send
     t0, limit = time.time(), hot                           # start resting at `hot`, then wait for `ok`
     while time.time() - t0 < most:
@@ -105,6 +113,7 @@ for i in range(N):
         print("stopped: could not set up", flush=True); break
     t0 = time.time(); steps = []; layers = 1
     for under, c in zip(COLS, COLS[1:]):
+        cool_down()
         r = bot("move", c, f"on:{under}"); scene = r.get("scene", scene)
         steps.append({"move": f"{c} on {under}", "ok": r.get("ok"), "said": str(r.get("said"))[:200], "s": r.get("seconds")})
         print(i + 1, c, "on", under, r.get("ok"), r.get("seconds"), str(r.get("said"))[:120], flush=True)
@@ -120,6 +129,8 @@ for i in range(N):
     with open(OUT, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     print("TRIAL", i + 1, "layers", layers, "ok", rec["ok"], rec["seconds"], "s", flush=True)
+    if i + 1 < N:                                          # duty cycle: about 4 min of work, 2 min off; a long break every 3 rounds
+        rest(900 if (i + 1) % 3 == 0 else 120, f"第 {i + 1} 轮做完，电机按时休息")
 ok, scene = tidy(scene)
 done = [json.loads(l) for l in open(OUT, encoding="utf-8")][-N:]
 board("now", f"叠{len(COLS)}层测试结束：{sum(d['ok'] for d in done)}/{len(done)} 轮叠成{len(COLS)}层")
