@@ -539,8 +539,9 @@ def tower(colors):
             if max(st.get("temp") or [0]) < 45:
                 break
             if C.HELD_MIN < st.get("gripper", 0) < 25.5:
-                C.ready(); C.place("table", C.look_top("table"), 90, {}); C.ready()
-            C.safe_home()
+                C.ready(); C.place("table", C.look_top("table"), 90, {})
+            if st.get("tip_cm", [0, 0, 0])[2] > 1:
+                C.ready(); C.safe_home()
             board.step(f"电机热了，先歇一分钟再放{S.ZH.get(c, c)}"); time.sleep(60)
         ok, said, cubes = move(c, f"on:{under}")
         print(json.dumps({"layer": n + 1, "color": c, "ok": ok, "said": str(said)[:200]}, ensure_ascii=False), file=sys.stderr)
@@ -622,7 +623,7 @@ def main():
             rec.__exit__(None, None, None)
     try:
         s = send("state")
-        if own and pf["ok"] and not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
+        if own and not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
             C.ready(); C.safe_home()
     except OSError:
         pass
