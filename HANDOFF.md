@@ -16,7 +16,7 @@ YouTube 三段 demo 改名、公开播放列表以及 `PersonWeb` 中英文博�
   1. 「把桌上所有方块都放进碗里」6/6，5:21：`SO-101 + Claude: Put All the Cubes in the Bowl | One Sentence, No Training`（`https://youtu.be/6bsGU5G-VnQ`）
   2. 「按 红、黄、蓝、绿、紫、粉 的顺序，把方块一块一块从碗里拿到桌上」6/6 一次成，4:37：`SO-101 + Claude: Take the Cubes Out in Colour Order | One Sentence, No Training`（`https://youtu.be/ZC3wrjq8czQ`）
   3. 「在碗里随便叠四个方块」一条 `stack 4`，四层（下到上红、绿、蓝、紫），7:34：`SO-101 + Claude: Stack a Four-Cube Tower | One Sentence, No Training`（`https://youtu.be/KLBxVvSpIFY`），照片 `figures/llm/demo3_tower4_1217_retake.jpg`（figures 不进 git）。
-- `PersonWeb` 博客（`e:\Repo\PersonWeb\PersonWeb`，提交 `f481713`）已在 `notes/robotics-so101-llm-control-without-training-zh.md` 与 `notes/robotics-so101-llm-control-without-training.md` 各加入“2026-12-17 阶段性结果：三段 demo”一节并推送。
+- `PersonWeb` 博客（`e:\Repo\PersonWeb\PersonWeb`，提交 `3ccc0cf`）已在 `notes/robotics-so101-llm-control-without-training-zh.md` 与 `notes/robotics-so101-llm-control-without-training.md` 各加入“2026-12-17 阶段性结果：三段 demo”一节（含可点击 YouTube 缩略图）并推送。
 
 ## 3. 接下来
 
@@ -60,15 +60,15 @@ YouTube 三段 demo 改名、公开播放列表以及 `PersonWeb` 中英文博�
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 00:34:47（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 00:36:36（`python tools\handoff.py state`，勿手改）
 
 - git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md
 - 最近提交：
+  - 47f43c6 12-18 00:34 handoff: YouTube playlist & PersonWeb blog posts done
   - 1d7bff9 12-18 00:23 handoff: YouTube renaming 1 of 3 done, playlist not yet created
   - 50301da 12-18 00:00 Handoff protocol between agents: living HANDOFF.md with fixed sections, generated machine state, and a check
   - becfd29 12-17 23:58 Handoff for the next agent; AGENTS.md points to the rules
   - bf8cfe7 12-17 23:49 Roadmap at the top of PROBLEMS.md with time targets; the reviewer checks it and the motion rules
-  - 98b7b6e 12-17 23:47 Rules: hide latency (look and plan while moving); no wrist-camera trips just to look
 - 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 34, 32, 34, 36, 36], "tip_cm": [13.5, -2.6, -0.7]}
 - 运行中：
   - none
