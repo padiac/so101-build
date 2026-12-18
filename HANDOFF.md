@@ -11,24 +11,19 @@
 
 ## 2. 正在做
 
-已完成阶段 2 搬运提速（Demo 1 `all_in` **6/6、143 秒**，中位 **~18.7 秒/块**，`0–1` 次看；Demo 2 按顺序拿出 **6/6、147 秒**）、`stack 3` **3/3 一次成（213 秒）**、控制台 `ui.py` 改为浅色风格 + 90% 字体并重启、清理 `stack.py`/`cubes.py` 死代码，以及修复 `stack 4` 的 5 处问题（待夹爪电机从 `44 °C` 降至 `< 40 °C` 后实测 `stack 4`）。手臂已停放，没有命令在跑。
-- 已完成的三段 demo 与公开播放列表 `SO-101 × Claude: Robot Arm Control Without Training`（顺序 1、2、3）：
-  1. `https://youtu.be/6bsGU5G-VnQ`（Put All the Cubes in the Bowl）
-  2. `https://youtu.be/ZC3wrjq8czQ`（Take the Cubes Out in Colour Order）
-  3. `https://youtu.be/KLBxVvSpIFY`（Stack a Four-Cube Tower）
+已完成阶段 2 全部三项核心任务真机提速与稳定性验证，手臂已停放，四层塔站立在碗里，没有命令在跑：
+- **Demo 1（6 块全进碗 `all_in`）**：**6/6，143 秒（2:23）**，中位 ~18.7 秒/块，0–1 次看（达标 ≤ 2.5 分钟，原 5:21）。
+- **Demo 2（按 红、黄、蓝、绿、紫、粉 顺序拿出）**：**6/6，147 秒（2:27）**，17–23 秒/块，0–1 次看（原 4:37）。
+- **Demo 3（碗里叠四层 `stack 4`）**：**4/4，181 秒（3:01）**，0–2 次看，结尾 `look.jpg` 实景确认 `purple→red→green→blue` 四层站立（原 7:34）。
+- 控制台 `ui.py` 已改为浅色风格 + 90% 字体并重启在 `http://127.0.0.1:8770`，`PROBLEMS.md` 已重命名为 `ISSUES.md`。
 - `PersonWeb` 博客（`e:\Repo\PersonWeb\PersonWeb`，提交 `cd8e100`）已嵌入 16:9 YouTube `<iframe>` 并推送。
-- 本轮新增修复（`stack.py` / `tool.py` / `arm_server.py` / `cubes.py` / `vision.py`）：
-  - `arm_server.py` 放宽 `ik_fast`（`k=5, d<=4.0`）并精简兜底搜索，消除了边缘 53 秒卡顿；
-  - `cubes.py` 仅对塔上/重抓触发 `close_look`，修复 `look_wrist` 边缘裁剪（`y_max<=420`、`y_min` 大轮廓豁免、`err<22`、`levels` 向下兼容）；
-  - `stack.py` 第 4 层用 `put_lean>=30°` + `travel=z+4.2`、`touch<-0.25` 拒放、`grab()` 按 `0_before_close` 的 `cy` 居中微调、抓起后顺带 `look_top("bowl")` 检查塌塔；
-  - `tool.py` 修复未移动底座时 `own_puts` 误记 `TOWER_HOME` 的 bug、仅清理阻挡塔位的方块、结尾 `look()` 实景核验。
 
 ## 3. 接下来
 
-1. **等夹爪电机降温至 `< 40 °C` 后，实测 `tool.py stack 4`**（验证居中微调、底座实测坐标、防塌塔中止与 `put_lean>=30°`）。
-   完成标准：`tool.py stack 4` 返回 `ok: true, layers: 4` 且结尾 `look()` 确认四层塔站立。
-2. **用 `robot.py` 一句话连跑三任务验收**（Claude CLI 额度在 `01:20` 重置后可测）。
-   完成标准：`ISSUES.md` 任务表全部达标，更新并推送。
+1. **阶段 3：稳（连跑验收）。** 用 `robot.py` 一句话（Claude CLI 额度重置后）对三个任务各连跑 5 次，统计整件成功率并按机制归类。
+   完成标准：`ISSUES.md` 阶段 3 达标。
+2. **清理旧训练目录。** 将未使用的旧 LeRobot 训练目录移进 `archive/`，保持文档与代码一致。
+   完成标准：仓库整洁，一件事只剩一条代码路径。
 
 ## 4. 等主人
 
@@ -54,18 +49,18 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 01:41:16（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 01:46:53（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M tools/llm/stack.py
+- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M ISSUES.md
 - 最近提交：
+  - c72b1a2 12-18 01:41 P16: exact 2D (cx, cy) wrist-camera centering in grab() before closing
   - 5311094 12-18 01:36 P16: keep grab & place lean equal (cube level with ground), use travel_lean only for high transit
   - 8ae64d2 12-18 01:35 P5, P15, P16: Demo 1 143s, Demo 2 147s, light UI 90%, stack 4 centering & collapse guards
   - 3e06b34 12-18 00:57 P5, P15: Stage 2 speedup (17-23s/cube, 0-1 looks), no blind close, pink wrist fix, ISSUES.md
   - aad9a5e 12-18 00:36 handoff: update PersonWeb commit hash (added YouTube thumbnails)
-  - 47f43c6 12-18 00:34 handoff: YouTube playlist & PersonWeb blog posts done
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 39, 37, 34, 36, 43], "tip_cm": [13.5, -2.5, -0.8]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 39, 37, 34, 36, 42], "tip_cm": [13.5, -2.5, -0.8]}
 - 运行中：
   - none
-- 面板：{"now": "阶段 2 提速与防盲夹改造完成并已实测（单块 18–24s，0–1 次看）；6 块全部在碗里；已重命名为 ISSUES.md", "next": ["等夹爪降温至 <40 °C 后实测 stack 4（抓放同 lean 保持方块水平）", "用 robot.py 一句话实测三任务（六块进碗 ≤2.5m、按顺序拿出、碗里四层）", "清理旧训练目录进 archive/"], "needs": []}
+- 面板：{"now": "阶段 2 全部达标：all_in 6/6 (143s)、Demo2 6/6 (147s)、stack 4 4/4 (181s)", "next": ["阶段 3：用 robot.py 一句话三任务各连跑 5 次验收", "清理旧训练目录进 archive/"], "needs": []}
 - 未答复的复盘意见（0 条，`python tools\llm\review.py open`）：
 <!-- state:end -->
