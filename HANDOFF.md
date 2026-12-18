@@ -49,19 +49,18 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 02:00:12（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 02:04:09（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M robot.py;  M ui.py
+- git：分支 master；未推送提交 0；未提交改动：M  robot.py;  M tools/llm/cubes.py;  M ui.py
 - 最近提交：
+  - 0077ad2 12-18 02:00 robot.py, ui.py: support switching backend (auto/claude/codex)
   - 17d2065 12-18 01:46 P5, P16: stack 4 verified 4/4 in 181s (2.5x faster), Stage 2 complete
   - c72b1a2 12-18 01:41 P16: exact 2D (cx, cy) wrist-camera centering in grab() before closing
   - 5311094 12-18 01:36 P16: keep grab & place lean equal (cube level with ground), use travel_lean only for high transit
   - 8ae64d2 12-18 01:35 P5, P15, P16: Demo 1 143s, Demo 2 147s, light UI 90%, stack 4 centering & collapse guards
-  - 3e06b34 12-18 00:57 P5, P15: Stage 2 speedup (17-23s/cube, 0-1 looks), no blind close, pink wrist fix, ISSUES.md
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 36, 34, 34, 37, 39], "tip_cm": [21.5, -4.2, 12.9]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 36, 34, 34, 37, 38], "tip_cm": [13.4, -2.5, -0.7]}
 - 运行中：
-  - arm command running: {"pid": 13340, "cmd": "move yellow bowl", "t": 1797588006.2895079}
-  - console job: 黄色 → 碗里 (7 s)
+  - none
 - 面板：{"now": "阶段 2 全部达标：all_in 6/6 (143s)、Demo2 6/6 (147s)、stack 4 4/4 (181s)", "next": ["阶段 3：用 robot.py 一句话三任务各连跑 5 次验收", "清理旧训练目录进 archive/"], "needs": []}
 - 未答复的复盘意见（0 条，`python tools\llm\review.py open`）：
 <!-- state:end -->

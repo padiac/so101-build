@@ -225,7 +225,8 @@ def pick(color, cubes, yaw, log, again=False):
     back = 1.5
     close = bool(again or c.get("level"))
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
-    r = move(*hover, z0 + 8.0, yaw, trims=2 if close else 0, must=False) if close else {"result": "ok"}
+    hover_z = min(z0 + 8.0, max(17.8, z0 + 4.5))
+    r = move(*hover, hover_z, yaw, trims=2 if close else 0, must=False) if close else {"result": "ok"}
     if r["result"] != "ok":
         log["why"] = "hover " + r["result"]; c.setdefault("bad", []).append(yaw); return False
     m = None; log["close_look"] = close
@@ -261,12 +262,13 @@ def pick(color, cubes, yaw, log, again=False):
                 yaw += turn; break
         r = cmd(f"grip soft={SQUEEZE}")
     tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
-    r = move(tip[0], tip[1], 9.5, yaw, must=False)
+    lift_z = max(9.5, z0 + 4.5)
+    r = move(tip[0], tip[1], lift_z, yaw, must=False)
     log["grip"] = r["gripper"]
     log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2)
     if HELD_MIN < r["gripper"] < 15.5 and WRIST["ok"] and not still_held(color, tip, yaw, log):
         move(tip[0], tip[1], z0 + 2.0, yaw, speed=SLOW, must=False); cmd(f"grip pos={GRIP_OPEN}")
-        move(tip[0], tip[1], 9.5, yaw, must=False); return False
+        move(tip[0], tip[1], lift_z, yaw, must=False); return False
     if r["gripper"] > HELD_MIN:
         return True
     if not close and not again and WRIST["ok"] and r["result"] == "ok":

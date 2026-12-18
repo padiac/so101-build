@@ -189,10 +189,7 @@ class H(BaseHTTPRequestHandler):
                 text = (b.get("text") or "").strip()
                 if not text:
                     return self.send(200, {"ok": False, "why": "先写一句话"})
-                backend = b.get("backend") or "auto"
-                if backend not in ("auto", "claude", "codex"):
-                    backend = "auto"
-                ok = job.run(f"「{text}」", [PY, "-u", "robot.py", "--backend", backend, text])
+                ok = job.run(f"「{text}」", [PY, "-u", "robot.py", text])
             elif kind == "move":
                 c, dest = b["colour"], b["dest"]
                 name = dict((e, z) for e, z, _ in COLOURS)[c]
@@ -323,7 +320,6 @@ button:disabled:hover{background:var(--bg2);border-color:var(--line2)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .say{display:flex;gap:10px}
 .say input{flex:1;min-width:0;font:inherit;font-size:14.5px;color:var(--ink);padding:11px 15px;background:#ffffff;border:1px solid var(--line2);border-radius:12px;outline:none;transition:border-color .12s,box-shadow .12s}
-.say select{font:inherit;font-size:13.5px;color:var(--ink);padding:0 12px;background:var(--bg2);border:1px solid var(--line2);border-radius:12px;cursor:pointer}
 .say input::placeholder{color:var(--dim)}
 .say input:focus{border-color:rgba(91,140,255,.7);box-shadow:0 0 0 4px rgba(91,140,255,.16)}
 #go{padding:0 26px;font-weight:650;color:#fff;border:0;background:linear-gradient(180deg,#6e98ff,#4775ec);box-shadow:0 6px 18px rgba(71,117,236,.35)}
@@ -366,8 +362,8 @@ button:disabled:hover{background:var(--bg2);border-color:var(--line2)}
 <figure class="cam"><img id="top" alt=""><figcaption>头顶相机</figcaption></figure><figure class="cam"><img id="wrist" alt=""><figcaption>手腕相机</figcaption></figure></div></div>
 <div class="card"><h2>运行记录</h2><pre id="log">（还没有任务）</pre></div></section>
 <section>
-<div class="card"><h2>说一句话（支持自动/切换 Claude 或 Codex 规划，每条几分钟）</h2>
-<div class="say"><input id="text" placeholder="比如：把红色和蓝色的放进碗里" onkeydown="if(event.key==='Enter')say()"><select id="backend" title="选择规划模型"><option value="auto">自动</option><option value="claude">Claude</option><option value="codex">Codex</option></select><button id="go" onclick="say()">执行</button></div>
+<div class="card"><h2>说一句话（Claude 来安排步骤，每条几分钟）</h2>
+<div class="say"><input id="text" placeholder="比如：把红色和蓝色的放进碗里" onkeydown="if(event.key==='Enter')say()"><button id="go" onclick="say()">执行</button></div>
 <div class="row chips">
 <button onclick="fill('把所有方块放进碗里')">把所有方块放进碗里</button><button onclick="fill('清空碗')">清空碗</button>
 <button onclick="fill('把红色的拿出来')">把红色的拿出来</button><button onclick="fill('把粉色放到蓝色上面')">把粉色放到蓝色上面（还不稳）</button></div></div>
@@ -385,7 +381,7 @@ const T=document.getElementById('cubes');
 C.forEach(([e,z,col])=>{T.insertAdjacentHTML('beforeend',`<tr><td><span class="dot" style="background:${col}"></span>${z}</td>
 <td><button class="b" onclick="mv('${e}','table')">拿到桌上</button> <button class="b" onclick="mv('${e}','bowl')">放进碗里</button></td></tr>`)});
 const post=(p,b)=>fetch(p,{method:'POST',body:JSON.stringify(b||{})}).then(r=>r.json());
-function say(){const t=document.getElementById('text').value,k=document.getElementById('backend').value;post('/run',{kind:'say',text:t,backend:k}).then(r=>{if(!r.ok)alert(r.why)})}
+function say(){const t=document.getElementById('text').value;post('/run',{kind:'say',text:t}).then(r=>{if(!r.ok)alert(r.why)})}
 function fill(t){document.getElementById('text').value=t}
 function mv(c,d){post('/run',{kind:'move',colour:c,dest:d}).then(r=>{if(!r.ok)alert(r.why)})}
 function act(k){post('/run',{kind:k}).then(r=>{if(!r.ok)alert(r.why)})}
