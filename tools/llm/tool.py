@@ -377,7 +377,14 @@ def move(color, dest):
         return False, f"the tower topped by {t} stands in the way of reaching {color}: take another cube, or take the tower down first", cubes
     forget_put(color)
     if c.get("level"):                                     # off the top of a stack: from above, after a close look
-        o = C.grasp_options(c, []); ok = C.pick(color, cubes, o[0]["yaw"], log)
+        # Jaws square to the arm, both fingers level: turned 90 degrees, the leaned hand puts its outer finger
+        # lower, into the cube below, and the take-down knocked whole towers over (owner, 2026-12-17 20:25).
+        w = S.tangential(c["x"], c["y"])
+        o = sorted(C.grasp_options(c, []), key=lambda q: abs((q["yaw"] - w + 90) % 180 - 90))
+        if not o:
+            return False, f"no way to grip {color} on the tower", cubes
+        log["square_to_arm"] = round(abs((o[0]["yaw"] - w + 90) % 180 - 90), 1)
+        ok = C.pick(color, cubes, o[0]["yaw"], log)
     else:
         o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == src])
         if not o:
