@@ -54,7 +54,9 @@ def good_grab(x, y, margin=0.0):
     carried in with the ordinary grip, which looks closer and corrects itself (it did not miss that night)."""
     # x from 25.5, not 23: below that the parked arm hides the table (P7), and a cube carried there was
     # found only roughly by the wrist camera, 8 cm off, and the grab went to the wrong place (23:18).
-    return 25.5 + margin <= x <= 29.5 - margin and -12.5 + margin <= y <= -5.5 - margin
+    # Not against the bowl's rim either: there one open finger lands on the rim (owner, 2026-12-17 19:15).
+    return 25.5 + margin <= x <= 29.5 - margin and -12.5 + margin <= y <= -5.5 - margin and \
+        math.hypot(x - C.BOWL[0], y - C.BOWL[1]) >= C.RIM_CLEAR + margin
 
 
 def own_puts():

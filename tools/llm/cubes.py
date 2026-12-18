@@ -38,6 +38,7 @@ kin = RobotKinematics()
 CAM = g.load()
 SIZE, TABLE_Z, BOWL_Z = CAM["size"], CAM["table_z"], CAM["bowl_z"]
 BOWL = np.array([25.5, 7.8]); BOWL_R = 11.5                # centre and reach of the rim, cm
+RIM_CLEAR = BOWL_R + 3.8                                   # a table cube's centre at least this far from BOWL
 HOLD = 1.74                                                # cube centre to fixed finger surface when held
 GAP, GRIP_OPEN, HELD_MIN = 5.1, 28, 11                     # cm between fingers when open; gripper units
 LAYER = 3.42            # one cube's height on top of another
@@ -283,6 +284,9 @@ def workspace():
         # keep clear of the picture's edge, where the table ends too
         u = lambda P, z0: g.project(np.c_[P, np.full(len(P), z0)], **CAM["top"])
         out["table"] = out["table"][u(out["table"], TABLE_Z)[:, 0] < 595]
+        # and clear of the bowl's rim by half a cube and an open finger: cubes put down 2 cm from it were
+        # grabbed with a finger on the rim (the owner saw it, 2026-12-17 19:15; blue at (26.3, -5.7) slipped)
+        out["table"] = out["table"][np.hypot(out["table"][:, 0] - BOWL[0], out["table"][:, 1] - BOWL[1]) >= RIM_CLEAR]
         return out
     import arm_server as A
     out = {}
