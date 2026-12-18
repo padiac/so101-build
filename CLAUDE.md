@@ -1,5 +1,8 @@
 # so101-build: working rules for Claude Code
 
+(Other agents take turns here too. Handoffs go through the repo only: `docs/handoff-protocol.md`, `HANDOFF.md`,
+`python tools\handoff.py start|state|check`. Keep `HANDOFF.md` current after every finished step.)
+
 **The goal:** finish whole tasks from one sentence, as fast and as reliably as possible (the owner films them as
 demos). Big problems before small ones. The worker (you) cannot judge its own work: you dig into one problem and
 lose sight of the rest (2026-12-17: a whole day on four-high towers while the owner saw at a glance a cable in the
