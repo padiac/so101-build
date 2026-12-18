@@ -480,6 +480,13 @@ def pick_easiest(n):
     place in the bowl. Pale pink last (the wrist misreads it). The owner, 2026-12-17: asked for any four, the
     planner went for one in the far corner and the grab missed twice."""
     cubes = recent()
+    try:
+        cov = json.loads(SEEN.read_text()).get("covered", {})
+    except (OSError, ValueError):
+        cov = {}
+    for c in cov:
+        if c not in cubes:
+            cubes[c] = {"where": "bowl", "x": TOWER_HOME[0], "y": TOWER_HOME[1]}
     seen = [c for c, p in cubes.items() if not c.startswith("_") and p["where"] in ("table", "bowl")]
     # All n from the easy area, the base too: chosen apart, "nearest the bowl", the base was the cube half hidden
     # by the parked arm and was fetched first (22:31, the owner: "明明有近的好抓的，非要抓一个远的").
@@ -575,7 +582,7 @@ def main():
                 ok, said, cubes = move(sys.argv[2], ",".join(sys.argv[3:]))
         elif cmd in ("all_in", "all_out"):
             src, dst = ("table", "bowl") if cmd == "all_in" else ("bowl", "table")
-            cubes = look(); moved, fails = 0, {}
+            cubes = recent() or look(); moved, fails = 0, {}
             for _ in range(12):
                 want = sorted([c for c, p in cubes.items() if not c.startswith("_") and p.get("where") == src and fails.get(c, 0) < 2],
                               key=lambda c: -cubes[c].get("level", 0))
