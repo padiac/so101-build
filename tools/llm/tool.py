@@ -429,6 +429,22 @@ def move(color, dest):
 TOWER_HOME = (23.5, 10.0)      # where the base stands; every layer is squared to the arm there
 
 
+def pick_easiest(n):
+    """The n cubes cheapest to stack, chosen by the program, not guessed by the planner: the layers are the
+    cubes nearest the middle of the stacking grip's area (no carrying in first), the base the one nearest its
+    place in the bowl. Pale pink last (the wrist misreads it). The owner, 2026-12-17: asked for any four, the
+    planner went for one in the far corner and the grab missed twice."""
+    cubes = recent()
+    seen = [c for c, p in cubes.items() if not c.startswith("_") and p["where"] in ("table", "bowl")]
+    grab = lambda c: (c == "pink", 0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0))
+    layers = sorted(seen, key=grab)[: n - 1]
+    rest = [c for c in seen if c not in layers]
+    base = min(rest, key=lambda c: (c == "pink", math.hypot(cubes[c]["x"] - TOWER_HOME[0], cubes[c]["y"] - TOWER_HOME[1])))
+    order = sorted(layers, key=lambda c: grab(c))       # the easiest goes on first, while the tower is low
+    print(json.dumps({"chose": [base] + order}), file=sys.stderr)
+    return [base] + order
+
+
 def tower(colors):
     """A tower in the bowl, A at the bottom: the one way towers are built, for the planner (robot.py) and the
     tests (tower_trials.py) alike. The demo of 2026-12-17 21:46 took an older builder that had not had the day's
@@ -491,7 +507,10 @@ def main():
         elif cmd == "stack":
             # "stack green,purple,yellow,blue" or "stack green purple yellow blue": the planner wrote the second
             # at 22:14 and got a tower of one (only "green" was read)
-            ok, said, cubes, layers = tower([c for c in re.split(r"[,\s]+", " ".join(sys.argv[2:])) if c])
+            words = [c for c in re.split(r"[,\s]+", " ".join(sys.argv[2:])) if c]
+            if len(words) == 1 and words[0].isdigit():     # "stack 4": any four, the easiest ones (pick_easiest)
+                words = pick_easiest(int(words[0]))
+            ok, said, cubes, layers = tower(words)
         elif cmd == "spread":
             C.stir(); cubes = look(); ok, said = True, "pushed the cubes in the bowl around"
         elif cmd == "state":

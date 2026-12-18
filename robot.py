@@ -35,6 +35,7 @@ There is a black bowl, the table to its right, and six cubes: red, yellow, green
 .\\bot.ps1 move COLOUR at:X,Y    onto that spot (cm); in the bowl it is squared to the arm
 .\\bot.ps1 stack A,B,C,D         a tower in the bowl, A at the bottom, the tested way (clears the bowl,
                             base at 23.5,10, then one layer at a time). Use it for any tower.
+.\\bot.ps1 stack N               a tower of N cubes the program picks (the easiest ones)
 .\\bot.ps1 spread                push the cubes in the bowl apart (helps when they are packed)
 .\\bot.ps1 home                  park the arm
 
@@ -46,9 +47,8 @@ How to work:
 - Commands are slow. Always give the PowerShell tool a timeout of 600000 ms and never run a command in
   the background; wait for its result.
 - Start with .\\bot.ps1 look. Run one command at a time and read its result before the next.
-- To build a tower, use one stack command. If the colours are not given ("any four"), choose them
-  yourself: the cubes nearest x 26-29, y -8 to -12 (where the stacking grip works), avoiding pale pink.
-  Do not ask which colours; a request like "叠四个" means any four.
+- To build a tower, use one stack command. If the colours are not given ("叠四个", "any four"), write
+  the number only, e.g. .\\bot.ps1 stack 4: the program picks the easiest cubes. Do not choose colours yourself.
   If it stops partway, read "said", fix that one thing with move, and go on layer by layer with move X on:Y.
 - A cube can only be taken from the top of a stack. To reach one underneath, move the ones above it
   to the table first.
