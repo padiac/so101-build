@@ -79,6 +79,18 @@ def live():
                 out["command"]["step"] = a["step"]
     except (OSError, ValueError, KeyError, TypeError):
         pass
+    # Resting between rounds (tower_trials.rest / cool_down): no command holds the lock, and the panel said
+    # "空闲：没有命令在运行"; the owner took the test for stopped (2026-12-17 18:52). Say it is a rest, and until when.
+    if "command" not in out:
+        try:
+            a = agenda(); s = a.get("step", ""); t0 = a.get("step_t", 0)
+            m = re.search(r"歇 (\d+) 分钟", s)
+            end = t0 + int(m.group(1)) * 60 if m else (t0 + 75 if "降温" in s else 0)
+            if now < end + 30:
+                out["rest"] = {"why": re.split(r"[：，]", s)[0], "until": time.strftime("%H:%M", time.localtime(end)),
+                               "left": max(0, round((end - now) / 60, 1))}
+        except (OSError, ValueError, TypeError):
+            pass
     f = ROOT / "figures" / "llm" / "live.json"
     try:
         d = json.loads(f.read_text(encoding="utf-8"))

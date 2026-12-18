@@ -8,6 +8,7 @@ skills in tools/llm/tool.py; the sentence box runs robot.py (Claude plans the
 steps). One job at a time. STOP freezes the arm at once and ends the job.
 """
 import collections
+import importlib
 import json
 import subprocess
 import sys
@@ -154,6 +155,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, b"", "image/jpeg")
         if self.path == "/board":
             try:
+                importlib.reload(board)                    # board.py changes show without restarting the console
                 return self.send(200, board.board())
             except Exception as x:
                 return self.send(200, {"error": str(x)})
@@ -406,6 +408,7 @@ function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
  const L=b.live||{},C=L.command,M=L.llm;let h='';
  if(M)h+=`<div>语言模型在做：${M.task||''}<span class="mut">（${M.seconds}s，已发 ${M.n||0} 条命令）</span></div>`+(M.goal?`<div class="mut">目标：${M.goal}</div>`:'')+(M.said&&!C?`<div class="mut">刚说：${M.said}</div>`:'');
  if(C)h+=`<div>手臂在执行：${C.say}<span class="mut">（${C.seconds}s · ${C.cmd}）</span></div>`;
+ else if(L.rest)h+=`<div>⏸ 休息中（没停）：${L.rest.why}</div><div class="mut">${L.rest.until} 接着测，还剩约 ${L.rest.left} 分钟</div>`;
  document.getElementById('live').innerHTML=h||'<span class="mut">空闲：没有命令在运行</span>';
  document.getElementById('step').textContent=C&&C.step?('这一步：'+C.step):'';
  document.getElementById('next').innerHTML=(a.next||[]).map(x=>`<li>${x}</li>`).join('');
