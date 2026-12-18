@@ -12,6 +12,10 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
   3. No moving a cube to a "good position" first and grabbing it again, unless a very high layer truly needs it.
   4. No looking back and forth (bowl, outside the bowl, bowl again).
   5. No waiting or checking whether a placed cube is steady: if it was not, it has already fallen; go on.
+  6. Hide latency, nothing strictly in sequence: look and plan while the arm moves (the top camera sees the table
+     while the arm is over the bowl: find the next cube while placing this one). Never stop the arm just to look.
+  7. Do not fly the wrist camera close to a cube just to look at it. The top camera sees everything; the wrist
+     camera only uses what it sees on the way down to grab.
   Before adding any step to a skill, it must show from the attempts database that it pays for its time.
 - **An independent reviewer judges the work, not you.** `python tools\llm\review.py` starts another agent with its
   own rules (`tools/llm/reviewer.md`). It digs through the attempts database, the step photos and the code, and
