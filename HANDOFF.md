@@ -50,18 +50,18 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 02:32:04（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 09:17:15（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M CLAUDE.md;  M HANDOFF.md;  M tools/llm/arm_server.py;  M tools/llm/cubes.py;  M tools/llm/stack.py;  M tools/llm/tool.py
+- git：分支 master；未推送提交 0；未提交改动：M ISSUES.md;  M tools/llm/cubes.py;  M tools/llm/tool.py
 - 最近提交：
+  - ca7878a 12-18 02:32 P5, P15, P16: fix systemic audit bugs (z<11 straight, _refresh_after_move, wrist_parked, stack drop guard), verify all_out 163s & all_in 174s
   - ff986cd 12-18 02:16 vision.py, cubes.py: separate non-black foreground objects (L>50) from parked arm
   - ba378ae 12-18 02:14 cubes.py: unclipped look_objects at TABLE_Z+0.3, centered obj gap, exclude parked-arm false pink
   - 69a6ff5 12-18 02:13 vision.py, cubes.py, tool.py, robot.py: bowl-rim clearance (z=13-13.5) and generic unknown-object detection/move
   - 5f78e65 12-18 02:04 ui.py, robot.py: remove unused Codex option; cubes.py: safe level-3 dismantle hover_z & lift_z
-  - 0077ad2 12-18 02:00 robot.py, ui.py: support switching backend (auto/claude/codex)
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [35, 39, 37, 33, 36, 41], "tip_cm": [13.5, -2.5, -0.7]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 33, 30, 32, 34, 34], "tip_cm": [13.4, -2.5, -0.7]}
 - 运行中：
   - none
-- 面板：{"now": "持续优化阶段 3：刚修完系统性代码/防碰撞 bug，all_out 6/6 (163s)、all_in 6/6 (174s)；继续连跑与提速（目标 ≤2 分钟）", "next": ["连跑 Demo 2（按顺序拿出）+ Demo 1（all_in）+ stack 4（四层）", "用独立审阅子代理分析耗时与失败点并继续提速", "清理旧训练目录进 archive/"], "needs": []}
+- 面板：{"now": "持续优化阶段 3：刚修完系统性代码/防碰撞 bug，all_out 6/6 (163s)、all_in 6/6 (174s)；继续连跑与提速（目标 ≤2 分钟）", "next": ["连跑 Demo 2（按顺序拿出）+ Demo 1（all_in）+ stack 4（四层）", "用独立审阅子代理分析耗时与失败点并继续提速", "清理旧训练目录进 archive/"], "needs": ["复盘：决定拍摄用的语言模型额度和后端：00:59 那次句子任务因为 5 小时额度用完直接失败。", "复盘：确认四层是否仍然是必须达到的目标。现在真实是 1/8；如果三层就够，四层可以搁置，把时间都给阶段 3。", "复盘：阶段 3 批量测试期间（每个任务 5 次）请在场复位桌面，并且不要换光源或换线。"]}
 - 未答复的复盘意见（0 条，`python tools\llm\review.py open`）：
 <!-- state:end -->

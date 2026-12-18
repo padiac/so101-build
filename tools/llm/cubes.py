@@ -126,7 +126,8 @@ def look_top(only=None):
                 x, y = g.unproject(u, z0 + SIZE / 2, **cam)[0]
                 pose, score = v.fit_cube(im, c, (x, y, 20), lambda x, y, th, z=z0: g.project(g.cube_corners(x, y, th, SIZE, z), **cam))
             ok = np.hypot(pose[0] - BOWL[0], pose[1] - BOWL[1]) < 13 if inside else (-22 < pose[1] < -2 and 9 < pose[0] < 42 and not (pose[0] < 17 and pose[1] > -9))
-            if ok and score > 0.55:
+            min_sc = 0.42 if (c == "pink" and inside) else 0.55
+            if ok and score > min_sc:
                 cands.append((score, dict(x=pose[0], y=pose[1], th=pose[2], where="bowl" if inside else "table", px=np.round(u).tolist(), score=round(float(score), 2))))
         if cands:
             found[c] = max(cands, key=lambda k: k[0])[1]
@@ -232,19 +233,22 @@ def still_held(color, tip, yaw, log):
 def pick(color, cubes, yaw, log, again=False):
     """True if the cube is in the gripper, held clear of everything. When a close look
     is taken and the wrist camera does not find the cube, never close blindly (P15)."""
-    t_pick = time.time()
+    t_pick = time.time(); ps = log.setdefault("phase_s", {})
     c = cubes[color]; z0 = (BOWL_Z if c["where"] == "bowl" else TABLE_Z) + c.get("level", 0) * LAYER
     others = [p for k, p in cubes.items() if k != color and p["where"] == c["where"] and not c.get("level")]
+    t_r = time.time()
     if send("state")["tip_cm"][2] < 9:                     # from the rest pose a straight line to the hover goes through the
         ready()                                            # bowl's rim (elbow stalled on it on 2026-12-15): lift first
+    ps["ready_s"] = round(time.time() - t_r, 2)
     cmd(f"grip pos={GRIP_OPEN}")
-    # Look on the way down only where the top camera is not good enough: towers, the far right of the
-    # table, pale pink, or a doubtful outline. Elsewhere the top camera is accurate enough.
+    # Conditional close look on first try (F25): yellow/pink, far table (x>28, y<-16), or towers.
     back = 1.5
-    close = bool(again or c.get("level"))
+    close = bool(again or c.get("level") or color in ("yellow", "pink") or c["x"] > 28 or c["y"] < -16)
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
     hover_z = min(z0 + 8.0, max(17.8, z0 + 4.5))
+    t_h = time.time()
     r = move(*hover, hover_z, yaw, trims=2 if close else 0, must=False) if close else {"result": "ok"}
+    ps["hover_s"] = round(time.time() - t_h, 2)
     if r["result"] != "ok":
         log["why"] = "hover " + r["result"]; c.setdefault("bad", []).append(yaw); return False
     m = None; log["close_look"] = close
@@ -272,10 +276,13 @@ def pick(color, cubes, yaw, log, again=False):
     log["aim"] = [round(float(c["x"]), 2), round(float(c["y"]), 2), round(float(yaw))]
     z_grip = z0 + (0.2 if str(color).startswith("obj") else 1.0)
     squeeze = 3.5 if str(color).startswith("obj") else SQUEEZE
+    t_d = time.time()
     for z, s in ((z0 + 5.2, FAST), (z_grip, SLOW)):
         r = move(*t, z, yaw, speed=s, trims=3 if z == z_grip else 1, must=False)
         if r["result"] != "ok":
-            log["why"] = r["result"]; log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2); return False
+            log["why"] = r["result"]; ps["descend_s"] = round(time.time() - t_d, 2); ps["pick_s"] = round(time.time() - t_pick, 2); return False
+    ps["descend_s"] = round(time.time() - t_d, 2)
+    t_g = time.time()
     r = cmd(f"grip soft={squeeze}")
     if r["gripper"] > DIAGONAL:                            # caught across the corners: turn 45 degrees and close again
         log["diagonal"] = r["gripper"]; move(*t, z0 + 2.4, yaw, speed=SLOW, must=False); cmd("grip pos=31")
@@ -284,11 +291,14 @@ def pick(color, cubes, yaw, log, again=False):
                     move(*tip_for(c["x"], c["y"], yaw + turn, gap), z0 + 1.0, yaw + turn, speed=SLOW, trims=3, must=False)["result"] == "ok":
                 yaw += turn; break
         r = cmd(f"grip soft={SQUEEZE}")
+    ps["grip_s"] = round(time.time() - t_g, 2)
     tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
     lift_z = max(13.0, z0 + 4.5)
+    t_l = time.time()
     r = move(tip[0], tip[1], lift_z, yaw, speed=55, must=False)
+    ps["lift_s"] = round(time.time() - t_l, 2)
     log["grip"] = r["gripper"]
-    log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2)
+    ps["pick_s"] = round(time.time() - t_pick, 2)
     held_min = 3.5 if str(color).startswith("obj") else HELD_MIN
     if held_min < r["gripper"] < 15.5 and not str(color).startswith("obj") and WRIST["ok"] and not still_held(color, tip, yaw, log):
         move(tip[0], tip[1], z0 + 2.0, yaw, speed=SLOW, must=False); cmd(f"grip pos={GRIP_OPEN}")

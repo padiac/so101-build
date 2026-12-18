@@ -502,10 +502,10 @@ def tower(colors):
     for c in list(own_puts()):
         if c in cubes and not cubes[c].get("level"):
             forget_put(c)
-    # 1. Clear only cubes needed for the tower or within 7.5 cm of TOWER_HOME (not the whole bowl).
+    # 1. Clear only cubes needed for the tower or within 5.5 cm of TOWER_HOME (F31).
     for _ in range(8):
         up = sorted([c for c, p in cubes.items() if not c.startswith("_") and p["where"] == "bowl" and c != colors[0]
-                     and (c in colors[1:] or math.hypot(p["x"] - TOWER_HOME[0], p["y"] - TOWER_HOME[1]) < 7.5)],
+                     and (c in colors[1:] or math.hypot(p["x"] - TOWER_HOME[0], p["y"] - TOWER_HOME[1]) < 5.5)],
                     key=lambda c: -cubes[c].get("level", 0))
         if not up:
             break
