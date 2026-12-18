@@ -125,8 +125,8 @@ def bot(*args):
 
 ACTIONS = {
     "look": ("看一眼", bot("look")),
-    "all_out": ("全部拿出来", [PY, "-u", "tools/llm/cubes.py", "out", "all"]),
-    "all_in": ("全部放进碗里", [PY, "-u", "tools/llm/cubes.py", "in", "all"]),
+    "all_out": ("全部拿出来", bot("all_out")),
+    "all_in": ("全部放进碗里", bot("all_in")),
     "spread": ("把碗里的拨散", bot("spread")),
     "home": ("归位", bot("home")),
 }
@@ -354,7 +354,7 @@ button:disabled:hover{background:rgba(255,255,255,.045);border-color:var(--line2
 <div class="card"><h2>正在做</h2><div id="live"></div><div id="step" class="mut" style="margin-top:8px;font-size:15px"></div><div class="mut" style="margin-top:12px;font-size:13px">计划：<span id="now"></span></div><h2 style="margin-top:20px">接下来</h2><ol id="next"></ol><div class="mut" id="upd"></div></div>
 <div class="card" id="needcard"><h2>需要你</h2><ul id="needs"></ul></div>
 <div class="card"><h2>今天</h2><div id="today"></div></div>
-<div class="card"><h2>问题清单（PROBLEMS.md）</h2><div id="probs"></div><div class="mut" id="goal"></div></div>
+<div class="card"><h2>Issues（ISSUES.md）</h2><div id="probs"></div><div class="mut" id="goal"></div></div>
 </div>
 <div class="eyebrow">控制</div>
 <main>

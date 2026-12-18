@@ -69,7 +69,7 @@ def own_puts():
 
 def in_the_way(x, y, cubes, skip=()):
     """A tower the arm itself built on the table that stands beside the path from the base to (x, y):
-    reaching past one, the forearm swept its top cube off (2026-12-16 19:18, PROBLEMS.md P10)."""
+    reaching past one, the forearm swept its top cube off (2026-12-16 19:18, ISSUES.md P10)."""
     for c, k in own_puts().items():
         p = cubes.get(c)
         if c in skip or p is None or math.hypot(p["x"] - k["x"], p["y"] - k["y"]) > 3.5:
@@ -303,8 +303,34 @@ def annotate(img, cubes):
     cv2.imwrite(str(C.OUT / "look.jpg"), img)
 
 
+def _refresh_after_move(cubes, color, dest, placed=None):
+    """Update the scene without parking or doing a full look(): while the arm is over the
+    bowl, the top camera sees the table unobstructed (and vice versa)."""
+    after = {k: dict(v) for k, v in cubes.items() if not k.startswith("_")}
+    if placed is not None:
+        after[color] = {**after.get(color, {}), **placed}
+    # Look at the unobstructed half of the workspace without moving the arm (CLAUDE.md rule 6).
+    side = "table" if (dest == "bowl" or (placed and placed.get("where") == "bowl")) else "bowl"
+    seen = C.look_top(side)
+    for k in [k for k, v in after.items() if v.get("where") == side and not v.get("level")]:
+        if k not in seen:
+            after.pop(k, None)
+    for k, v in seen.items():
+        if k == color and placed is not None:
+            continue
+        if after.get(k, {}).get("level") and (k in own_puts() or placed is None):
+            continue
+        after[k] = v
+    under = remember(after)
+    covered = {c: {"under": o, "seen": None} for c, o in under.items()}
+    keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items()
+                if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in after.items()}
+    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep, "covered": covered}))
+    return after
+
+
 def move(color, dest):
-    cubes = recent(); log = {}
+    t_move = time.time(); cubes = recent(); log = {}
     if color not in cubes:
         return False, f"{color} not seen", cubes
     c = cubes[color]
@@ -317,8 +343,6 @@ def move(color, dest):
         if c["where"] != "table":
             return False, f"{color} must be on the table first (move {color} table)", cubes
         if cubes[under]["where"] == "table" and not cubes[under].get("level"):
-            # Towers go in the bowl. On the table, by the base, the top camera is blocked by the arm and the
-            # wrist sees part of it: 7/20 there, 5/5 onto a cube in the bowl (2026-12-16, PROBLEMS.md P3).
             board.step(f"塔都建在碗里：先把{S.ZH.get(under, under)}搬进碗"); ok, said, cubes = move(under, "bowl")
             if not ok or under not in cubes or color not in cubes:
                 return False, f"towers are built in the bowl, and moving {under} there first failed: {said}", cubes
@@ -328,100 +352,91 @@ def move(color, dest):
         t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
         if t:
             return False, f"the tower topped by {t} stands in the way of reaching {color}: move {color} somewhere nearer first", cubes
-        # Tolerance: purple read 0.2 cm outside the area (within the top camera's error), was carried in for
-        # nothing, and the open fingers putting it down pushed yellow off the table twice (2026-12-17).
-        far = lambda x, y: good_grab(x, y, margin=0.5) and not in_the_way(x, y, cubes, skip=(color, under)) and \
-            all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k not in (color, under) and not k.startswith("_"))
-        if not good_grab(c["x"], c["y"], margin=-1.0) and "stage" not in S.SKIP and not C.free_spots("table", cubes, held=color, keep=far)[0]:
-            log = {"staging": "skipped: no spot 5 cm clear of the others, grabbing it where it is"}
-        elif not good_grab(c["x"], c["y"], margin=-1.0) and "stage" not in S.SKIP:
-            # The stacking grip leans over the cube and trusts one wrist photo: at the table's corners and by
-            # the base it missed (P8). The ordinary grip looks closer and corrects itself: carry it in first.
-            board.step(f"先把{S.ZH.get(color, color)}挪到桌子中间：那里叠放用的夹法夹得准（这一步不是在叠）")
-            log = {}; o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == "table"])
-            if not o or not C.pick(color, cubes, o[0]["yaw"], log):
-                C.ready(); return False, f"{color} is not where the stacking grip works, and could not be carried there: {log}", look()
-            C.place("table", cubes, 90, log, held=color, keep=far); C.ready()
-            ledger.record("grasp", skill="move", color=color, src="table", dest="table (into the good grab area)", ok=True, detail=log)
-            cubes = look()
-            if color not in cubes or under not in cubes:
-                return False, f"lost sight of {color if color not in cubes else under} while carrying {color} to the good grab area", cubes
-            c, u = cubes[color], cubes[under]
-            if not good_grab(c["x"], c["y"], margin=-2.5):  # only the gross misses (0.1 cm short once failed it). 2026-12-16 23:53 it ended up at the far back (the grip had
-                return False, (f"carried {color} to put it where the stacking grip works, but it is at "   # slipped); the
-                               f"({c['x']:.1f}, {c['y']:.1f}), not there; not grabbing it from there"), cubes   # grab then pushed it away
         u = cubes[under]; level = u.get("level", 0) + 1
         z0 = (C.BOWL_Z if u["where"] == "bowl" else C.TABLE_Z) + level * S.LAYER
         cubes["_under"] = under
-        k = own_puts().get(under)                          # the arm put `under` there itself, and it still stands there
-        # Tried 2026-12-17 03:30: aiming at the measured landing (landed_dx/dy) instead of the aim. Four layers 1/5,
-        # three layers 3/4 after it, against 9/10 before: no evidence it helps, so back to aiming at the aim.
+        k = own_puts().get(under)
         known = (k["x"], k["y"], k["z0"]) \
             if k and math.hypot(k["x"] - u["x"], k["y"] - u["y"]) < 3.5 + 1.8 * u.get("level", 0) else None
         forget_put(color)
         ok, why = S.place_on(color, c, (u["x"], u["y"]), z0, cubes, known=known)
-        if S.LAST_PUT and (ok or S.LAST_PUT.get("on_top")):   # remember every cube put on another, checked or not centred
+        if S.LAST_PUT and (ok or S.LAST_PUT.get("on_top")):
             d = own_puts(); d[color] = dict(S.LAST_PUT, t=time.time(), on=under, checked=bool(ok)); PUT.write_text(json.dumps(d))
-        del cubes["_under"]; after = look()
+        del cubes["_under"]
+        placed = {"where": u["where"], "x": float(S.LAST_PUT.get("x", u["x"])), "y": float(S.LAST_PUT.get("y", u["y"])),
+                  "th": c.get("th", 0.0), "level": level} if ok and S.LAST_PUT else None
+        after = _refresh_after_move(cubes, color, dest, placed=placed)
         miss = None if color not in after else round(math.hypot(after[color]["x"] - u["x"], after[color]["y"] - u["y"]), 1)
+        looks = S.LAST_PUT.get("looks", 0) if S.LAST_PUT else 0
+        phase_s = S.LAST_PUT.get("phase_s") if S.LAST_PUT else None
         ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why, steps=why,
-                      off_target_cm=miss, side_effects=side_effects(cubes, after, color, dest),
+                      off_target_cm=miss, side_effects=side_effects(cubes, after, color, dest), looks=looks, phase_s=phase_s,
                       aim=[round(S.LAST_PUT.get("x", 0), 2), round(S.LAST_PUT.get("y", 0), 2)] if S.LAST_PUT else None,
                       landed={k: S.LAST_PUT[k] for k in ("landed_dx", "landed_dy", "landed_out") if k in S.LAST_PUT})
-        if ok and color in after:                          # the wrist camera checked it: trust that over the top camera
-            after[color]["level"] = level         # the wrist checked the height; the top camera over-reads tall towers
-        return ok, (f"{color} is on {under} (checked from above)" if ok else why), after
+        if ok and color in after:
+            after[color]["level"] = level
+        return ok, (f"{color} is on {under} (touch confirmed)" if ok else why), after
     src = c["where"]
     board.step(f"把{S.ZH.get(color, color)}{'从塔顶' if c.get('level') else ''}{'拿到桌上' if dest == 'table' else '放进碗里'}")
     t = in_the_way(c["x"], c["y"], cubes, skip=(color,))
     if t:
         return False, f"the tower topped by {t} stands in the way of reaching {color}: take another cube, or take the tower down first", cubes
-    forget_put(color)
-    if c.get("level"):                                     # off the top of a stack: from above, after a close look
-        # Jaws square to the arm, both fingers level: turned 90 degrees, the leaned hand puts its outer finger
-        # lower, into the cube below, and the take-down knocked whole towers over (owner, 2026-12-17 20:25).
+    if c.get("level"):
         w = S.tangential(c["x"], c["y"])
         o = sorted(C.grasp_options(c, []), key=lambda q: abs((q["yaw"] - w + 90) % 180 - 90))
         if not o:
             return False, f"no way to grip {color} on the tower", cubes
-        log["square_to_arm"] = round(abs((o[0]["yaw"] - w + 90) % 180 - 90), 1)
-        ok = C.pick(color, cubes, o[0]["yaw"], log)
+        ok = False
+        for opt in o:
+            log.clear()
+            log["square_to_arm"] = round(abs((opt["yaw"] - w + 90) % 180 - 90), 1)
+            ok = C.pick(color, cubes, opt["yaw"], log)
+            if ok or not str(log.get("why", "")).startswith("hover "):
+                break
     else:
         o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == src])
         if not o:
             return False, f"no way to grip {color} without hitting a neighbour", cubes
         ok = C.pick(color, cubes, o[0]["yaw"], log)
     if not ok:
-        C.ready(); after = look()
-        ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=False, why="not picked up", detail=log,
+        if src == "bowl":
+            C.ready()
+        after = _refresh_after_move(cubes, color, dest, placed=None)
+        ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=False, why=log.get("why", "not picked up"),
+                      detail=log, looks=log.get("looks", 0), phase_s=log.get("phase_s"),
                       side_effects=side_effects(cubes, after, color, dest))
         return False, f"could not pick up {color}: {log}", after
+    forget_put(color)
     keep = None; at = None
-    if dest.startswith("at:"):                             # a given point: "at:25.5,9.5" (cm, the arm's frame)
+    if dest.startswith("at:"):
         x, y = (float(v) for v in dest[3:].split(","))
-        # Faces square to the arm there, as every stacked layer is put (stack.tangential): a base set down at
-        # yaw 90 or 45 sat turned under the layers, and they stood on its corners (wrist photos, 2026-12-17 09:49).
         w = S.tangential(x, y)
         at = (x, y, (w, w - 90, w + 90, 90, 0, 180)); dest = "bowl" if math.hypot(x - C.BOWL[0], y - C.BOWL[1]) < 9 else "table"
         if math.hypot(c["x"] - x, c["y"] - y) < 1.0 and c["where"] == dest:
             return True, f"{color} is already at ({x}, {y})", cubes
-    elif dest == "aside":                                  # onto the table but out of the good grab area: it is kept free for
-        dest = "table"                                     # the cube that is needed first (a test with three waiting cubes
+    elif dest == "aside":
+        dest = "table"
         clear = lambda x, y: not good_grab(x, y, margin=-1.5) and not in_the_way(x, y, cubes, skip=(color,)) and \
             all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k != color and not k.startswith("_"))
-        if C.free_spots("table", cubes, held=color, keep=clear)[0]:   # filled it and the last had nowhere to go)
+        if C.free_spots("table", cubes, held=color, keep=clear)[0]:
             keep = clear
-    elif dest == "table":                                    # onto the table: where the stacking grip works, if there is
+    elif dest == "table":
         good = lambda x, y: good_grab(x, y, margin=0.3) and not in_the_way(x, y, cubes, skip=(color,)) and \
-            all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k != color and not k.startswith("_"))   # room, so the next
-        if C.free_spots("table", cubes, held=color, keep=good)[0]:                                       # stack need not
-            keep = good                                    # carry it there first (that made the towers slow, the owner saw)
-    C.place(dest, cubes, 90, log, held=color, keep=keep, at=at); C.ready()
-    after = look(); ok = color in after and after[color]["where"] == dest
+            all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k != color and not k.startswith("_"))
+        if C.free_spots("table", cubes, held=color, keep=good)[0]:
+            keep = good
+    t_place = time.time()
+    placed = C.place(dest, cubes, 90, log, held=color, keep=keep, at=at)
+    placed["level"] = 0
+    log.setdefault("phase_s", {})["place_s"] = round(time.time() - t_place, 2)
+    log["phase_s"]["total_s"] = round(time.time() - t_move, 2)
+    after = _refresh_after_move(cubes, color, dest, placed=placed)
+    ok = color in after and after[color]["where"] == dest
     if ok and at:
         ok = math.hypot(after[color]["x"] - at[0], after[color]["y"] - at[1]) < 2.0
     ledger.record("grasp", skill="move", color=color, src=src, dest=dest, ok=ok,
                   why=None if ok else f"ended up {after.get(color, {}).get('where', 'out of sight')}", detail=log,
+                  looks=log.get("looks", 0), phase_s=log.get("phase_s"),
                   side_effects=side_effects(cubes, after, color, dest))
     return ok, f"{color} moved to the {dest}" if ok else f"{color} ended up {after.get(color, {}).get('where', 'out of sight')}", after
 
@@ -506,6 +521,22 @@ def main():
             cubes = look(); ok, said = True, "see figures/llm/look.jpg"
         elif cmd == "move":
             ok, said, cubes = move(sys.argv[2], sys.argv[3])
+        elif cmd in ("all_in", "all_out"):
+            src, dst = ("table", "bowl") if cmd == "all_in" else ("bowl", "table")
+            cubes = look(); moved, fails = 0, {}
+            for _ in range(12):
+                want = sorted([c for c, p in cubes.items() if not c.startswith("_") and p.get("where") == src and fails.get(c, 0) < 2],
+                              key=lambda c: -cubes[c].get("level", 0))
+                if not want:
+                    break
+                c_pick = want[0]
+                ok1, _, cubes = move(c_pick, dst)
+                if ok1:
+                    moved += 1
+                else:
+                    fails[c_pick] = fails.get(c_pick, 0) + 1
+            left = [c for c, p in cubes.items() if not c.startswith("_") and p.get("where") == src]
+            ok, said = (len(left) == 0), f"moved {moved} to {dst}; left in {src}: {left or 'none'}"
         elif cmd == "stack":
             # "stack green,purple,yellow,blue" or "stack green purple yellow blue": the planner wrote the second
             # at 22:14 and got a tower of one (only "green" was read)
@@ -529,7 +560,7 @@ def main():
             rec.__exit__(None, None, None)
     try:
         s = send("state")
-        if pf["ok"] and not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
+        if own and pf["ok"] and not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
             C.ready(); send("home")
     except OSError:
         pass

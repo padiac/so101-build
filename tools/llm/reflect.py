@@ -6,7 +6,7 @@
 
 The owner's idea (2026-12-16/17): after a stretch of work, look back like a person would. Which trivial
 things went wrong again and again, how much time did they take, was it ever really the thing it seemed?
-The ledger says what happened; this reads it for patterns. It only reports: fixes go through PROBLEMS.md.
+The ledger says what happened; this reads it for patterns. It only reports: fixes go through ISSUES.md.
 
 Two parts:
 1. "Not seen" episodes. A cube leaves every scene the skills return, then comes back. If it comes back

@@ -2,7 +2,7 @@ r"""A short video of what the top camera saw while a skill ran, for looking back
 
 Used by tool.py: `with Clip("move red table"):` records 5 frames a second from the arm server's
 live frame into figures/llm/clips/<task id>/<time>_<command>.mp4. About 9 MB a minute; retention.py
-deletes clips after 14 days unless PROBLEMS.md refers to them. Nothing here may stop the arm.
+deletes clips after 14 days unless ISSUES.md refers to them. Nothing here may stop the arm.
 """
 import re
 import threading

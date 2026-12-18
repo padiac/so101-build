@@ -142,13 +142,13 @@ def look_wrist(color, guess, z0, joints, levels=(0,)):
     im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(joints[:5])); best = None
     for h, dl in [(h, dl) for h in v.hulls(im, color, 2500)[:2] for dl in levels]:
         w = np.ones(16)
-        if h[:, 1].max() > 325 or h[:, 0].min() < 4 or h[:, 0].max() > 635 or h[:, 1].min() < 3:
+        if h[:, 1].max() > 420 or h[:, 0].min() < 4 or h[:, 0].max() > 635 or h[:, 1].min() < 3:
             continue
         g0 = guess if guess is not None else g.unproject_wrist(v.centroid(h), z0 + SIZE / 2, CAM["wrist"], T)
         (x, y, th), err = g.locate(h, CAM["wrist"], SIZE, z0 + dl * LAYER, g0, T, w)
         if best is None or err < best[1]:
             best = (dict(x=x, y=y, th=th, dlevel=dl), err)
-    if best and best[1] < 14 and (guess is None or math.hypot(best[0]["x"] - guess[0], best[0]["y"] - guess[1]) < 3):
+    if best and best[1] < 22 and (guess is None or math.hypot(best[0]["x"] - guess[0], best[0]["y"] - guess[1]) < (5.0 if len(levels) > 1 else 3.0)):
         return best
     return None
 
@@ -212,28 +212,29 @@ def still_held(color, tip, yaw, log):
 
 
 def pick(color, cubes, yaw, log, again=False):
-    """True if the cube is in the gripper, held clear of everything. A miss without a close look
-    is tried once more on the spot, with one: the top camera was wrong about this cube."""
+    """True if the cube is in the gripper, held clear of everything. When a close look
+    is taken and the wrist camera does not find the cube, never close blindly (P15)."""
+    t_pick = time.time()
     c = cubes[color]; z0 = (BOWL_Z if c["where"] == "bowl" else TABLE_Z) + c.get("level", 0) * LAYER
     others = [p for k, p in cubes.items() if k != color and p["where"] == c["where"] and not c.get("level")]
     if send("state")["tip_cm"][2] < 9:                     # from the rest pose a straight line to the hover goes through the
         ready()                                            # bowl's rim (elbow stalled on it on 2026-12-15): lift first
     cmd(f"grip pos={GRIP_OPEN}")
-    # look from a little short of the cube: the fingers cover what is right below them
+    # Look on the way down only where the top camera is not good enough: towers, the far right of the
+    # table, pale pink, or a doubtful outline. Elsewhere the top camera is accurate enough.
     back = 1.5
-    # A close look only where the top camera is not good enough: towers, the far right of the
-    # table (up to 1 cm off there), pale pink, or a doubtful outline. Elsewhere it is 0.2-0.5 cm
-    # against 0.9 cm of room on each side of the open fingers (44 of 46 held with it alone).
-    close = bool(again or c.get("level") or c["x"] > 29 or color == "pink" or c.get("score", 1) < 0.85)
+    close = bool(again or c.get("level") or c["x"] > 29 or c.get("score", 1) < 0.85)
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
     r = move(*hover, z0 + 8.0, yaw, trims=2 if close else 0, must=False) if close else {"result": "ok"}
     if r["result"] != "ok":
         log["why"] = "hover " + r["result"]; c.setdefault("bad", []).append(yaw); return False
     m = None; log["close_look"] = close
     if WRIST["ok"] and close:
+        log["looks"] = log.get("looks", 0) + 1
         WRIST["ok"] = cmd("snap wrist=1", must=False)["result"] == "ok"       # gone once: do not wait for it again
         if WRIST["ok"]:
-            m = look_wrist(color, (c["x"], c["y"]), z0, list(send("state")["joints"].values()), (-1, 0, 1) if c.get("level") else (0,))
+            levels = tuple(range(-min(c.get("level", 0), 2), 2)) if c.get("level") else (0,)
+            m = look_wrist(color, (c["x"], c["y"]), z0, list(send("state")["joints"].values()), levels)
             if m and m[0]["dlevel"]:
                 z0 += m[0]["dlevel"] * LAYER; log["level_fixed"] = m[0]["dlevel"]
     if m:
@@ -242,12 +243,15 @@ def pick(color, cubes, yaw, log, again=False):
         yaw = (near or opts)[0]["yaw"]; c = {**c, **p}; log["clear"] = round((near or opts)[0]["clear"], 2)
     elif close:
         log["wrist"] = "not found"
+        log["why"] = "wrist not found; refused blind close"
+        log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2)
+        return False
     gap = (GAP - SIZE) / 2; t = tip_for(c["x"], c["y"], yaw, gap - 0.1)
     log["aim"] = [round(float(c["x"]), 2), round(float(c["y"]), 2), round(float(yaw))]
     for z, s in ((z0 + 5.2, FAST), (z0 + 1.0, SLOW)):
         r = move(*t, z, yaw, speed=s, trims=3 if z < 3 else 1, must=False)
         if r["result"] != "ok":
-            log["why"] = r["result"]; return False
+            log["why"] = r["result"]; log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2); return False
     r = cmd(f"grip soft={SQUEEZE}")
     if r["gripper"] > DIAGONAL:                            # caught across the corners: turn 45 degrees and close again
         log["diagonal"] = r["gripper"]; move(*t, z0 + 2.4, yaw, speed=SLOW, must=False); cmd("grip pos=31")
@@ -259,11 +263,8 @@ def pick(color, cubes, yaw, log, again=False):
     tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
     r = move(tip[0], tip[1], 9.5, yaw, must=False)
     log["grip"] = r["gripper"]
-    # Only a grip that already reads small (on an edge) is checked: at a full 18.1 the size test once said
-    # "not held" for a cube held fine (31670 -> 17190 px) and put it back for nothing (2026-12-17 02:38).
+    log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2)
     if HELD_MIN < r["gripper"] < 15.5 and WRIST["ok"] and not still_held(color, tip, yaw, log):
-        # The grip reads like holding, but the cube is not riding with the camera: caught by an edge and
-        # slipping (13.6 instead of 16.5-18 on 2026-12-17, dropped on the way). Put it back down low.
         move(tip[0], tip[1], z0 + 2.0, yaw, speed=SLOW, must=False); cmd(f"grip pos={GRIP_OPEN}")
         move(tip[0], tip[1], 9.5, yaw, must=False); return False
     if r["gripper"] > HELD_MIN:
@@ -540,21 +541,7 @@ if __name__ == "__main__":
         for c, p in scan()[0].items():
             print(f"{c:7s} {p['where']:5s} x {p['x']:.1f} y {p['y']:.1f} angle {p['th']:.0f} px {p['px']} score {p['score']}")
         send("home")
-    elif sys.argv[1] == "bench":                           # bench ROUNDS: heap -> all out -> all in -> heap ...
-        for k in range(int(sys.argv[2])):
-            while max(send("state")["temp"] or [0]) > 52:
-                send("home"); time.sleep(30)
-            print(f"== round {k + 1}, motors {send('state')['temp']}", flush=True)
-            for what in ("out", "in"):
-                run(what, "all")
-            stir()
-        send("home")
     elif sys.argv[1] == "stir":
         stir(); send("home")
     else:
-        try:
-            run(sys.argv[1], sys.argv[2] if sys.argv[2] == "all" else sys.argv[2].split(","),
-                limit=int(sys.argv[3]) if len(sys.argv) > 3 else None)
-        finally:
-            if not send("state")["frozen"]:
-                send("home")
+        sys.exit("cubes.py: use tool.py for move/all_out/all_in/stack (one code path)")

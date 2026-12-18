@@ -35,7 +35,7 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
 - **Test what you demo: one code path per job.** Whatever a sentence (`robot.py`) runs must be the code the tests
   run (`tower_trials.py` calls `tool.py stack`). After changing scripts, remove the duplicate or old path, and fix
   the docs that describe it. Keep the repo clean as you go.
-- **Start from the problem list.** Read `PROBLEMS.md` first. Work comes from a problem, biggest first.
+- **Start from the problem list.** Read `ISSUES.md` first. Work comes from a problem, biggest first.
 - **Each real-arm failure goes into the list.** Add it as a case under an existing problem, or open a new problem.
 - **Record every fix tried under its problem,** with how it was checked and the result: works / no evidence / worse.
   - A small, noisy improvement is "no evidence". The problem stays open.
@@ -68,16 +68,16 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
   - Say what is being done and what comes next.
   - Say anything only a person can do: a cube knocked out of reach, a prop to buy, a decision.
   - Cubes that cannot be seen, and hardware alerts, appear there by themselves.
-- **Photos and videos are short-term; the ledger and PROBLEMS.md are long-term.**
+- **Photos and videos are short-term; the ledger and ISSUES.md are long-term.**
   - Each skill records a 5 fps clip under `figures/llm/clips/<task>/`.
-  - `tools/llm/retention.py --apply` deletes anything older than 14 days. It keeps files that PROBLEMS.md or NEXT.md point to,
+  - `tools/llm/retention.py --apply` deletes anything older than 14 days. It keeps files that ISSUES.md or NEXT.md point to,
     and keeps key frames of failures for 60 days.
-  - When a clip or photo is evidence for a problem, write its path into PROBLEMS.md.
+  - When a clip or photo is evidence for a problem, write its path into ISSUES.md.
 - **Check the hardware before blaming the code.** `tools/llm/preflight.py` refuses to run on a hardware fault.
   - Hardware faults are for the owner to fix. Ask for them to be fixed.
   - They never become "lessons".
 - **Everything the arm does is recorded** in `figures/ledger/events.jsonl` by `tools/llm/ledger.py`. Run `python tools\llm\ledger.py` for a summary.
-  - The ledger records what happened. `PROBLEMS.md` records what it means.
+  - The ledger records what happened. `ISSUES.md` records what it means.
 - **Where things are:**
   - design: `docs/learning-loop/40-architecture.md`
   - models and data history: `MODELS.md`

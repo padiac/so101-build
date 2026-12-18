@@ -27,7 +27,7 @@ BOWL, BOWL_R, BASE_X = (25.5, 7.8), 11.5, 3.9            # cubes.BOWL, cubes.BOW
 
 COLS = ["t", "when_", "run", "code", "skill", "color", "src", "dest", "ok", "first_ok", "pick_ok", "reason",
         "pick_x", "pick_y", "rim_out", "in_bowl_r", "lean", "tilt", "area", "grip", "wrist_found", "square_to_arm",
-        "touch", "sprang", "aim_x", "aim_y", "landed_out", "bumps", "seconds", "hour", "photos", "clip", "why"]
+        "touch", "sprang", "aim_x", "aim_y", "landed_out", "bumps", "looks", "phase_s", "seconds", "hour", "photos", "clip", "why"]
 
 
 def trace(why):
@@ -90,6 +90,9 @@ def row(e, secs, clip=None):
         else:
             r["rim_out"] = round(dist - BOWL_R, 1)
     r["bumps"] = sum("bumped" in s for s in (e.get("side_effects") or []))
+    r["looks"] = e.get("looks") if e.get("looks") is not None else d.get("looks")
+    ps = e.get("phase_s") or d.get("phase_s")
+    r["phase_s"] = json.dumps(ps) if ps else None
     return r
 
 

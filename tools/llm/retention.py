@@ -4,7 +4,7 @@ r"""Old photos and videos make way; the numbers and the problem descriptions sta
     python tools\llm\retention.py --apply    delete it, and note in the ledger what went
 
 Tiers:
-- Kept for good: the ledger (figures/ledger), PROBLEMS.md, NEXT.md, and every file PROBLEMS.md or
+- Kept for good: the ledger (figures/ledger), ISSUES.md, NEXT.md, and every file ISSUES.md or
   NEXT.md mentions by path or by task id (evidence of an open or fixed problem).
 - Hot, 14 days: everything under figures/llm/clips, figures/llm/steps/<task>, figures/llm/runs,
   figures/llm/brain.
@@ -34,7 +34,7 @@ KEY = ("check_top", "check_wrist", "3_opened_wrist")
 
 def pinned():
     """Task ids and file names that the problem list or the goals page point to."""
-    text = "".join((ROOT / f).read_text(encoding="utf-8") for f in ("PROBLEMS.md", "NEXT.md") if (ROOT / f).exists())
+    text = "".join((ROOT / f).read_text(encoding="utf-8") for f in ("ISSUES.md", "NEXT.md") if (ROOT / f).exists())
     return set(re.findall(r"\b\d{4}_\d{6}(?:_[0-9a-f]{4})?\b", text)) | set(re.findall(r"[\w./-]+\.(?:jpg|mp4|jsonl)", text))
 
 

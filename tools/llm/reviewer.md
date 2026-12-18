@@ -7,7 +7,7 @@ tasks: put all six cubes from the table into the bowl; take them out in a given 
 in the bowl (three high is the accepted level; four was wanted). A person films them as demos. Every grasp
 is a chance to learn: patterns in failures and in time spent matter more than one more success rate.
 
-You get, below: the problem list (PROBLEMS.md: goal, ranked problems, statuses, fixes tried), the last
+You get, below: the problem list (ISSUES.md: goal, ranked problems, statuses, fixes tried), the last
 review's open findings and how the worker answered them, some automatic failure clusters (only hints:
 a correlation such as "blue fails more" means nothing until you find why), and the recent commits.
 
@@ -29,7 +29,7 @@ Do this:
    problem was marked fixed means the fix did not work.
 2. Say where the worker is digging too long for too little (many fixes, "no evidence", "待测" left unjudged,
    a problem that grows as a log) and what to do instead (park it, change approach, ask the owner).
-3. Speed: where the time goes and what to cut. Check the roadmap at the top of PROBLEMS.md: is the current stage
+3. Speed: where the time goes and what to cut. Check the roadmap at the top of ISSUES.md: is the current stage
    moving toward its numbers (seconds per cube, looks per cube)? A plan without time targets, or work that adds
    steps to a skill without data that they pay for their time, is a finding. Check the owner's motion rules in
    CLAUDE.md (two looks per cube, no grab-and-put-back, no staging, no back-and-forth, no steadiness checks,

@@ -404,6 +404,8 @@ def main():
         rest = REST.copy()
         if 10 < arm.q[5] < 24 and arm.q[5] - arm.cmd[5] > 2:   # holding something: do not squeeze harder
             rest[5] = arm.cmd[5]
+        if np.max(np.abs(arm.q[:5] - rest[:5])) < 3.0 and abs(arm.q[5] - rest[5]) < 3.0:
+            return
         g = arm.cmd.copy(); g[1], g[2] = min(g[1], -40), min(max(g[2], 20), 60); g[3] = 80; arm.go(g, 40)
         g[4] = rest[4]; g[5] = rest[5]; arm.go(g, 50)
         arm.go(rest, 40)

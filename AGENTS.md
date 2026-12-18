@@ -5,7 +5,7 @@ other through the repository only: **read `docs/handoff-protocol.md` and follow 
 
 - Taking over: `git pull`, then `python tools\handoff.py start <your-name>`, then read, in order:
   `CLAUDE.md` (the goal, the owner's hard limits on arm motion, how work is reviewed), the roadmap at the top of
-  `PROBLEMS.md`, and `HANDOFF.md` (what is being done, what comes next, what waits on the owner).
+  `ISSUES.md`, and `HANDOFF.md` (what is being done, what comes next, what waits on the owner).
 - While working: after every finished step, update `HANDOFF.md` sections 2-6, run `python tools\handoff.py state`,
   commit and push. Quotas end without warning; this is what makes the switch seamless.
 - Handing over: park the arm, write `HANDOFF.md` for a reader who knows nothing of your session, run

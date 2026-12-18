@@ -8,7 +8,7 @@ went, and the problem list. ui.py serves it as /board.
     python tools\llm\board.py done-need 相机           clear a request once it is dealt with (text, number or all)
 
 Claude Code writes the agenda (figures/llm/agenda.json) as it works; everything else is read from
-the ledger, the last look and PROBLEMS.md / NEXT.md.
+the ledger, the last look and ISSUES.md / NEXT.md.
 """
 import json
 import re
@@ -168,7 +168,7 @@ def today():
 
 
 def problems():
-    text = (ROOT / "PROBLEMS.md").read_text(encoding="utf-8") if (ROOT / "PROBLEMS.md").exists() else ""
+    text = (ROOT / "ISSUES.md").read_text(encoding="utf-8") if (ROOT / "ISSUES.md").exists() else ""
     out, tier = [], None
     for block in re.split(r"\n(?=## |### )", text):
         h = block.splitlines()[0]

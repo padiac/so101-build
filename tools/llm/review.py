@@ -47,9 +47,9 @@ def brief(hours):
         att[k] = att.get(k, [])[:10]
     log = subprocess.run(["git", "log", f"--since={int(hours)} hours ago", "--pretty=%h %ad %s", "--date=format:%m-%d %H:%M"],
                          cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
-    problems = (ROOT / "PROBLEMS.md").read_text(encoding="utf-8")
+    problems = (ROOT / "ISSUES.md").read_text(encoding="utf-8")
     old = [f for f in findings()][-16:]
-    return (f"# PROBLEMS.md\n{problems}\n\n# Earlier findings and the worker's answers (latest 16)\n"
+    return (f"# ISSUES.md\n{problems}\n\n# Earlier findings and the worker's answers (latest 16)\n"
             f"{json.dumps(old, ensure_ascii=False, indent=0)}\n\n"
             f"# Every grasp and put, last {hours} h: summary and failure clusters (tools/llm/attempts.py)\n"
             f"{json.dumps(att, ensure_ascii=False, indent=0)}\n\n# Commits, last {hours} h\n{log}")
