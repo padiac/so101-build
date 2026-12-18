@@ -1,12 +1,32 @@
 # so101-build: working rules for Claude Code
 
+**The goal:** finish whole tasks from one sentence, as fast and as reliably as possible (the owner films them as
+demos). Big problems before small ones. The worker (you) cannot judge its own work: you dig into one problem and
+lose sight of the rest (2026-12-17: a whole day on four-high towers while the owner saw at a glance a cable in the
+gripper, cubes put against the bowl's rim, and a demo on an untested code path). Hence the rules below.
+
+- **An independent reviewer judges the work, not you.** `python tools\llm\review.py` starts another agent with its
+  own rules (`tools/llm/reviewer.md`). It digs through the attempts database, the step photos and the code, and
+  says what is big, what is over-dug, what to cut. It runs after every batch (`tower_trials.py` calls it) and on a schedule.
+  - Every finding stays open until you answer it: `review.py open`, then
+    `review.py answer F7 accepted "P16 opened"` or `... rejected "why"`. Answer them before new work.
+  - Its "only the owner can do" items go to the panel by themselves (at most three).
+- **Every attempt is a lesson, not a count.** One row per grasp and put is in `figures/ledger/attempts.sqlite`
+  (`tools/llm/attempts.py` rebuilds it; `tools/llm/query.py "SELECT ..."` asks it anything, read-only).
+  After a failure, look at its photos and ask why, then and there. Do not repeat a task 50 times for a success rate:
+  watch what each try shows. A correlation (a colour, an hour) is a lead, not a finding, until a mechanism explains it.
+- **Use sub-agents on your own initiative.** When a question has independent parts, or needs a second opinion
+  (a critic of time, of success rate, of the code), spawn several sub-agents in parallel instead of grinding alone.
+- **Test what you demo: one code path per job.** Whatever a sentence (`robot.py`) runs must be the code the tests
+  run (`tower_trials.py` calls `tool.py stack`). After changing scripts, remove the duplicate or old path, and fix
+  the docs that describe it. Keep the repo clean as you go.
 - **Start from the problem list.** Read `PROBLEMS.md` first. Work comes from a problem, biggest first.
 - **Each real-arm failure goes into the list.** Add it as a case under an existing problem, or open a new problem.
 - **Record every fix tried under its problem,** with how it was checked and the result: works / no evidence / worse.
   - A small, noisy improvement is "no evidence". The problem stays open.
   - Then try another fix, or park the problem and move on.
 - **Do not dig the same hole.**
-  - Give each problem a budget: a session, or N real-arm trials.
+  - Every problem has a written `预算:` line: a session, or N real-arm trials, or 3 fixes. No budget, no work on it.
   - When the budget is spent with no fix that works, step back before going on:
     - Is the suspected cause really what makes it fail? A measured imperfection that tasks survive is not a problem.
     - Would this direction solve the problem even if it worked?
@@ -18,12 +38,9 @@
   - Ask whether it is a tuning problem or an approach problem.
     - After two or three rounds of tuning (force, speed, threshold, offset) without success, change the approach:
       posture, order, grip, which camera, how the task is split.
-- **Look back after every batch of real-arm work, and at the start of a session.** Run `python tools\llm\reflect.py` (`--hours N` or `--all`).
-  - It lists the small failures that keep coming back, by count and time lost. It also lists cubes reported
-    "not seen" that later turned up where they were, meaning nobody moved them and the looking failed.
-  - Ask of the top lines: was it really what it seemed? Is it one cause appearing in many places?
-    Fix that cause once, rather than patching each symptom.
-  - Put what you find under a problem in `PROBLEMS.md`. `tower_trials.py` runs it at the end by itself. Reports go to `figures/llm/reflect/`.
+- **At the start of a session:** read the open review findings (`review.py open`) and the latest report in
+  `figures/llm/review/`. `tools\llm\reflect.py` (failure reasons by count, cubes "not seen" that were there) is a
+  quick extra view, not the review.
 - **Keep asking what comes next.** See `NEXT.md`.
   - Look at it when the top problems are fixed or parked, and at least once a week.
   - Ask three questions:
@@ -32,7 +49,7 @@
     - What are others doing now? Send sub-agents to search, and put their reports in `docs/next/`.
   - Propose new tasks that build general abilities. List any props they need, for the owner to decide.
 - **Keep the console's progress panel current.** The owner may not be in the room, and checks it at a glance.
-  - Use `python tools\llm\board.py now "..."`, `next "..." "..."`, `need "..."` and `done-need N`.
+  - Use `python tools\llm\board.py now "..."`, `next "..." "..."`, `need "..."` and `done-need <text>`.
   - Say what is being done and what comes next.
   - Say anything only a person can do: a cube knocked out of reach, a prop to buy, a decision.
   - Cubes that cannot be seen, and hardware alerts, appear there by themselves.
