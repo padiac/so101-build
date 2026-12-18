@@ -342,19 +342,23 @@ def move(color, dest):
     t_move = time.time(); cubes = recent(); log = {}
     if color not in cubes:
         objs = recent_objects()
-        if color in objs or (color in ("object", "obj", "stone") and "obj1" in objs):
-            key = color if color in objs else "obj1"
-            obj = objs[key]
-            o = C.grasp_options(obj, [p for p in cubes.values() if p["where"] == "table"])
-            yaw = o[0]["yaw"] if o else obj["th"]
-            if not C.pick(key, {key: obj}, yaw, log):
-                return False, f"could not pick up {key}: {log}", cubes
-            C.place(dest, cubes, 90, log, held=key)
-            after = _refresh_after_move(cubes, key, dest, placed=None)
-            rem = C.look_objects(after)
-            still = any(math.hypot(v["x"] - obj["x"], v["y"] - obj["y"]) < 3.0 for v in rem.values())
-            ok = (dest != "bowl") or not still
-            return ok, f"{key} moved to the {dest}" if ok else f"{key} slipped and is still on the table", after
+        if color in objs or color in ("object", "obj", "stone", "obj1"):
+            if color not in objs and "obj1" not in objs:
+                C.move(*C.ASIDE, must=False); C.cmd("snap top=1")
+                objs = C.look_objects(cubes)
+            if color in objs or ("obj1" in objs and color in ("object", "obj", "stone")):
+                key = color if color in objs else "obj1"
+                obj = objs[key]
+                o = C.grasp_options(obj, [p for p in cubes.values() if p["where"] == "table"])
+                yaw = o[0]["yaw"] if o else obj["th"]
+                if not C.pick(key, {key: obj}, yaw, log):
+                    return False, f"could not pick up {key}: {log}", cubes
+                C.place(dest, cubes, 90, log, held=key)
+                after = _refresh_after_move(cubes, key, dest, placed=None)
+                rem = C.look_objects(after)
+                still = any(math.hypot(v["x"] - obj["x"], v["y"] - obj["y"]) < 3.0 for v in rem.values())
+                ok = (dest != "bowl") or not still
+                return ok, f"{key} moved to the {dest}" if ok else f"{key} slipped and is still on the table", after
         return False, f"{color} not seen", cubes
     c = cubes[color]
     if dest == c["where"] and not c.get("level"):

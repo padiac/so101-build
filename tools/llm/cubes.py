@@ -138,9 +138,9 @@ def look_objects(known):
     im = cv2.imread(str(OUT / "top.jpg"))
     if im is None:
         return {}
-    reg = np.full(im.shape[:2], 255, np.uint8); reg[:75] = 0; reg[:, :130] = 0; reg[320:, 440:] = 0
+    reg = np.full(im.shape[:2], 255, np.uint8); reg[:75] = 0; reg[:, :130] = 0; reg[360:, 450:] = 0
     cv2.fillPoly(reg, [BOWL_PX.astype(np.int32)], 0)
-    known_px = [p["px"] for p in known.values() if p.get("px") is not None]
+    known_px = [p["px"] for p in known.values() if p.get("px") is not None and p.get("score", 1) > 0.5]
     out = {}
     for o in v.unknown_objects(im, known_px, reg):
         if not 450 <= o["area"] <= 4500:

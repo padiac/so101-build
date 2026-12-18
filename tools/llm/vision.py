@@ -42,8 +42,8 @@ def unknown_objects(im, known_px=(), region=None, min_area=400):
     lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
     bright = lab[..., 0] > 180
     bg_l = float(np.median(lab[..., 0][bright])) if bright.any() else 210.0
-    # Foreground = clearly darker than white table OR clearly coloured
-    fg = ((lab[..., 0] < min(172, bg_l - 32)) | (np.abs(lab[..., 1].astype(int) - 128) > 12) |
+    # Foreground = clearly darker than white table (excluding black arm L<=50) OR clearly coloured
+    fg = (((lab[..., 0] > 50) & (lab[..., 0] < min(175, bg_l - 25))) | (np.abs(lab[..., 1].astype(int) - 128) > 12) |
           (np.abs(lab[..., 2].astype(int) - 128) > 14)).astype(np.uint8) * 255
     if region is not None:
         fg &= region
