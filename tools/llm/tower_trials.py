@@ -124,6 +124,12 @@ def tidy(scene):
 
 
 T_START = time.time()
+# Starting means the cameras work (preflight passed, the owner fixed what was asked): an old camera request
+# left on the panel would say otherwise (2026-12-17 18:35).
+sys.path.insert(0, str(ROOT / "tools" / "llm"))
+from arm import send as _send  # noqa: E402
+if all(_send(f"snap {c}=1").get("result") == "ok" for c in ("wrist", "top")):
+    board("done-need", "相机")
 scene = bot("look").get("scene", {})
 for i in range(N):
     board("now", f"叠{len(COLS)}层稳定性测试{('（去掉：' + os.environ['SO101_SKIP'] + '）') if os.environ.get('SO101_SKIP') else ''} 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")

@@ -5,7 +5,7 @@ went, and the problem list. ui.py serves it as /board.
     python tools\llm\board.py now "P3: stacking on the table, round 2"
     python tools\llm\board.py next "P10: keep the arm clear of standing towers" "Three Men's Morris"
     python tools\llm\board.py need "yellow and purple fell beside the bowl: please put them back"
-    python tools\llm\board.py done-need 0              clear a request once it is dealt with
+    python tools\llm\board.py done-need 相机           clear a request once it is dealt with (text, number or all)
 
 Claude Code writes the agenda (figures/llm/agenda.json) as it works; everything else is read from
 the ledger, the last look and PROBLEMS.md / NEXT.md.
@@ -192,5 +192,9 @@ if __name__ == "__main__":
     elif a[0] == "step":
         ag["step"], ag["step_t"] = " ".join(a[1:]), time.time()
     elif a[0] == "done-need":
-        ag["needs"] = [n for i, n in enumerate(ag.get("needs", [])) if i != int(a[1])]
+        # By number, by a piece of its text, or "all". By number alone a stale request once stayed up while
+        # another was cleared in its place (2026-12-17 18:35, the owner saw it), so prefer the text.
+        k = " ".join(a[1:])
+        ag["needs"] = [n for i, n in enumerate(ag.get("needs", []))
+                       if not (k == "all" or (k.isdigit() and i == int(k)) or (not k.isdigit() and k in n["what"]))]
     save(ag); print(json.dumps(ag, ensure_ascii=False, indent=1))
