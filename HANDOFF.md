@@ -3,7 +3,7 @@
 按 `docs/handoff-protocol.md` 维护。接手先跑 `python tools\handoff.py start <名字>`；交出前 `python tools\handoff.py check` 必须通过。
 第 1-6 节由代理写（替换，不追加）；第 7 节由脚本生成，勿手改。
 
-当前接手者：claude-code（2026-12-17 23:30 接手）
+当前接手者：antigravity（2026-12-18 00:25 接手）
 
 ## 1. 目标与阶段
 
@@ -11,25 +11,18 @@
 
 ## 2. 正在做
 
-YouTube 改名做到一半（主人已同意对照表）：5:18 那段（6bsGU5G-VnQ，放进碗里）已改名并保存；4:23（ZC3wrjq8czQ，按颜色拿出）和 7:34（KLBxVvSpIFY，叠四层）还没改；公开播放列表还没建。手臂已停放，没有命令在跑。
-- 三段 demo（都是控制台里一句话，`robot.py` 规划）：
-  1. 「把桌上所有方块都放进碗里」6/6，5:21；
-  2. 「按 红、黄、蓝、绿、紫、粉 的顺序，把方块一块一块从碗里拿到桌上」6/6 一次成，4:37；
-  3. 「在碗里随便叠四个方块」一条 `stack 4`，四层（下到上红、绿、蓝、紫），7:34。照片 `figures/llm/demo3_tower4_1217_retake.jpg`（figures 不进 git）。
-- 内置浏览器（Claude 桌面应用）已登录主人的 YouTube Studio（频道 Xingfu Du）。
+YouTube 三段 demo 改名、公开播放列表以及 `PersonWeb` 中英文博客更新均已完成并推送；准备开始回答 24 条复盘意见（`F1`–`F24`），之后进入阶段 2 精简与提速。手臂已停放，没有命令在跑。
+- 已完成的三段 demo 与公开播放列表 `SO-101 × Claude: Robot Arm Control Without Training`（顺序 1、2、3）：
+  1. 「把桌上所有方块都放进碗里」6/6，5:21：`SO-101 + Claude: Put All the Cubes in the Bowl | One Sentence, No Training`（`https://youtu.be/6bsGU5G-VnQ`）
+  2. 「按 红、黄、蓝、绿、紫、粉 的顺序，把方块一块一块从碗里拿到桌上」6/6 一次成，4:37：`SO-101 + Claude: Take the Cubes Out in Colour Order | One Sentence, No Training`（`https://youtu.be/ZC3wrjq8czQ`）
+  3. 「在碗里随便叠四个方块」一条 `stack 4`，四层（下到上红、绿、蓝、紫），7:34：`SO-101 + Claude: Stack a Four-Cube Tower | One Sentence, No Training`（`https://youtu.be/KLBxVvSpIFY`），照片 `figures/llm/demo3_tower4_1217_retake.jpg`（figures 不进 git）。
+- `PersonWeb` 博客（`e:\Repo\PersonWeb\PersonWeb`，提交 `f481713`）已在 `notes/robotics-so101-llm-control-without-training-zh.md` 与 `notes/robotics-so101-llm-control-without-training.md` 各加入“2026-12-17 阶段性结果：三段 demo”一节并推送。
 
 ## 3. 接下来
 
-1. **YouTube 改名并建播放列表。** 按上传先后，最早是叠塔、第二是放进碗里、第三是拿出来，要看缩略图核对。标题如下：
-   - SO-101 + Claude: Put All the Cubes in the Bowl | One Sentence, No Training
-   - SO-101 + Claude: Take the Cubes Out in Colour Order | One Sentence, No Training
-   - SO-101 + Claude: Stack a Four-Cube Tower | One Sentence, No Training
-
-   新建**公开**播放列表“SO-101 × Claude: Robot Arm Control Without Training”，顺序 1、2、3。保存前把对照表给主人看，等他说“好”。
-   完成标准：三个视频标题对、在列表里；链接记进本节。
-2. **博客。** 仓库 `E:\Repo\personweb\PersonWeb`，按它自己的 CLAUDE.md/AGENTS.md。在 `notes/robotics-so101-llm-control-without-training-zh.md` 和英文版 `notes/robotics-so101-llm-control-without-training.md` 各加一节“2026-12-17 阶段性结果：三段 demo”，写明每句话、用时、YouTube 链接，以及老实写出哪里不好、学到了什么（见第 6 节）。
-   完成标准：两个文件都改好，那个仓库已提交并推送。
-3. **阶段 2：精简与提速。** 目标：每块 ≤ 20 秒、每块看 ≤ 2 次、demo 1 ≤ 2.5 分钟、成功率不降。按 `CLAUDE.md` 里主人的七条规矩做，具体代码位置见 `docs/review/2026-12-17-reviews.md`（监工那节）：
+1. **回答复盘意见。** 运行 `python tools\llm\review.py open`，逐条 `answer`（`F4`/`F23` 按主人明确决定驳回：不存在所谓固定光源问题；其余接受就对应到问题编号，不接受写理由）。
+   完成标准：没有 open 的意见。
+2. **阶段 2：精简与提速。** 目标：每块 ≤ 20 秒、每块看 ≤ 2 次、demo 1 ≤ 2.5 分钟、成功率不降。按 `CLAUDE.md` 里主人的七条规矩做，具体代码位置见 `docs/review/2026-12-17-reviews.md`（监工那节）：
    - 每块放完不再整体重看、不回停放位，也不跑 `parked_view`；
    - `arm_server` 的 home 在已经停好时别再动；
    - 删掉轻夹校准 `stack.centre`：287 次测出的修正几乎是常数，约 0.98 cm；
@@ -40,14 +33,12 @@ YouTube 改名做到一半（主人已同意对照表）：5:18 那段（6bsGU5G
    - 每块“看”的次数记进账本，超过 2 次算错。
 
    完成标准：三句话重跑，`figures/ledger/attempts.sqlite` 里前后对比的用时和成功率达标。
-4. **回答复盘意见。** 运行 `python tools\llm\review.py open`，逐条 `answer`（接受就对应到问题编号，不接受写理由）。
-   完成标准：没有 open 的意见。
-5. **清理仓库。** 按 `docs/review/2026-12-17-reviews.md` 的仓库审查那节：删掉 `stack.build` 和 `take_down`，删掉控制台按钮走的第二条取放路径 `cubes.py run`，删死脚本，旧的训练相关目录移进 `archive/`。
+3. **清理仓库。** 按 `docs/review/2026-12-17-reviews.md` 的仓库审查那节：删掉 `stack.build` 和 `take_down`，删掉控制台按钮走的第二条取放路径 `cubes.py run`，删死脚本，旧的训练相关目录移进 `archive/`。
    完成标准：一件事只剩一条代码路径，文档和代码一致。
 
 ## 4. 等主人
 
-- 视频还在上传（23:25 主人说还没传完）。传完要主人确认标题对照表。
+- 去掉轻夹校准后的三层成功率取舍（见面板 `needs`：如果去掉后三层成功率下降，是接受变快变差，还是允许这一下轻夹）。
 - 定时任务“so101-independent-review”每 6 小时调用一次 Claude，会消耗额度。已告诉主人：额度紧时可以在桌面应用的“定时任务”里暂停。
 
 ## 5. 不要做
@@ -69,19 +60,19 @@ YouTube 改名做到一半（主人已同意对照表）：5:18 那段（6bsGU5G
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 00:23:37（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 00:34:47（`python tools\handoff.py state`，勿手改）
 
 - git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md
 - 最近提交：
+  - 1d7bff9 12-18 00:23 handoff: YouTube renaming 1 of 3 done, playlist not yet created
   - 50301da 12-18 00:00 Handoff protocol between agents: living HANDOFF.md with fixed sections, generated machine state, and a check
   - becfd29 12-17 23:58 Handoff for the next agent; AGENTS.md points to the rules
   - bf8cfe7 12-17 23:49 Roadmap at the top of PROBLEMS.md with time targets; the reviewer checks it and the motion rules
   - 98b7b6e 12-17 23:47 Rules: hide latency (look and plan while moving); no wrist-camera trips just to look
-  - e3bf2f6 12-17 23:47 Rules: the owner's hard limits on arm motion (two looks per cube, no grab-and-put-back, no staging, no back-and-forth, no steadiness checks)
 - 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 34, 32, 34, 36, 36], "tip_cm": [13.5, -2.6, -0.7]}
 - 运行中：
   - none
-- 面板：{"now": "今天的三段 demo 都拍成了；等上传 YouTube 后改名、建播放列表、写博客", "next": ["YouTube 改名 + 公开播放列表", "博客加一节：三段 demo", "阶段 2：按七条规矩精简提速（见 HANDOFF.md）"], "needs": ["复盘：定演示和测试用的固定光源（关台灯，或者固定一盏灯、拉上窗帘），之后的对比都在这种光下做", "复盘：定先后：先做阶段 2 提速和修盲夹，还是先改 YouTube 标题、写博客（HANDOFF 现在是后者优先，和“先答复意见”的规矩冲突）", "复盘：定一个取舍：去掉轻夹违反不了第 2 条，但如果去掉后三层成功率下降（以前 2/5 对 3/3），是接受变快变差，还是允许这一下轻夹"]}
+- 面板：{"now": "已完成 YouTube 三段 demo 改名与公开播放列表，以及 PersonWeb 中英文博客更新并推送；准备答复复盘意见后进入阶段 2 提速", "next": ["答复 24 条复盘意见（review.py open）", "阶段 2：按七条规矩精简提速（见 HANDOFF.md）", "清理重复代码路径"], "needs": ["复盘：定一个取舍：去掉轻夹违反不了第 2 条，但如果去掉后三层成功率下降（以前 2/5 对 3/3），是接受变快变差，还是允许这一下轻夹"]}
 - 未答复的复盘意见（24 条，`python tools\llm\review.py open`）：
   - F1 [大] 四层叠塔吃掉了一整天，主线目标却没往前走
   - F2 [大] NEW：普通夹取时腕部没找到方块，照样合上去，四次里一次夹空
