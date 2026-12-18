@@ -528,8 +528,11 @@ def tower(colors):
     for under, c in zip(colors, colors[1:]):
         LOCK.touch()                                       # still running: a lock older than 10 minutes counts as stale
         for _ in range(45):
-            if max(send("state").get("temp") or [0]) < 45:
+            st = send("state")
+            if max(st.get("temp") or [0]) < 45:
                 break
+            if C.HELD_MIN < st.get("gripper", 0) < 24:
+                C.ready(); C.place("table", C.look_top("table"), 90, {}); C.ready(); C.cmd("home")
             board.step(f"电机热了，先歇一分钟再放{S.ZH.get(c, c)}"); time.sleep(60)
         ok, said, cubes = move(c, f"on:{under}")
         print(json.dumps({"layer": n + 1, "color": c, "ok": ok, "said": str(said)[:200]}, ensure_ascii=False), file=sys.stderr)
@@ -600,6 +603,9 @@ def main():
         elif cmd == "state":
             r = send("state"); cubes = {}; ok, said = True, f"arm at {r['tip_cm']}, gripper {r['gripper']}"
         elif cmd == "home":
+            st = send("state")
+            if C.HELD_MIN < st.get("gripper", 0) < 24:
+                C.ready(); C.place("table", C.look_top("table"), 90, {})
             send("home"); cubes = {}; ok, said = True, "parked"
         else:
             ok, said, cubes = False, f"unknown command {cmd}", {}

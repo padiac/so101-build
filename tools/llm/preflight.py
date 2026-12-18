@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
 import ledger  # noqa: E402
 
-WARM = 55          # deg C; the server stops the arm at 60, the motors shut down at 70
+WARM = 45          # deg C; AGENTS.md: hot motors must rest from 45 C until under 40 C (server stops at 60)
 
 
 def _post(path, timeout):
