@@ -126,7 +126,7 @@ def look_top(only=None):
                 x, y = g.unproject(u, z0 + SIZE / 2, **cam)[0]
                 pose, score = v.fit_cube(im, c, (x, y, 20), lambda x, y, th, z=z0: g.project(g.cube_corners(x, y, th, SIZE, z), **cam))
             ok = np.hypot(pose[0] - BOWL[0], pose[1] - BOWL[1]) < 13 if inside else (-22 < pose[1] < -2 and 9 < pose[0] < 42 and not (pose[0] < 17 and pose[1] > -9))
-            min_sc = 0.42 if (c == "pink" and inside) else 0.55
+            min_sc = 0.42 if c == "pink" else 0.55
             if ok and score > min_sc:
                 cands.append((score, dict(x=pose[0], y=pose[1], th=pose[2], where="bowl" if inside else "table", px=np.round(u).tolist(), score=round(float(score), 2))))
         if cands:

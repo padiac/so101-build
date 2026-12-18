@@ -36,6 +36,8 @@ There is a black bowl, the table to its right, and six cubes: red, yellow, green
 .\\bot.ps1 stack A,B,C,D         a tower in the bowl, A at the bottom, the tested way (clears the bowl,
                             base at 23.5,10, then one layer at a time). Use it for any tower.
 .\\bot.ps1 stack N               a tower of N cubes the program picks (the easiest ones)
+.\\bot.ps1 all_in                put all cubes from the table into the bowl in one call (use when moving all/remaining cubes into the bowl without a specific colour order)
+.\\bot.ps1 all_out               take all cubes out of the bowl onto the table in one call (use when emptying the bowl without a specific colour order)
 .\\bot.ps1 spread                push the cubes in the bowl apart (helps when they are packed)
 .\\bot.ps1 home                  park the arm
 

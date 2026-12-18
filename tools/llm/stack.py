@@ -125,7 +125,9 @@ def grab(c, yaw, lean, log, color=None):
             if tip(*t_aligned, C.TABLE_Z + HOLD_Z, yaw_aligned, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
                 log.append(("aligned_tilt", f["tilt"], round(yaw_aligned, 1)))
                 yaw, t = yaw_aligned, t_aligned
-        elif abs(f.get("cy", 345) - 345) > 15 or abs(f.get("cx", 400) - 400) > 15:
+                if C.cmd("snap wrist=1", must=False)["result"] == "ok":
+                    f = in_fingers(color)
+        if abs(f.get("cy", 345) - 345) > 15 or abs(f.get("cx", 400) - 400) > 15:
             joints = list(send("state")["joints"].values())
             T = C.kin.forward_kinematics(np.array(joints[:5]))
             p_cube = g.unproject_wrist((f["cx"], f["cy"]), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2]
