@@ -49,16 +49,16 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 02:13:13（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 02:14:25（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M robot.py;  M tools/llm/cubes.py;  M tools/llm/tool.py;  M tools/llm/vision.py
+- git：分支 master；未推送提交 0；未提交改动：M tools/llm/cubes.py
 - 最近提交：
+  - 69a6ff5 12-18 02:13 vision.py, cubes.py, tool.py, robot.py: bowl-rim clearance (z=13-13.5) and generic unknown-object detection/move
   - 5f78e65 12-18 02:04 ui.py, robot.py: remove unused Codex option; cubes.py: safe level-3 dismantle hover_z & lift_z
   - 0077ad2 12-18 02:00 robot.py, ui.py: support switching backend (auto/claude/codex)
   - 17d2065 12-18 01:46 P5, P16: stack 4 verified 4/4 in 181s (2.5x faster), Stage 2 complete
   - c72b1a2 12-18 01:41 P16: exact 2D (cx, cy) wrist-camera centering in grab() before closing
-  - 5311094 12-18 01:36 P16: keep grab & place lean equal (cube level with ground), use travel_lean only for high transit
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [35, 37, 34, 34, 36, 38], "tip_cm": [13.5, -2.5, -0.7]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [35, 37, 34, 34, 36, 38], "tip_cm": [13.4, -2.5, -0.8]}
 - 运行中：
   - none
 - 面板：{"now": "阶段 2 全部达标：all_in 6/6 (143s)、Demo2 6/6 (147s)、stack 4 4/4 (181s)", "next": ["阶段 3：用 robot.py 一句话三任务各连跑 5 次验收", "清理旧训练目录进 archive/"], "needs": []}

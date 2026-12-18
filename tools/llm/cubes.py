@@ -125,7 +125,7 @@ def look_top(only=None):
                     break
                 x, y = g.unproject(u, z0 + SIZE / 2, **cam)[0]
                 pose, score = v.fit_cube(im, c, (x, y, 20), lambda x, y, th, z=z0: g.project(g.cube_corners(x, y, th, SIZE, z), **cam))
-            ok = np.hypot(pose[0] - BOWL[0], pose[1] - BOWL[1]) < 13 if inside else (-22 < pose[1] < -2 and 9 < pose[0] < 42)
+            ok = np.hypot(pose[0] - BOWL[0], pose[1] - BOWL[1]) < 13 if inside else (-22 < pose[1] < -2 and 9 < pose[0] < 42 and not (pose[0] < 17 and pose[1] > -9))
             if ok and score > 0.55:
                 cands.append((score, dict(x=pose[0], y=pose[1], th=pose[2], where="bowl" if inside else "table", px=np.round(u).tolist(), score=round(float(score), 2))))
         if cands:
@@ -138,14 +138,14 @@ def look_objects(known):
     im = cv2.imread(str(OUT / "top.jpg"))
     if im is None:
         return {}
-    reg = np.full(im.shape[:2], 255, np.uint8); reg[:75] = 0; reg[:, :130] = 0; reg[295:, 410:] = 0
+    reg = np.full(im.shape[:2], 255, np.uint8); reg[:75] = 0; reg[:, :130] = 0; reg[320:, 440:] = 0
     cv2.fillPoly(reg, [BOWL_PX.astype(np.int32)], 0)
     known_px = [p["px"] for p in known.values() if p.get("px") is not None]
     out = {}
     for o in v.unknown_objects(im, known_px, reg):
         if not 450 <= o["area"] <= 4500:
             continue
-        x, y = g.unproject(np.array([o["px"]]), TABLE_Z + 1.0, **CAM["top"])[0]
+        x, y = g.unproject(np.array([o["px"]]), TABLE_Z + 0.3, **CAM["top"])[0]
         if 17 < x < 38 and -21 < y < -2:
             out[f"obj{len(out) + 1}"] = {"x": float(x), "y": float(y), "th": float(o["th"]), "where": "table", "area": o["area"], "px": o["px"]}
     return out
@@ -265,7 +265,7 @@ def pick(color, cubes, yaw, log, again=False):
         log["why"] = "wrist not found; refused blind close"
         log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2)
         return False
-    gap = (GAP - SIZE) / 2; t = tip_for(c["x"], c["y"], yaw, gap - 0.1)
+    gap = -0.7 if str(color).startswith("obj") else (GAP - SIZE) / 2; t = tip_for(c["x"], c["y"], yaw, gap - 0.1)
     log["aim"] = [round(float(c["x"]), 2), round(float(c["y"]), 2), round(float(yaw))]
     z_grip = z0 + (0.2 if str(color).startswith("obj") else 1.0)
     squeeze = 3.5 if str(color).startswith("obj") else SQUEEZE
