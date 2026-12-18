@@ -236,15 +236,17 @@ def remember(cubes):
         last = json.loads(LAST.read_text())
     except (OSError, ValueError):
         last = {}
-    puts = own_puts(); covered = {}
+    puts = own_puts(); covered = {}; now = time.time()
     for c, k in puts.items():                              # the arm's own record first, down the whole stack
+        if now - k.get("t", 0) > 600:
+            continue
         while c in cubes or c in covered:
             u = puts.get(c, {}).get("on")
             if not u or u in cubes or u in covered:
                 break
             covered[u] = c; c = u
     for c, q in last.items():
-        if c in cubes or c in covered:
+        if c in cubes or c in covered or now - q.get("t", 0) > 300:
             continue
         # Only a cube that stands a layer up can have one under it: a cube lying on the table covers nothing.
         # (2026-12-17 the arm had just put purple down on the table where yellow had been, and this said
@@ -255,7 +257,6 @@ def remember(cubes):
                 and math.hypot(p["x"] - q["x"], p["y"] - q["y"]) < 3.5 + 1.8 * p["level"]]
         if near:
             covered[c] = min(near)[1]
-    now = time.time()
     for c, p in cubes.items():
         if not c.startswith("_"):
             last[c] = {"x": float(p["x"]), "y": float(p["y"]), "where": p["where"], "level": int(p.get("level", 0)), "t": now}
@@ -527,7 +528,8 @@ def tower(colors):
         ok, said, cubes = move(colors[0], f"at:{TOWER_HOME[0]},{TOWER_HOME[1]}")
         if not ok:
             return False, f"base: {said}", cubes, 0
-        bx, by = TOWER_HOME
+        bp = cubes.get(colors[0], {})
+        bx, by = (bp["x"], bp["y"]) if bp.get("where") == "bowl" else TOWER_HOME
     d = own_puts(); d[colors[0]] = {"x": bx, "y": by, "z0": C.BOWL_Z + S.LAYER, "t": time.time(), "on": None, "checked": True}
     PUT.write_text(json.dumps(d))
     # 3. One layer at a time, resting a hot motor first (owner: overheating must mean a rest, P14/P17).

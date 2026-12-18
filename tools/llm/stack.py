@@ -208,14 +208,13 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None
         return dict(touch=None, held=True)
     z = send("state")["tip_cm"][2]; gap = 0.0
     if touch is not None:
-        tip_keep(*t, z + 0.3, yaw, lean, 8); z = send("state")["tip_cm"][2]
+        tip_keep(*t, z + 0.05, yaw, lean, 8); z = send("state")["tip_cm"][2]
     before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); wframe("3_opened")
     C.cmd("grip pos=34", must=False)
-    away = t + 0.35 * C.unit(yaw)
-    back = away - 5.5 * np.array([t[0] - BASE_X, t[1]]) / np.hypot(t[0] - BASE_X, t[1])
-    for i, (q, v_) in enumerate(((away, 12), (back, 22))):
-        tip_keep(*q, z, yaw, lean, v_); wframe(f"4_back{i}")
-    frame("4_back"); tip(*back, travel, yaw, tl, speed=40, trims=1, must=False); frame("5_up")
+    # P18: lift straight up BEFORE pulling radially back so open jaws never drag or clip an overhanging cube.
+    tip_keep(*t, max(z + 3.0, travel), yaw, lean, 18); wframe("4_up")
+    back = t - 5.5 * np.array([t[0] - BASE_X, t[1]]) / np.hypot(t[0] - BASE_X, t[1])
+    frame("4_back"); tip(*back, max(z + 3.0, travel), yaw, tl, speed=40, trims=1, must=False); frame("5_up")
     return dict(touch=touch, sprang=drop)                                             # how far the arm sprang down on release: it was pressing
 
 
