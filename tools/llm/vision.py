@@ -21,7 +21,7 @@ def mask(im, color):
         # picture's own bright background by 3.5.
         lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
         bright = lab[..., 0] > 120
-        base = float(np.percentile(lab[..., 1][bright], 25)) if bright.any() else 127.0
+        base = float(np.median(lab[..., 1][bright])) if bright.any() else 128.0
         m = cv2.inRange(lab, (110, int(round(base + 3.5)), 121), (255, 150, 138))
         m[cv2.dilate(cv2.inRange(lab, (40, 156, 120), (255, 255, 200)), np.ones((5, 5), np.uint8)) > 0] = 0   # the pale rim of a red cube
         return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
