@@ -568,7 +568,7 @@ def main():
             if len(sys.argv) < 4:
                 ok, said, cubes = False, "usage: tool.py move COLOR DEST", {}
             else:
-                ok, said, cubes = move(sys.argv[2], sys.argv[3])
+                ok, said, cubes = move(sys.argv[2], ",".join(sys.argv[3:]))
         elif cmd in ("all_in", "all_out"):
             src, dst = ("table", "bowl") if cmd == "all_in" else ("bowl", "table")
             cubes = look(); moved, fails = 0, {}
