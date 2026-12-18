@@ -57,6 +57,10 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
 - **At the start of a session:** read the open review findings (`review.py open`) and the latest report in
   `figures/llm/review/`. `tools\llm\reflect.py` (failure reasons by count, cubes "not seen" that were there) is a
   quick extra view, not the review.
+- **Every anomaly is a triage point, not a one-off Q&A.** Whenever a bug, overheat, stall, or surprise appears:
+  1. Decide immediately whether it is an isolated flaw or a systemic class of issues / optimization opportunity.
+  2. When systemic or uncertain, spawn an independent `research` sub-agent to sweep the whole codebase (never stop at patching the one line the owner noticed).
+  3. File or update an issue in `ISSUES.md` and link the commit hash both ways (`P<N>: ...`).
 - **Keep asking what comes next.** See `NEXT.md`.
   - Look at it when the top problems are fixed or parked, and at least once a week.
   - Ask three questions:

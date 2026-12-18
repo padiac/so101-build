@@ -530,19 +530,11 @@ def tower(colors):
         bx, by = TOWER_HOME
     d = own_puts(); d[colors[0]] = {"x": bx, "y": by, "z0": C.BOWL_Z + S.LAYER, "t": time.time(), "on": None, "checked": True}
     PUT.write_text(json.dumps(d))
-    # 3. One layer at a time, resting a hot motor first (owner: overheating must mean a rest, P14).
+    # 3. One layer at a time, resting a hot motor first (owner: overheating must mean a rest, P14/P17).
     n = 1
     for under, c in zip(colors, colors[1:]):
         LOCK.touch()                                       # still running: a lock older than 10 minutes counts as stale
-        for _ in range(45):
-            st = send("state")
-            if max(st.get("temp") or [0]) < 45:
-                break
-            if C.HELD_MIN < st.get("gripper", 0) < 25.5:
-                C.ready(); C.place("table", C.look_top("table"), 90, {})
-            if st.get("tip_cm", [0, 0, 0])[2] > 1:
-                C.ready(); C.safe_home()
-            board.step(f"电机热了，先歇一分钟再放{S.ZH.get(c, c)}"); time.sleep(60)
+        cool_down(S.ZH.get(c, c))
         ok, said, cubes = move(c, f"on:{under}")
         print(json.dumps({"layer": n + 1, "color": c, "ok": ok, "said": str(said)[:200]}, ensure_ascii=False), file=sys.stderr)
         if not ok:
@@ -555,6 +547,21 @@ def tower(colors):
             forget_put(c)
         return False, f"tower collapsed (top {colors[-1]} at level {top.get('level', 0)} in {top.get('where', 'out of sight')})", cubes, top.get("level", 0) + (1 if top.get("where") == "bowl" else 0)
     return True, f"tower of {n}: {', '.join(colors)} from the bottom", cubes, n
+
+
+def cool_down(label=""):
+    """If any motor is >= 45 C (or server cooling latch is on), park with torque off until < 40 C."""
+    for _ in range(60):
+        st = send("state"); mx = max(st.get("temp") or [0])
+        if not st.get("cooling") and mx < 45:
+            break
+        if C.HELD_MIN < st.get("gripper", 0) < 25.5:
+            C.ready(); C.place("table", C.look_top("table"), 90, {})
+        if st.get("tip_cm", [0, 0, 0])[2] > 1 or st.get("torque_on", True):
+            C.ready(); C.safe_home()
+        if mx < 40:
+            break
+        board.step(f"电机热了({mx}°C)，归位卸力冷却到<40°C再继续{label}"); time.sleep(30)
 
 
 def main():
@@ -590,6 +597,7 @@ def main():
                 if not want:
                     break
                 c_pick = want[0]
+                cool_down(S.ZH.get(c_pick, c_pick))
                 ok1, _, cubes = move(c_pick, dst)
                 if ok1:
                     moved += 1
@@ -621,12 +629,13 @@ def main():
         LOCK.unlink(missing_ok=True)
         if rec:
             rec.__exit__(None, None, None)
-    try:
-        s = send("state")
-        if own and not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
-            C.ready(); C.safe_home()
-    except OSError:
-        pass
+        try:
+            s = send("state")
+            if (own or not ok) and not s["frozen"] and cmd not in ("home", "state"):
+                if s["tip_cm"][2] > 1 or C.HELD_MIN < s["gripper"] < 25.5:
+                    C.ready(); C.safe_home()
+        except OSError:
+            pass
     out = {"ok": ok, "said": said, "seconds": round(time.time() - t0), "scene": scene(cubes)}
     if layers is not None:
         out["layers"] = layers

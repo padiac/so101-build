@@ -100,33 +100,40 @@ def main():
         live.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     live.unlink(missing_ok=True); tell(state="thinking")
     print(f"[{model}] {task}", flush=True)
-    with open(LOG / f"{stamp}.jsonl", "w", encoding="utf-8") as log:
-        p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
-                             encoding="utf-8")
-        for line in p.stdout:
-            log.write(line)
-            try:
-                m = json.loads(line)
-            except ValueError:
-                continue
-            for b in (m.get("message") or {}).get("content", []) if isinstance(m.get("message"), dict) else []:
-                if b.get("type") == "text" and b.get("text", "").strip():
-                    tell(said=b["text"].strip().splitlines()[0][:160])
-                if b.get("type") == "text" and goal is None and "GOAL:" in b.get("text", ""):
-                    goal = b["text"].split("GOAL:", 1)[1].strip().splitlines()[0].strip()
-                    print(f"  goal: {goal}", flush=True); tell(goal=goal)
-                if b.get("type") == "tool_use":
-                    what = b["input"].get("command") or b["input"].get("file_path"); calls.append(what)
-                    print(f"  {time.time() - t0:6.0f}s  > {what}", flush=True); tell(state="command", last=what, n=len(calls))
-                elif b.get("type") == "tool_result":
-                    c = b.get("content"); c = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
-                    print(f"           {c[:220]}", flush=True)
-            if m.get("type") == "result":
-                res = m
-                print(f"\n{m.get('result')}\n\n{time.time() - t0:.0f} s, {len(calls)} commands, "
-                      f"model time {m.get('duration_api_ms', 0) / 1000:.0f} s", flush=True)
-        p.wait()
-    live.unlink(missing_ok=True)
+    try:
+        with open(LOG / f"{stamp}.jsonl", "w", encoding="utf-8") as log:
+            p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
+                                 encoding="utf-8")
+            for line in p.stdout:
+                log.write(line)
+                try:
+                    m = json.loads(line)
+                except ValueError:
+                    continue
+                for b in (m.get("message") or {}).get("content", []) if isinstance(m.get("message"), dict) else []:
+                    if b.get("type") == "text" and b.get("text", "").strip():
+                        tell(said=b["text"].strip().splitlines()[0][:160])
+                    if b.get("type") == "text" and goal is None and "GOAL:" in b.get("text", ""):
+                        goal = b["text"].split("GOAL:", 1)[1].strip().splitlines()[0].strip()
+                        print(f"  goal: {goal}", flush=True); tell(goal=goal)
+                    if b.get("type") == "tool_use":
+                        what = b["input"].get("command") or b["input"].get("file_path"); calls.append(what)
+                        print(f"  {time.time() - t0:6.0f}s  > {what}", flush=True); tell(state="command", last=what, n=len(calls))
+                    elif b.get("type") == "tool_result":
+                        c = b.get("content"); c = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
+                        print(f"           {c[:220]}", flush=True)
+                if m.get("type") == "result":
+                    res = m
+                    print(f"\n{m.get('result')}\n\n{time.time() - t0:.0f} s, {len(calls)} commands, "
+                          f"model time {m.get('duration_api_ms', 0) / 1000:.0f} s", flush=True)
+            p.wait()
+    finally:
+        live.unlink(missing_ok=True)
+        try:
+            subprocess.run([sys.executable, str(ROOT / "tools" / "llm" / "tool.py"), "home"],
+                           cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        except Exception:
+            pass
     ledger.record("task_end", ok=None, goal=goal, claim=res.get("result"), commands=calls, seconds=round(time.time() - t0),
                   model_seconds=round((res.get("duration_api_ms") or 0) / 1000, 1), cost=res.get("total_cost_usd"),
                   exit=p.returncode, transcript=f"figures/llm/brain/{stamp}.jsonl")

@@ -35,8 +35,8 @@ def check():
     temp = s.get("temp") or []
     if len(temp) != 6 or any(t is None or t <= 0 for t in temp):
         problems.append(f"not every motor reports a temperature ({temp}): check the motor cable and power")
-    elif max(temp) >= WARM:
-        problems.append(f"a motor is hot ({max(temp)} C, limit {WARM}): let it cool for a few minutes")
+    elif s.get("cooling") or max(temp) >= WARM:
+        problems.append(f"a motor is hot ({max(temp)} C, limit {WARM}, cool to < 40 C): let it cool for a few minutes")
     if s.get("frozen"):                                    # the server refuses everything while stopped
         return _done(t0, problems, facts)
     try:

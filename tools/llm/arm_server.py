@@ -202,8 +202,25 @@ class Arm(threading.Thread):
         self.dev.connect(calibrate=False)
         self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
         self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
+        self.torque_on, self.cooling, self.last_cmd_t = True, False, time.time()
         self.temp = []; self.trim = np.zeros(5); self.traj = None; self.trace = deque(maxlen=HZ * 20); self.late = np.zeros(6); self.lock = threading.Lock()
         self.start()
+
+    def set_torque(self, on):
+        """Enable or disable motor holding torque safely (keeps reads and temp polling alive)."""
+        with self.lock:
+            if self.torque_on == on:
+                return
+            try:
+                if on:
+                    self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
+                    self.late[:] = 0; self.traj = None
+                    self.dev.bus.enable_torque()
+                else:
+                    self.dev.bus.disable_torque()
+                self.torque_on = on
+            except Exception as e:
+                print(f"[torque {on}]", e, flush=True)
 
     def read(self):
         o = self.dev.get_observation()
@@ -273,10 +290,14 @@ class Arm(threading.Thread):
                                 checked = time.time() - 9; print(f"[TEMP] suspect read {self.temp}, again in 1 s", flush=True)
                         else:
                             good = list(self.temp); hot_n = 0
+                            if max(self.temp) >= 45:
+                                self.cooling = True
+                            elif max(self.temp) < 40:
+                                self.cooling = False
                     self.q = self.read()
                     if STOPFILE.exists() and not self.frozen:
                         self.freeze("STOP file")
-                    if not self.frozen:
+                    if not self.frozen and self.torque_on:
                         lim = np.array([self.speed] * 5 + [60.0]) / HZ
                         if self.traj is not None and len(self.traj):
                             self.cmd[:5] = self.traj[0]; self.traj = self.traj[1:]
@@ -293,7 +314,8 @@ class Arm(threading.Thread):
                             i = int(self.late.argmax()); self.late[:] = 0
                             self.freeze(f"{NAMES[i]} stalled: command {self.cmd[i]:.0f}, arm {self.q[i]:.0f}")
                     self.trace.append(np.r_[time.perf_counter(), self.cmd, self.q])
-                    self.dev.send_action({n + ".pos": float(v) for n, v in zip(NAMES, self.cmd)})
+                    if self.torque_on:
+                        self.dev.send_action({n + ".pos": float(v) for n, v in zip(NAMES, self.cmd)})
                 misses = 0
             except Exception as e:
                 misses += 1; print("[bus]", e, flush=True)
@@ -398,17 +420,23 @@ def main():
         return {"joints": {n: round(float(v), 1) for n, v in zip(NAMES, arm.q)},
                 "tip_cm": [round(float(v) * 100, 1) for v in T[:3, 3]],
                 "yaw": round(float(np.degrees(np.arctan2(T[1, 0], T[0, 0]))), 0),
-                "gripper": round(float(arm.q[5]), 1), "temp": arm.temp, "frozen": arm.frozen, "event": arm.event}
+                "gripper": round(float(arm.q[5]), 1), "temp": arm.temp, "frozen": arm.frozen, "event": arm.event,
+                "cooling": arm.cooling, "torque_on": arm.torque_on}
 
     def home():
         rest = REST.copy()
         if 10 < arm.q[5] < 25.5:   # holding or wedged cube: never close to REST[5]=1.0
             rest[5] = max(float(arm.cmd[5]), float(arm.q[5]))
         if np.max(np.abs(arm.q[:5] - rest[:5])) < 3.0 and abs(arm.q[5] - rest[5]) < 3.0:
+            if not (10 < arm.q[5] < 25.5):
+                arm.set_torque(False)
             return
+        arm.set_torque(True)
         g = arm.cmd.copy(); g[1], g[2] = min(g[1], -40), min(max(g[2], 20), 60); g[3] = 80; arm.go(g, 40)
         g[4] = rest[4]; g[5] = rest[5]; arm.go(g, 50)
         arm.go(rest, 40)
+        if not (10 < arm.q[5] < 25.5):
+            arm.set_torque(False)
 
     def handle(path, b):
         r = "ok"
@@ -459,8 +487,8 @@ def main():
         elif path == "/stop":
             arm.freeze("stop command")
         elif path == "/resume":
-            STOPFILE.unlink(missing_ok=True); arm.goal = arm.cmd.copy(); arm.late[:] = 0
-            arm.frozen, arm.event = False, ""
+            STOPFILE.unlink(missing_ok=True); arm.set_torque(True); arm.goal = arm.cmd.copy(); arm.late[:] = 0
+            arm.frozen, arm.event = False, ""; arm.last_cmd_t = time.time()
         elif path == "/quit":
             home(); arm.alive = False; time.sleep(0.2)
             try:
@@ -488,6 +516,12 @@ def main():
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if self.path in ("/tip", "/grip", "/joints", "/home", "/quit"):
                     with moving:
+                        if self.path in ("/tip", "/grip", "/joints"):
+                            arm.last_cmd_t = time.time()
+                            if not arm.frozen:
+                                arm.set_torque(True)
+                        elif self.path == "/home":
+                            arm.last_cmd_t = time.time()
                         res = handle(self.path, body)
                 else:
                     res = handle(self.path, body)
@@ -503,6 +537,21 @@ def main():
         def log_message(self, *x):
             pass
 
+    def idle_park():
+        while arm.alive:
+            time.sleep(10)
+            if arm.torque_on and not arm.frozen and (time.time() - arm.last_cmd_t) > 60:
+                if moving.acquire(blocking=False):
+                    try:
+                        if arm.torque_on and not arm.frozen and (time.time() - arm.last_cmd_t) > 60 and not (10 < arm.q[5] < 25.5):
+                            print("[idle] auto-parking after 60 s idle to cool motors", flush=True)
+                            home()
+                    except Exception as e:
+                        print("[idle]", e, flush=True)
+                    finally:
+                        moving.release()
+
+    threading.Thread(target=idle_park, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", a.http), H)
     print("ready", json.dumps(state()), flush=True)
     srv.serve_forever()
