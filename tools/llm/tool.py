@@ -15,6 +15,7 @@ arm_server.py must be running. Only one command at a time (a lock file enforces 
 import json
 import math
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -488,7 +489,9 @@ def main():
         elif cmd == "move":
             ok, said, cubes = move(sys.argv[2], sys.argv[3])
         elif cmd == "stack":
-            ok, said, cubes, layers = tower(sys.argv[2].split(","))
+            # "stack green,purple,yellow,blue" or "stack green purple yellow blue": the planner wrote the second
+            # at 22:14 and got a tower of one (only "green" was read)
+            ok, said, cubes, layers = tower([c for c in re.split(r"[,\s]+", " ".join(sys.argv[2:])) if c])
         elif cmd == "spread":
             C.stir(); cubes = look(); ok, said = True, "pushed the cubes in the bowl around"
         elif cmd == "state":

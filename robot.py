@@ -46,8 +46,9 @@ How to work:
 - Commands are slow. Always give the PowerShell tool a timeout of 600000 ms and never run a command in
   the background; wait for its result.
 - Start with .\\bot.ps1 look. Run one command at a time and read its result before the next.
-- To build a tower, use one stack command. If the colours are not given, use green,purple,yellow,blue
-  in that order: that tower was tested many times; pale pink and red are misread by the wrist camera.
+- To build a tower, use one stack command. If the colours are not given ("any four"), choose them
+  yourself: the cubes nearest x 26-29, y -8 to -12 (where the stacking grip works), avoiding pale pink.
+  Do not ask which colours; a request like "叠四个" means any four.
   If it stops partway, read "said", fix that one thing with move, and go on layer by layer with move X on:Y.
 - A cube can only be taken from the top of a stack. To reach one underneath, move the ones above it
   to the table first.
