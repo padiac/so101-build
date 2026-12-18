@@ -54,7 +54,8 @@ def step(text):
 def rest(seconds, why):
     """A worn-out servo cannot be replaced mid-project (owner, 2026-12-17: "不要一直干"), so the arm
     rests on a schedule too, not only when a motor is already warm."""
-    step(f"{why}：歇 {seconds // 60} 分钟")
+    # Say until when: "歇 2 分钟" with nothing moving read as stopped for good (owner, 2026-12-17 18:45).
+    step(f"{why}：歇 {seconds // 60} 分钟，{time.strftime('%H:%M', time.localtime(time.time() + seconds))} 接着测（没停，在休息）")
     print("rest", seconds, why, flush=True); time.sleep(seconds)
 
 
