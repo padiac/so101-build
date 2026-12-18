@@ -54,16 +54,16 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 01:35:08（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 01:36:46（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M ISSUES.md;  M tools/llm/arm_server.py;  M tools/llm/cubes.py;  M tools/llm/stack.py;  M tools/llm/tool.py;  M ui.py
+- git：分支 master；未推送提交 0；未提交改动：M tools/llm/stack.py
 - 最近提交：
+  - 8ae64d2 12-18 01:35 P5, P15, P16: Demo 1 143s, Demo 2 147s, light UI 90%, stack 4 centering & collapse guards
   - 3e06b34 12-18 00:57 P5, P15: Stage 2 speedup (17-23s/cube, 0-1 looks), no blind close, pink wrist fix, ISSUES.md
   - aad9a5e 12-18 00:36 handoff: update PersonWeb commit hash (added YouTube thumbnails)
   - 47f43c6 12-18 00:34 handoff: YouTube playlist & PersonWeb blog posts done
   - 1d7bff9 12-18 00:23 handoff: YouTube renaming 1 of 3 done, playlist not yet created
-  - 50301da 12-18 00:00 Handoff protocol between agents: living HANDOFF.md with fixed sections, generated machine state, and a check
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 40, 38, 33, 36, 44], "tip_cm": [13.4, -2.5, -0.8]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 40, 38, 33, 36, 43], "tip_cm": [13.4, -2.5, -0.8]}
 - 运行中：
   - none
 - 面板：{"now": "阶段 2 提速与防盲夹改造完成并已实测（单块 18–24s，0–1 次看）；6 块全部在碗里；已重命名为 ISSUES.md", "next": ["用 robot.py 一句话实测三任务（六块进碗 ≤2.5m、按顺序拿出、碗里三层）", "清理 stack.build / take_down 等死代码与旧目录"], "needs": []}
