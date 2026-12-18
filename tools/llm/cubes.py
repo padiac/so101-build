@@ -253,7 +253,7 @@ def pick(color, cubes, yaw, log, again=False):
     cmd(f"grip pos={GRIP_OPEN}")
     # Conditional close look on first try (F25): yellow/pink, far table (x>28, y<-16), or towers.
     back = 1.5
-    close = bool(again or c.get("level") or color in ("yellow", "pink") or c["x"] > 28 or c["y"] < -16)
+    close = bool(again or c.get("level") or color in ("yellow", "pink") or c["x"] > 28 or c["x"] < 18 or c["y"] < -16)
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
     hover_z = min(z0 + 10.0, max(17.8, z0 + 4.5))
     t_h = time.time()
@@ -268,6 +268,11 @@ def pick(color, cubes, yaw, log, again=False):
         if WRIST["ok"]:
             levels = tuple(range(-min(c.get("level", 0), 2), 2)) if c.get("level") else (0,)
             m = look_wrist(color, (c["x"], c["y"]), z0, list(send("state")["joints"].values()), levels)
+            if m is None and hover_z < 17.0:
+                log["looks"] = log.get("looks", 0) + 1
+                hz2 = min(hover_z + 4.0, 17.8)
+                if move(*hover, hz2, yaw, trims=1, must=False)["result"] == "ok" and cmd("snap wrist=1", must=False)["result"] == "ok":
+                    m = look_wrist(color, None, z0, list(send("state")["joints"].values()), levels)
             if m and m[0]["dlevel"]:
                 z0 += m[0]["dlevel"] * LAYER; log["level_fixed"] = m[0]["dlevel"]
     if m:
@@ -278,6 +283,14 @@ def pick(color, cubes, yaw, log, again=False):
         near = [o for o in opts if abs((o["yaw"] - yaw + 180) % 360 - 180) < 46]
         yaw = (near or opts)[0]["yaw"]; c = {**c, **p}; log["clear"] = round((near or opts)[0]["clear"], 2)
     elif close:
+        try:
+            ref_dir = OUT / "steps" / "refused"; ref_dir.mkdir(parents=True, exist_ok=True)
+            dst = ref_dir / f"{time.strftime('%m%d_%H%M%S')}_{color}_refused_wrist.jpg"
+            if (OUT / "wrist.jpg").exists():
+                dst.write_bytes((OUT / "wrist.jpg").read_bytes())
+                log["refused_photo"] = str(dst.relative_to(OUT.parents[1])).replace("\\", "/")
+        except OSError:
+            pass
         log["wrist"] = "not found"
         log["why"] = "wrist not found; refused blind close"
         log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2)
@@ -374,6 +387,20 @@ def free_spots(where, cubes, held=None, taken=(), keep=None):
                           if (round(x) + dx, round(y) + dy) not in grid] + [6.0]) for x, y in pts])
     others = [np.array([p["x"], p["y"]]) for c, p in cubes.items() if c != held and p.get("where") in ("table", "bowl")] + [np.array(t) for t in taken]
     room = np.min([np.linalg.norm(pts - q, axis=1) for q in others], axis=0) if others else np.full(len(pts), 12.0)
+    if where == "bowl" and keep is None:
+        ring = [(BOWL[0], BOWL[1])] + [(BOWL[0] + 4.5 * math.cos(2 * math.pi * k / 5), BOWL[1] + 4.5 * math.sin(2 * math.pi * k / 5)) for k in range(5)]
+        good = []
+        for rx, ry in ring:
+            d_grid = np.linalg.norm(pts - np.array([rx, ry]), axis=1)
+            j = int(np.argmin(d_grid))
+            if d_grid[j] < 1.5 and room[j] >= 3.8:
+                good.append((room[j], tuple(pts[j])))
+        if good:
+            good.sort(key=lambda t: -t[0])
+            return [p for _, p in good], np.array([r for r, _ in good])
+    if (room >= 3.8).any():
+        ok_idx = np.where(room >= 3.8)[0]
+        pts, edge, room = pts[ok_idx], edge[ok_idx], room[ok_idx]
     score = np.minimum(np.minimum(room, 8.0), 2 * edge + 1) - 0.04 * np.hypot(pts[:, 0] - 3.9, pts[:, 1])
     return [tuple(pts[i]) for i in np.argsort(-score)], room
 

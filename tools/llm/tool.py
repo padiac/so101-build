@@ -534,6 +534,7 @@ def tower(colors):
     n = 1
     for under, c in zip(colors, colors[1:]):
         LOCK.touch()                                       # still running: a lock older than 10 minutes counts as stale
+        S.LEVEL[0] = n
         cool_down(S.ZH.get(c, c))
         ok, said, cubes = move(c, f"on:{under}")
         print(json.dumps({"layer": n + 1, "color": c, "ok": ok, "said": str(said)[:200]}, ensure_ascii=False), file=sys.stderr)
@@ -609,10 +610,13 @@ def main():
             # "stack green,purple,yellow,blue" or "stack green purple yellow blue": the planner wrote the second
             # at 22:14 and got a tower of one (only "green" was read)
             words = [c for c in re.split(r"[,\s]+", " ".join(sys.argv[2:])) if c]
+            want_n = None
             if len(words) == 1 and words[0].isdigit():     # "stack 4": any four, the easiest ones (pick_easiest)
-                words = pick_easiest(int(words[0]))
+                want_n = int(words[0]); words = pick_easiest(want_n)
             if not words:
                 ok, said, cubes = False, "no cubes seen to stack", {}
+            elif want_n is not None and len(words) < want_n:
+                ok, said, cubes = False, f"only {len(words)} cube(s) available ({', '.join(words)}); need {want_n}", recent()
             else:
                 ok, said, cubes, layers = tower(words)
         elif cmd == "spread":
