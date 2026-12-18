@@ -142,7 +142,7 @@ def look_wrist(color, guess, z0, joints, levels=(0,)):
     im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(joints[:5])); best = None
     for h, dl in [(h, dl) for h in v.hulls(im, color, 2500)[:2] for dl in levels]:
         w = np.ones(16)
-        if h[:, 1].max() > 420 or h[:, 0].min() < 4 or h[:, 0].max() > 635 or h[:, 1].min() < 3:
+        if h[:, 1].max() > 420 or h[:, 0].min() < 4 or h[:, 0].max() > 635 or (h[:, 1].min() < 1 and cv2.contourArea(h.astype(np.float32)) < 12000):
             continue
         g0 = guess if guess is not None else g.unproject_wrist(v.centroid(h), z0 + SIZE / 2, CAM["wrist"], T)
         (x, y, th), err = g.locate(h, CAM["wrist"], SIZE, z0 + dl * LAYER, g0, T, w)
@@ -223,7 +223,7 @@ def pick(color, cubes, yaw, log, again=False):
     # Look on the way down only where the top camera is not good enough: towers, the far right of the
     # table, pale pink, or a doubtful outline. Elsewhere the top camera is accurate enough.
     back = 1.5
-    close = bool(again or c.get("level") or c["x"] > 29 or c.get("score", 1) < 0.85)
+    close = bool(again or c.get("level"))
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
     r = move(*hover, z0 + 8.0, yaw, trims=2 if close else 0, must=False) if close else {"result": "ok"}
     if r["result"] != "ok":
@@ -449,61 +449,6 @@ def scan(full=False):
     cmd("home"); wrist_parked(cubes)                       # else a cube beside the base drops off the expected list
     EXPECT_FILE.write_text(json.dumps(sorted(cubes)))      # what a full look finds is what to expect next time
     return cubes, both
-
-
-def run(direction, colors, brain=None, limit=None):
-    """Moves cubes one at a time; returns one record per attempt."""
-    brain = brain or Planner(); src, dst = ("bowl", "table") if direction == "out" else ("table", "bowl")
-    log, t0 = [], time.time()
-    if HELD_MIN < send("state")["gripper"] < 24:           # something left in the fingers from before
-        ready(); place("table", look_top("table"), 90, {})
-    cubes, before = scan(); missing = [c for c in v.COLORS if c not in cubes]
-    if missing:
-        print("not visible anywhere:", missing, flush=True)
-    print("seen:", {c: (p["where"], round(p["x"], 1), round(p["y"], 1)) for c, p in cubes.items()}, flush=True)
-    fails = {}; t0 = time.time()
-    while True:
-        want = [c for c, p in cubes.items() if p["where"] == src and (colors == "all" or c in colors) and fails.get(c, 0) < 3]
-        if limit and len(log) >= limit:
-            break
-        if not want:
-            break
-        t = time.time(); e = dict(brain=brain.name); color, yaw = brain.choose(cubes, want)
-        if color is None:
-            break
-        e["color"], e["think"] = color, round(time.time() - t, 1)
-        ok = pick(color, cubes, yaw, e)
-        if ok:
-            cubes[color] = place(dst, cubes, yaw, e, held=color)
-        else:
-            fails[color] = fails.get(color, 0) + 1
-        if src == "table" or not ok:
-            move(*READY) if src == "bowl" else move(*ASIDE, must=False)
-        bad = [] if ok else cubes[color].get("bad", [])
-        if src == "bowl":
-            cmd("home")                                    # from the rest pose one photo shows both sides
-        seen = look_top(src)
-        e["ok"] = bool(ok and color not in seen)
-        for c in [c for c, p in cubes.items() if p["where"] == src]:
-            del cubes[c]
-        if color in seen and bad:
-            seen[color]["bad"] = bad
-        cubes.update({c: p for c, p in seen.items() if not (c == color and e["ok"])})
-        e["sec"] = round(time.time() - t, 1); log.append(e); print(json.dumps(e), flush=True)
-    total = time.time() - t0; cubes, after = scan()
-    for e in log:                                          # leaving the source is not enough: is it where it should be?
-        at = cubes.get(e["color"], {}).get("where", "not visible")
-        if e["ok"] and at != dst:
-            e["ok"], e["why"] = False, f"ended up: {at}"; print(f"{e['color']}: {e['why']}", flush=True)
-    stamp = time.strftime("%m%d_%H%M%S"); (OUT / "runs").mkdir(exist_ok=True)
-    cv2.imwrite(str(OUT / "runs" / f"{stamp}_{brain.name}_{direction}.jpg"), np.hstack([before, after])); left = [c for c, p in cubes.items() if p["where"] == src and (colors == "all" or c in colors)]
-    print(f"{sum(e['ok'] for e in log)} moved in {total:.0f} s, {len(log)} attempts, still in {src}: {left or 'none'}", flush=True)
-    for e in log:
-        ledger.record("grasp", skill=f"cubes {direction}", color=e.get("color"), ok=bool(e.get("ok")), why=e.get("why"),
-                      sec=e.get("sec"), dest=dst, detail={k: x for k, x in e.items() if k not in ("color", "ok", "why", "sec")})
-    with open(OUT / "runs.jsonl", "a") as f:
-        f.write(json.dumps(dict(when=time.strftime("%F %T"), cmd=f"{direction} {colors}", stamp=stamp, wrist=WRIST["ok"], brain=brain.name, total=round(total, 1), left=left, log=log)) + "\n")
-    return log, left
 
 
 def stir(times=3, seed=None):

@@ -115,8 +115,8 @@ BASE_X = 3.9
 def ik_fast(x, y, z, yaw, leans):
     Q, K, tree = seed_table(); pan = -np.degrees(np.arctan2(y, x - BASE_X)); r = np.hypot(x - BASE_X, y)
     for lean in leans:
-        d, ks = tree.query([r, z, lean * 0.15], k=3)
-        if d[0] > 2.5:                                     # no pose in the table comes near: not reachable at this lean
+        d, ks = tree.query([r, z, lean * 0.15], k=5)
+        if d[0] > 4.0:                                     # no pose in the table comes near: not reachable at this lean
             continue
         for k in ks:
             s = Q[k].copy(); s[0] = pan; s[4] = (yaw - pan - 180 + 180) % 360 - 180 - 0.0
@@ -136,7 +136,7 @@ def ik(x, y, z, yaw, q0, leans=(0, 6, 12, 20, 28, 36, -8)):
         return q, lean
     best = None
     for lean in leans:
-        for roll, bend in [(r, b) for b in (None, (10, 0), (45, -45), (-20, 20), (-57, 50)) for r in (q0[4], -90, -130, -50, 0, 40)]:
+        for roll, bend in [(r, b) for b in (None, (10, 0), (-20, 20)) for r in (q0[4], -90, 0)]:
             if best and bend:
                 break                                       # the folded rest pose is a poor start, hence the others
             s = np.array(q0[:5], float); s[4] = roll

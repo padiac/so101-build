@@ -11,25 +11,24 @@
 
 ## 2. 正在做
 
-已完成全部 24 条复盘意见答复、`PROBLEMS.md` 重命名为 `ISSUES.md`（GitHub Issues 风格），以及阶段 2 提速与防盲夹核心代码改造并实测；手臂已停放，6 块方块均在碗里，没有命令在跑。
+已完成阶段 2 搬运提速（Demo 1 `all_in` **6/6、143 秒**，中位 **~18.7 秒/块**，`0–1` 次看；Demo 2 按顺序拿出 **6/6、147 秒**）、`stack 3` **3/3 一次成（213 秒）**、控制台 `ui.py` 改为浅色风格 + 90% 字体并重启、清理 `stack.py`/`cubes.py` 死代码，以及修复 `stack 4` 的 5 处问题（待夹爪电机从 `44 °C` 降至 `< 40 °C` 后实测 `stack 4`）。手臂已停放，没有命令在跑。
 - 已完成的三段 demo 与公开播放列表 `SO-101 × Claude: Robot Arm Control Without Training`（顺序 1、2、3）：
-  1. 「把桌上所有方块都放进碗里」6/6，5:21：`SO-101 + Claude: Put All the Cubes in the Bowl | One Sentence, No Training`（`https://youtu.be/6bsGU5G-VnQ`）
-  2. 「按 红、黄、蓝、绿、紫、粉 的顺序，把方块一块一块从碗里拿到桌上」6/6 一次成，4:37：`SO-101 + Claude: Take the Cubes Out in Colour Order | One Sentence, No Training`（`https://youtu.be/ZC3wrjq8czQ`）
-  3. 「在碗里随便叠四个方块」一条 `stack 4`，四层（下到上红、绿、蓝、紫），7:34：`SO-101 + Claude: Stack a Four-Cube Tower | One Sentence, No Training`（`https://youtu.be/KLBxVvSpIFY`），照片 `figures/llm/demo3_tower4_1217_retake.jpg`（figures 不进 git）。
-- `PersonWeb` 博客（`e:\Repo\PersonWeb\PersonWeb`，最新提交 `cd8e100`）已在三篇机器人文章里嵌入 16:9 可直接播放的 YouTube `<iframe>` 并推送。
-- 阶段 2 核心改造与真机实测（`P5`、`P15`）：
-  - `arm_server.py` 停放时跳过 `home()`；`tool.py` 去掉 `staging`、每步间的 `ready`/`home`/全盘重看，改为放置后局部刷新无遮挡半区（`_refresh_after_move`，并保留 `covered`）且单条指令在 `SO101_RUN` 内不归位；`stack.py` 去掉轻夹校准 `centre()` 与放后悬停复核并加入 `tilt>8°` 对齐；`cubes.py` 禁止 `close=True` 且腕部未找到时盲夹，并修复 `look_wrist`（`y<=420`、`levels` 向下兼容、`err<22`）及 `vision.py` 粉色背景取第 25 百分位；`attempts.py` 新增 `looks` 与 `phase_s` 列。
-  - 真机 `all_in` 实测：单块 `total_s` 降至 **17.3–22.8 s**（`looks`: 0–1），`pink` 单测一次进碗。
+  1. `https://youtu.be/6bsGU5G-VnQ`（Put All the Cubes in the Bowl）
+  2. `https://youtu.be/ZC3wrjq8czQ`（Take the Cubes Out in Colour Order）
+  3. `https://youtu.be/KLBxVvSpIFY`（Stack a Four-Cube Tower）
+- `PersonWeb` 博客（`e:\Repo\PersonWeb\PersonWeb`，提交 `cd8e100`）已嵌入 16:9 YouTube `<iframe>` 并推送。
+- 本轮新增修复（`stack.py` / `tool.py` / `arm_server.py` / `cubes.py` / `vision.py`）：
+  - `arm_server.py` 放宽 `ik_fast`（`k=5, d<=4.0`）并精简兜底搜索，消除了边缘 53 秒卡顿；
+  - `cubes.py` 仅对塔上/重抓触发 `close_look`，修复 `look_wrist` 边缘裁剪（`y_max<=420`、`y_min` 大轮廓豁免、`err<22`、`levels` 向下兼容）；
+  - `stack.py` 第 4 层用 `put_lean>=30°` + `travel=z+4.2`、`touch<-0.25` 拒放、`grab()` 按 `0_before_close` 的 `cy` 居中微调、抓起后顺带 `look_top("bowl")` 检查塌塔；
+  - `tool.py` 修复未移动底座时 `own_puts` 误记 `TOWER_HOME` 的 bug、仅清理阻挡塔位的方块、结尾 `look()` 实景核验。
 
 ## 3. 接下来
 
-1. **用 `robot.py` 一句话重跑三任务，补全阶段 2 整件验收数据。**
-   - 「把桌上所有方块都放进碗里」（目标 ≤ 2.5 分钟）；
-   - 「按 红、黄、蓝、绿、紫、粉 的顺序，把方块一块一块从碗里拿到桌上」；
-   - 「在碗里叠三个方块」（验证去掉轻夹 + `tilt>8°` 对齐后的三层成功率）。
-   完成标准：`figures/ledger/attempts.sqlite` 与 `ISSUES.md` 任务表更新达标。
-2. **清理仓库死代码与旧目录。** 删掉 `stack.py` 中未用的旧 `build()` / `take_down()` / `parked_view()`、`cubes.py` 中旧 `run()`、死脚本，旧训练目录移进 `archive/`；重启一次 `ui.py` 使 `Issues（ISSUES.md）` 与新按钮生效。
-   完成标准：一件事只剩一条代码路径，文档和代码一致。
+1. **等夹爪电机降温至 `< 40 °C` 后，实测 `tool.py stack 4`**（验证居中微调、底座实测坐标、防塌塔中止与 `put_lean>=30°`）。
+   完成标准：`tool.py stack 4` 返回 `ok: true, layers: 4` 且结尾 `look()` 确认四层塔站立。
+2. **用 `robot.py` 一句话连跑三任务验收**（Claude CLI 额度在 `01:20` 重置后可测）。
+   完成标准：`ISSUES.md` 任务表全部达标，更新并推送。
 
 ## 4. 等主人
 
@@ -55,16 +54,16 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 00:57:06（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 01:35:08（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M AGENTS.md;  M CLAUDE.md;  M HANDOFF.md; RM PROBLEMS.md -> ISSUES.md;  M NEXT.md;  M tools/llm/arm_server.py;  M tools/llm/attempts.py;  M tools/llm/board.py;  M tools/llm/clip.py;  M tools/llm/cubes.py;  M tools/llm/reflect.py;  M tools/llm/retention.py;  M tools/llm/review.py;  M tools/llm/reviewer.md;  M tools/llm/stack.py;  M tools/llm/tool.py;  M tools/llm/vision.py;  M ui.py
+- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M ISSUES.md;  M tools/llm/arm_server.py;  M tools/llm/cubes.py;  M tools/llm/stack.py;  M tools/llm/tool.py;  M ui.py
 - 最近提交：
+  - 3e06b34 12-18 00:57 P5, P15: Stage 2 speedup (17-23s/cube, 0-1 looks), no blind close, pink wrist fix, ISSUES.md
   - aad9a5e 12-18 00:36 handoff: update PersonWeb commit hash (added YouTube thumbnails)
   - 47f43c6 12-18 00:34 handoff: YouTube playlist & PersonWeb blog posts done
   - 1d7bff9 12-18 00:23 handoff: YouTube renaming 1 of 3 done, playlist not yet created
   - 50301da 12-18 00:00 Handoff protocol between agents: living HANDOFF.md with fixed sections, generated machine state, and a check
-  - becfd29 12-17 23:58 Handoff for the next agent; AGENTS.md points to the rules
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 37, 35, 34, 36, 38], "tip_cm": [13.4, -2.5, -0.8]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 40, 38, 33, 36, 44], "tip_cm": [13.4, -2.5, -0.8]}
 - 运行中：
   - none
 - 面板：{"now": "阶段 2 提速与防盲夹改造完成并已实测（单块 18–24s，0–1 次看）；6 块全部在碗里；已重命名为 ISSUES.md", "next": ["用 robot.py 一句话实测三任务（六块进碗 ≤2.5m、按顺序拿出、碗里三层）", "清理 stack.build / take_down 等死代码与旧目录"], "needs": []}

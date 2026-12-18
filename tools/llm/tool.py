@@ -467,23 +467,30 @@ def tower(colors):
     tests (tower_trials.py) alike. The demo of 2026-12-17 21:46 took an older builder that had not had the day's
     fixes: base elsewhere, one layer, then two failures. Returns (ok, said, cubes, layers)."""
     cubes = look()
-    # 1. Clear the bowl from the top down. The next cube needed goes where the stacking grip works, the rest
-    #    aside, so that area stays free for them to be carried in one at a time (three at once did not fit).
+    for c in list(own_puts()):
+        if c in cubes and not cubes[c].get("level"):
+            forget_put(c)
+    # 1. Clear only cubes needed for the tower or within 7.5 cm of TOWER_HOME (not the whole bowl).
     for _ in range(8):
-        up = sorted([c for c, p in cubes.items() if not c.startswith("_") and p["where"] == "bowl" and c != colors[0]],
+        up = sorted([c for c, p in cubes.items() if not c.startswith("_") and p["where"] == "bowl" and c != colors[0]
+                     and (c in colors[1:] or math.hypot(p["x"] - TOWER_HOME[0], p["y"] - TOWER_HOME[1]) < 7.5)],
                     key=lambda c: -cubes[c].get("level", 0))
         if not up:
             break
         ok, said, cubes = move(up[0], "table" if len(colors) > 1 and up[0] == colors[1] else "aside")
         if not ok:
             return False, f"could not clear the bowl: {said}", cubes, 0
-    # 2. The base at TOWER_HOME, squared: each round of tests pushed it a little, and 3 cm off a layer fell.
+    # 2. The base at TOWER_HOME, squared: record it in own_puts so layer 2 skips measure_top (CLAUDE.md rule 7).
     b = cubes.get(colors[0])
+    bx, by = (b["x"], b["y"]) if b else TOWER_HOME
     if not b or b["where"] != "bowl" or math.hypot(b["x"] - TOWER_HOME[0], b["y"] - TOWER_HOME[1]) > 2.0:
         board.step(f"把底座{S.ZH.get(colors[0], colors[0])}放到碗里固定的位置")
         ok, said, cubes = move(colors[0], f"at:{TOWER_HOME[0]},{TOWER_HOME[1]}")
         if not ok:
             return False, f"base: {said}", cubes, 0
+        bx, by = TOWER_HOME
+    d = own_puts(); d[colors[0]] = {"x": bx, "y": by, "z0": C.BOWL_Z + S.LAYER, "t": time.time(), "on": None, "checked": True}
+    PUT.write_text(json.dumps(d))
     # 3. One layer at a time, resting a hot motor first (owner: overheating must mean a rest, P14).
     n = 1
     for under, c in zip(colors, colors[1:]):
@@ -497,6 +504,12 @@ def tower(colors):
         if not ok:
             return False, f"tower of {n}, then {said}", cubes, n
         n += 1
+    C.ready(); C.cmd("home"); cubes = look()
+    top = cubes.get(colors[-1], {})
+    if top.get("where") != "bowl" or top.get("level", 0) < len(colors) - 1:
+        for c in colors:
+            forget_put(c)
+        return False, f"tower collapsed (top {colors[-1]} at level {top.get('level', 0)} in {top.get('where', 'out of sight')})", cubes, top.get("level", 0) + (1 if top.get("where") == "bowl" else 0)
     return True, f"tower of {n}: {', '.join(colors)} from the bottom", cubes, n
 
 
