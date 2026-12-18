@@ -393,7 +393,8 @@ function tick(){fetch('/status').then(r=>r.json()).then(s=>{
  const a=s.arm,st=document.getElementById('state'),bn=document.getElementById('banner');
  if(!a){st.textContent='控制服务没连上';bn.style.display='block';bn.textContent='控制服务没有运行。关掉这个页面，重新双击「控制台.cmd」。'}
  else{const tm=(a.temp||[]).length?` · 电机最高 ${Math.max(...a.temp)}°C`:'';
-  st.textContent=(s.busy?`正在做：${s.title}（${s.seconds}s）`:'空闲')+` · 夹爪 ${a.gripper}`+tm;
+  const V=window.LIVE||{};   // commands from a test script run outside this page count too, and so do its rests
+  st.textContent=(s.busy?`正在做：${s.title}（${s.seconds}s）`:V.command?`在执行：${V.command.say}`:V.rest?`休息中，${V.rest.until} 接着测`:'空闲')+` · 夹爪 ${a.gripper}`+tm;
   if(a.frozen){bn.style.display='block';bn.textContent='机械臂已停住：'+a.event+'。检查没问题后点「停止后恢复」。'}else bn.style.display='none'}
  const L=document.getElementById('log');const atEnd=L.scrollTop+L.clientHeight>=L.scrollHeight-20;
  L.textContent=s.lines.length?s.lines.join('\\n'):'（还没有任务）';if(atEnd)L.scrollTop=L.scrollHeight;
@@ -405,7 +406,7 @@ const tile=(lab,k,n,lo,hi)=>{const p=n?Math.round(100*k/n):0;return `<div class=
  `<div class="bar">`+(n?`<i class="rng" style="left:${100*lo}%;width:${100*(hi-lo)}%"></i>`:'')+`<i class="val" style="width:${p}%"></i></div></div>`};
 function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
  const a=b.agenda||{};document.getElementById('now').textContent=a.now||'（没写）';
- const L=b.live||{},C=L.command,M=L.llm;let h='';
+ const L=b.live||{},C=L.command,M=L.llm;let h='';window.LIVE=L;
  if(M)h+=`<div>语言模型在做：${M.task||''}<span class="mut">（${M.seconds}s，已发 ${M.n||0} 条命令）</span></div>`+(M.goal?`<div class="mut">目标：${M.goal}</div>`:'')+(M.said&&!C?`<div class="mut">刚说：${M.said}</div>`:'');
  if(C)h+=`<div>手臂在执行：${C.say}<span class="mut">（${C.seconds}s · ${C.cmd}）</span></div>`;
  else if(L.rest)h+=`<div>⏸ 休息中（没停）：${L.rest.why}</div><div class="mut">${L.rest.until} 接着测，还剩约 ${L.rest.left} 分钟</div>`;
