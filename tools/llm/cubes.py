@@ -133,6 +133,24 @@ def look_top(only=None):
     return found if only is None else {c: p for c, p in found.items() if p["where"] == only}
 
 
+def look_objects(known):
+    """Non-cube foreground objects on the reachable right table (e.g. a stone, eraser)."""
+    im = cv2.imread(str(OUT / "top.jpg"))
+    if im is None:
+        return {}
+    reg = np.full(im.shape[:2], 255, np.uint8); reg[:75] = 0; reg[:, :130] = 0; reg[295:, 410:] = 0
+    cv2.fillPoly(reg, [BOWL_PX.astype(np.int32)], 0)
+    known_px = [p["px"] for p in known.values() if p.get("px") is not None]
+    out = {}
+    for o in v.unknown_objects(im, known_px, reg):
+        if not 450 <= o["area"] <= 4500:
+            continue
+        x, y = g.unproject(np.array([o["px"]]), TABLE_Z + 1.0, **CAM["top"])[0]
+        if 17 < x < 38 and -21 < y < -2:
+            out[f"obj{len(out) + 1}"] = {"x": float(x), "y": float(y), "th": float(o["th"]), "where": "table", "area": o["area"], "px": o["px"]}
+    return out
+
+
 BOWL_PX = np.array([[207, 190], [268, 128], [360, 119], [436, 164], [457, 250], [403, 332], [292, 348], [213, 283]], np.float32)
 
 
@@ -249,11 +267,13 @@ def pick(color, cubes, yaw, log, again=False):
         return False
     gap = (GAP - SIZE) / 2; t = tip_for(c["x"], c["y"], yaw, gap - 0.1)
     log["aim"] = [round(float(c["x"]), 2), round(float(c["y"]), 2), round(float(yaw))]
-    for z, s in ((z0 + 5.2, FAST), (z0 + 1.0, SLOW)):
+    z_grip = z0 + (0.2 if str(color).startswith("obj") else 1.0)
+    squeeze = 3.5 if str(color).startswith("obj") else SQUEEZE
+    for z, s in ((z0 + 5.2, FAST), (z_grip, SLOW)):
         r = move(*t, z, yaw, speed=s, trims=3 if z < 3 else 1, must=False)
         if r["result"] != "ok":
             log["why"] = r["result"]; log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2); return False
-    r = cmd(f"grip soft={SQUEEZE}")
+    r = cmd(f"grip soft={squeeze}")
     if r["gripper"] > DIAGONAL:                            # caught across the corners: turn 45 degrees and close again
         log["diagonal"] = r["gripper"]; move(*t, z0 + 2.4, yaw, speed=SLOW, must=False); cmd("grip pos=31")
         for turn in (45, -45):
@@ -262,16 +282,17 @@ def pick(color, cubes, yaw, log, again=False):
                 yaw += turn; break
         r = cmd(f"grip soft={SQUEEZE}")
     tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
-    lift_z = max(9.5, z0 + 4.5)
-    r = move(tip[0], tip[1], lift_z, yaw, must=False)
+    lift_z = max(13.0, z0 + 4.5)
+    r = move(tip[0], tip[1], lift_z, yaw, speed=55, must=False)
     log["grip"] = r["gripper"]
     log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2)
-    if HELD_MIN < r["gripper"] < 15.5 and WRIST["ok"] and not still_held(color, tip, yaw, log):
+    held_min = 3.5 if str(color).startswith("obj") else HELD_MIN
+    if held_min < r["gripper"] < 15.5 and not str(color).startswith("obj") and WRIST["ok"] and not still_held(color, tip, yaw, log):
         move(tip[0], tip[1], z0 + 2.0, yaw, speed=SLOW, must=False); cmd(f"grip pos={GRIP_OPEN}")
         move(tip[0], tip[1], lift_z, yaw, must=False); return False
-    if r["gripper"] > HELD_MIN:
+    if r["gripper"] > held_min:
         return True
-    if not close and not again and WRIST["ok"] and r["result"] == "ok":
+    if not close and not again and not str(color).startswith("obj") and WRIST["ok"] and r["result"] == "ok":
         log["missed_first"] = {k: log.pop(k) for k in ("load", "alarm", "grip") if k in log}
         return pick(color, cubes, yaw, log, again=True)
     return False
@@ -348,16 +369,16 @@ def place(where, cubes, yaw, log, held=None, keep=None, at=None):
         if not order:
             break
         s = order[0]; yaw = yaws[k] if at is not None else 90; t = tip_for(*s, yaw)
-        if (at is not None and not wrist_ok(*t, yaw)) or move(*t, 12, yaw, must=False)["result"] != "ok":
+        if (at is not None and not wrist_ok(*t, yaw)) or move(*t, 13.5, yaw, speed=55, must=False)["result"] != "ok":
             taken.append(s); continue
         move(*t, z0 + DROP[where] + 1.5, yaw, speed=40, trims=2, must=False)
         want = z0 + DROP[where]; r = move(*t, want, yaw, speed=15, trims=0, must=False)
         if r["result"] == "ok" and r["tip_cm"][2] - want > 0.9:      # resting on something
-            log.setdefault("touched", []).append(s); taken.append(s); move(*t, 12, yaw, must=False)
+            log.setdefault("touched", []).append(s); taken.append(s); move(*t, 13.5, yaw, speed=55, must=False)
             if at is not None:
                 raise ArmError(f"something is already at {tuple(round(q, 1) for q in s)}")
             continue
-        let_go(log); move(*t, 11, yaw, must=False); log["spot"] = [round(float(s[0]), 1), round(float(s[1]), 1)]
+        let_go(log); move(*t, 13.0, yaw, speed=55, must=False); log["spot"] = [round(float(s[0]), 1), round(float(s[1]), 1)]
         return dict(x=float(s[0]), y=float(s[1]), th=yaw % 90, where=where)
     raise ArmError("no free spot found")
 

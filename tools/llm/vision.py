@@ -25,12 +25,45 @@ def mask(im, color):
         m = cv2.inRange(lab, (110, int(round(base + 3.5)), 121), (255, 150, 138))
         m[cv2.dilate(cv2.inRange(lab, (40, 156, 120), (255, 255, 200)), np.ones((5, 5), np.uint8)) > 0] = 0   # the pale rim of a red cube
         return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    if color not in COLORS:
+        lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
+        return ((lab[..., 0] < 172) | (np.abs(lab[..., 1].astype(int) - 128) > 12)).astype(np.uint8) * 255
     h = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)
     ranges, s, v = COLORS[color]
     m = np.zeros(h.shape[:2], np.uint8)
     for a, b in ranges:
         m |= cv2.inRange(h, (a, s, v), (b, 255, 255))
     return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+
+
+def unknown_objects(im, known_px=(), region=None, min_area=400):
+    """Find non-cube foreground objects on the white table (e.g. a stone, eraser, cap).
+    Masks out the white background, known cube positions, and small black tape marks."""
+    lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
+    bright = lab[..., 0] > 180
+    bg_l = float(np.median(lab[..., 0][bright])) if bright.any() else 210.0
+    # Foreground = clearly darker than white table OR clearly coloured
+    fg = ((lab[..., 0] < min(172, bg_l - 32)) | (np.abs(lab[..., 1].astype(int) - 128) > 12) |
+          (np.abs(lab[..., 2].astype(int) - 128) > 14)).astype(np.uint8) * 255
+    if region is not None:
+        fg &= region
+    for c in COLORS:
+        fg[cv2.dilate(mask(im, c), np.ones((15, 15), np.uint8)) > 0] = 0
+    for px in known_px:
+        cv2.circle(fg, (int(px[0]), int(px[1])), 36, 0, -1)
+    fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    cs, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    out = []
+    for c in cs:
+        area = cv2.contourArea(c)
+        if area < min_area:
+            continue
+        (cx, cy), (w, h), ang = cv2.minAreaRect(c.astype(np.float32))
+        # Gripper closes along yaw: align across the narrower dimension of the object
+        th = ang if w <= h else ang + 90
+        out.append({"px": [float(cx), float(cy)], "area": int(area), "th": float(th % 180)})
+    return sorted(out, key=lambda o: -o["area"])
 
 
 def hulls(im, color, min_area=250, region=None):

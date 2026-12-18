@@ -30,7 +30,7 @@ There is a black bowl, the table to its right, and six cubes: red, yellow, green
                             "level" if it sits on other cubes (1 = on one cube). Cubes hidden under
                             others are not listed. Also writes figures/llm/look.jpg.
 .\\bot.ps1 move COLOUR table     onto the table (from the bowl, or off the top of a stack)
-.\\bot.ps1 move COLOUR bowl      into the bowl
+.\\bot.ps1 move COLOUR bowl      into the bowl (also works for any non-cube item listed in "objects", e.g. move obj1 bowl)
 .\\bot.ps1 move COLOUR on:OTHER  on top of OTHER. COLOUR must be on the table first. Towers are built in the bowl: if OTHER is on the table it is carried into the bowl first.
 .\\bot.ps1 move COLOUR at:X,Y    onto that spot (cm); in the bowl it is squared to the arm
 .\\bot.ps1 stack A,B,C,D         a tower in the bowl, A at the bottom, the tested way (clears the bowl,

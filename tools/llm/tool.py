@@ -207,8 +207,9 @@ def look():
         except Exception as e:                             # a check that fails must not cost the look
             covered[c] = {"under": o, "seen": None, "error": str(e)[:80]}
     annotate(img, cubes); C.cmd("home")
+    objs = C.look_objects(cubes)
     keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items() if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in cubes.items()}
-    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep, "covered": covered}))
+    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep, "covered": covered, "objects": objs}))
     return cubes
 
 
@@ -329,9 +330,31 @@ def _refresh_after_move(cubes, color, dest, placed=None):
     return after
 
 
+def recent_objects():
+    try:
+        d = json.loads(SEEN.read_text())
+        return d.get("objects") or {}
+    except (OSError, ValueError):
+        return {}
+
+
 def move(color, dest):
     t_move = time.time(); cubes = recent(); log = {}
     if color not in cubes:
+        objs = recent_objects()
+        if color in objs or (color in ("object", "obj", "stone") and "obj1" in objs):
+            key = color if color in objs else "obj1"
+            obj = objs[key]
+            o = C.grasp_options(obj, [p for p in cubes.values() if p["where"] == "table"])
+            yaw = o[0]["yaw"] if o else obj["th"]
+            if not C.pick(key, {key: obj}, yaw, log):
+                return False, f"could not pick up {key}: {log}", cubes
+            C.place(dest, cubes, 90, log, held=key)
+            after = _refresh_after_move(cubes, key, dest, placed=None)
+            rem = C.look_objects(after)
+            still = any(math.hypot(v["x"] - obj["x"], v["y"] - obj["y"]) < 3.0 for v in rem.values())
+            ok = (dest != "bowl") or not still
+            return ok, f"{key} moved to the {dest}" if ok else f"{key} slipped and is still on the table", after
         return False, f"{color} not seen", cubes
     c = cubes[color]
     if dest == c["where"] and not c.get("level"):
@@ -585,6 +608,8 @@ def main():
         if d["t"] >= t0 and d.get("covered"):
             out["covered"] = {c: f"under {v['under']}, " + ("its edge seen below it" if (v.get("seen") or 0) >= SEEN_UNDER
                                   else "remembered, not seen") for c, v in d["covered"].items()}
+        if d.get("objects"):
+            out["objects"] = {k: {"where": v["where"], "x": round(v["x"], 1), "y": round(v["y"], 1)} for k, v in d["objects"].items()}
     except (OSError, ValueError, KeyError):
         pass
     # covered: so that a look back (reflect.py) can tell a buried cube from one that was not seen
