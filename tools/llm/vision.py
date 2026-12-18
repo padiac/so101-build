@@ -20,7 +20,9 @@ def mask(im, color):
         # where a fixed threshold took the whole table for pink). So: redder than this
         # picture's own bright background by 3.5.
         lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
-        bright = lab[..., 0] > 120
+        bright = (lab[..., 0] > 160) & (np.abs(lab[..., 2].astype(int) - 128) < 10)
+        if not bright.any():
+            bright = lab[..., 0] > 120
         base = float(np.median(lab[..., 1][bright])) if bright.any() else 128.0
         m = cv2.inRange(lab, (110, int(round(base + 3.5)), 121), (255, 150, 138))
         m[cv2.dilate(cv2.inRange(lab, (40, 156, 120), (255, 255, 200)), np.ones((5, 5), np.uint8)) > 0] = 0   # the pale rim of a red cube

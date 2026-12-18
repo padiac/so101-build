@@ -206,11 +206,21 @@ class Planner:
 
 def let_go(log):
     """Open past the width being held and check that it happened. A cube held
-    across its corners reads 24; a fixed opening of 22 never released it."""
-    held = send("state")["gripper"]; r = cmd(f"grip pos={min(max(22, held + 5), 40):.1f}")
+    across its corners reads 24; open wide enough to clear corners and ? bumps."""
+    held = send("state")["gripper"]; r = cmd(f"grip pos={min(max(28, held + 8), 38):.1f}")
     log["opened"] = [held, r["gripper"]]
     if r["gripper"] < held + 3:
         raise ArmError(f"gripper did not open: {held} -> {r['gripper']}")
+
+
+def safe_home():
+    """Park at home, never leaving a cube wedged or held in the gripper."""
+    st = send("state")
+    if HELD_MIN < st.get("gripper", 0) < 25.5:
+        cmd("grip pos=34", must=False)
+        if HELD_MIN < send("state").get("gripper", 0) < 25.5:
+            ready(); place("table", look_top("table"), 90, {})
+    cmd("home")
 
 
 def held_area(color):
@@ -245,7 +255,7 @@ def pick(color, cubes, yaw, log, again=False):
     back = 1.5
     close = bool(again or c.get("level") or color in ("yellow", "pink") or c["x"] > 28 or c["y"] < -16)
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
-    hover_z = min(z0 + 8.0, max(17.8, z0 + 4.5))
+    hover_z = min(z0 + 10.0, max(17.8, z0 + 4.5))
     t_h = time.time()
     r = move(*hover, hover_z, yaw, trims=2 if close else 0, must=False) if close else {"result": "ok"}
     ps["hover_s"] = round(time.time() - t_h, 2)
@@ -393,7 +403,14 @@ def place(where, cubes, yaw, log, held=None, keep=None, at=None):
             if at is not None:
                 raise ArmError(f"something is already at {tuple(round(q, 1) for q in s)}")
             continue
-        let_go(log); move(*t, 13.0, yaw, speed=65, must=False); log["spot"] = [round(float(s[0]), 1), round(float(s[1]), 1)]
+        let_go(log); move(*t, 13.0, yaw, speed=65, must=False)
+        g_now = send("state")["gripper"]
+        if HELD_MIN < g_now < 25.5:
+            cmd("grip pos=34", must=False)
+            g_now = send("state")["gripper"]
+            if HELD_MIN < g_now < 25.5:
+                raise ArmError(f"cube {held or ''} still stuck in gripper after release ({g_now:.1f})")
+        log["spot"] = [round(float(s[0]), 1), round(float(s[1]), 1)]
         return dict(x=float(s[0]), y=float(s[1]), th=yaw % 90, where=where)
     raise ArmError("no free spot found")
 
@@ -475,13 +492,13 @@ def scan(full=False):
             for k, p in look_top("table").items():
                 if k not in cubes or cubes[k].get("score", 1) <= 0.3:
                     cubes[k] = p
-            cmd("joints shoulder_pan=20 speed=35"); cmd("home")
+            cmd("joints shoulder_pan=20 speed=35"); safe_home()
             if set(cubes) >= expected():
                 return cubes, img
     ready(); cubes = look_top("bowl"); img = cv2.imread(str(OUT / "top.jpg"))
     move(*ASIDE, must=False); cubes.update({c: p for c, p in look_top("table").items() if c not in cubes or p["score"] > cubes[c]["score"]})
     both = cv2.imread(str(OUT / "top.jpg")); both[:, :470] = img[:, :470]
-    cmd("home"); wrist_parked(cubes)                       # else a cube beside the base drops off the expected list
+    safe_home(); wrist_parked(cubes)                       # else a cube beside the base drops off the expected list
     EXPECT_FILE.write_text(json.dumps(sorted(cubes)))      # what a full look finds is what to expect next time
     return cubes, both
 

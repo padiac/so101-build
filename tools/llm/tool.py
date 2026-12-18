@@ -206,7 +206,7 @@ def look():
             covered[c] = {"under": o, "seen": seen_under(img, c, q)}
         except Exception as e:                             # a check that fails must not cost the look
             covered[c] = {"under": o, "seen": None, "error": str(e)[:80]}
-    annotate(img, cubes); C.cmd("home")
+    annotate(img, cubes); C.safe_home()
     objs = C.look_objects(cubes)
     keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items() if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in cubes.items()}
     SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep, "covered": covered, "objects": objs}))
@@ -531,15 +531,16 @@ def tower(colors):
             st = send("state")
             if max(st.get("temp") or [0]) < 45:
                 break
-            if C.HELD_MIN < st.get("gripper", 0) < 24:
-                C.ready(); C.place("table", C.look_top("table"), 90, {}); C.ready(); C.cmd("home")
+            if C.HELD_MIN < st.get("gripper", 0) < 25.5:
+                C.ready(); C.place("table", C.look_top("table"), 90, {}); C.ready()
+            C.safe_home()
             board.step(f"电机热了，先歇一分钟再放{S.ZH.get(c, c)}"); time.sleep(60)
         ok, said, cubes = move(c, f"on:{under}")
         print(json.dumps({"layer": n + 1, "color": c, "ok": ok, "said": str(said)[:200]}, ensure_ascii=False), file=sys.stderr)
         if not ok:
             return False, f"tower of {n}, then {said}", cubes, n
         n += 1
-    C.ready(); C.cmd("home"); cubes = look()
+    C.ready(); C.safe_home(); cubes = look()
     top = cubes.get(colors[-1], {})
     if top.get("where") != "bowl" or top.get("level", 0) < len(colors) - 1:
         for c in colors:
@@ -603,10 +604,7 @@ def main():
         elif cmd == "state":
             r = send("state"); cubes = {}; ok, said = True, f"arm at {r['tip_cm']}, gripper {r['gripper']}"
         elif cmd == "home":
-            st = send("state")
-            if C.HELD_MIN < st.get("gripper", 0) < 24:
-                C.ready(); C.place("table", C.look_top("table"), 90, {})
-            send("home"); cubes = {}; ok, said = True, "parked"
+            C.safe_home(); cubes = {}; ok, said = True, "parked"
         else:
             ok, said, cubes = False, f"unknown command {cmd}", {}
     except (C.ArmError, SystemExit) as e:
@@ -618,7 +616,7 @@ def main():
     try:
         s = send("state")
         if own and pf["ok"] and not s["frozen"] and s["tip_cm"][2] > 1 and cmd not in ("home", "state"):
-            C.ready(); send("home")
+            C.ready(); C.safe_home()
     except OSError:
         pass
     out = {"ok": ok, "said": said, "seconds": round(time.time() - t0), "scene": scene(cubes)}
