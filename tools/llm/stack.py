@@ -505,7 +505,10 @@ def place_on(color, c, at, z0, cubes, known=None):
     m = measure_top(color, (c["x"], c["y"]), C.TABLE_Z, log)   # and the cube to be carried, the same way
     if m:
         c = {**c, "x": m[0], "y": m[1], "th": m[3] % 90}
-    yaw = square(c); z = z0 + HOLD_Z; travel = max(z + 2.8, 9)
+    # Clear a tower three high or more by 4.3 cm, not 2.8: each layer meets its cube ~0.6 cm above the model and
+    # the leaned cube hangs lower, so at 2.8 the carried blue slid into yellow (2026-12-17 16:44, steps/
+    # 1217_164341_b05b L1_1_short -> L1_1_above). The lean of 20 cannot rise further there; common_lean then picks 25.
+    yaw = square(c); z = z0 + HOLD_Z; travel = max(z + (4.3 if z > 10 else 2.8), 9)
     lean = common_lean(c, yaw, np.array(at), z, travel)
     if lean is None:
         return False, f"{color} cannot be carried up there with one lean: move it nearer to the base first"

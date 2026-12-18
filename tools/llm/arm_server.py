@@ -247,6 +247,7 @@ class Arm(threading.Thread):
 
     def run(self):
         misses, checked = 0, 0.0
+        good, hot_n = [], 0                                # last believable temperatures; suspect high reads in a row
         while self.alive:
             t = time.perf_counter()
             try:
@@ -260,8 +261,18 @@ class Arm(threading.Thread):
                             self.temp = [int(T[n]) for n in NAMES]
                             if max(self.temp) < HOT:
                                 break
-                        if max(self.temp) >= HOT and not self.frozen:
-                            self.freeze(f"motor hot: {self.temp}")
+                        # 2026-12-17 16:49 both reads said wrist 75/74 C one second after 36/39, and 36/39 again
+                        # right after: no motor heats 39 C in a second. A jump that big is checked again every
+                        # second, and only three in a row freeze the arm. Real heating takes minutes.
+                        if max(self.temp) >= HOT:
+                            jump = max(a - b for a, b in zip(self.temp, good)) if good else 0
+                            hot_n = hot_n + 1 if jump > 15 else 3
+                            if hot_n >= 3 and not self.frozen:
+                                self.freeze(f"motor hot: {self.temp}")
+                            elif hot_n < 3:
+                                checked = time.time() - 9; print(f"[TEMP] suspect read {self.temp}, again in 1 s", flush=True)
+                        else:
+                            good = list(self.temp); hot_n = 0
                     self.q = self.read()
                     if STOPFILE.exists() and not self.frozen:
                         self.freeze("STOP file")
