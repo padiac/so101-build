@@ -125,12 +125,17 @@ def grab(c, yaw, lean, log, color=None):
             if tip(*t_aligned, C.TABLE_Z + HOLD_Z, yaw_aligned, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
                 log.append(("aligned_tilt", f["tilt"], round(yaw_aligned, 1)))
                 yaw, t = yaw_aligned, t_aligned
-        elif abs(f.get("cy", 345) - 345) > 18:
-            dr = float(np.clip((345 - f["cy"]) / 66.0, -1.2, 1.2))
-            t_adj = t + dr * radial(*t)
-            if tip(*t_adj, C.TABLE_Z + HOLD_Z, yaw, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
-                log.append(("centered_cy", f["cy"], round(dr, 2)))
-                t = t_adj
+        elif abs(f.get("cy", 345) - 345) > 15 or abs(f.get("cx", 400) - 400) > 15:
+            joints = list(send("state")["joints"].values())
+            T = C.kin.forward_kinematics(np.array(joints[:5]))
+            p_cube = g.unproject_wrist((f["cx"], f["cy"]), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2]
+            p_mid = g.unproject_wrist((400, 345), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2]
+            delta = p_cube - p_mid
+            if 0.25 < float(np.linalg.norm(delta)) < 1.6:
+                t_adj = t + delta
+                if tip(*t_adj, C.TABLE_Z + HOLD_Z, yaw, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
+                    log.append(("centered_xy", f["cx"], f["cy"], [round(float(delta[0]), 2), round(float(delta[1]), 2)]))
+                    t = t_adj
     r = C.cmd(f"grip soft={FIRM}"); h = r["tip_cm"][2] - C.TABLE_Z; log.append(("grip", r["gripper"]))
     if not C.HELD_MIN < r["gripper"] < C.DIAGONAL:
         C.cmd(f"grip pos={C.GRIP_OPEN + 2}"); tip(*t, C.TABLE_Z + 8, yaw, lean); return None
