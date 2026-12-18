@@ -26,8 +26,17 @@ def bot(*a):
     if "no fresh frame" in str(r.get("said")):
         # A dead camera is a hardware fault (CLAUDE.md): on 2026-12-17 the run went on for four rounds without the
         # wrist, failed each, and swapped in spare cubes for ones it simply could not see. Stop and ask instead.
-        board("need", "腕部相机没画面，测试停了。请看一下腕部相机的线和 USB 插头")
-        print("stopped: wrist camera", flush=True); sys.exit(2)
+        # But a stall that clears by itself is not one: 17:42 the top camera gave nothing for ~15 s, reopened and
+        # was fine, yet the batch stopped and asked for the wrist cable. Wait, test both, ask only if one stays dead.
+        sys.path.insert(0, str(ROOT / "tools" / "llm")); from arm import send
+        for _ in range(3):
+            time.sleep(30)
+            dead = [cam for cam, zh in (("wrist", "腕部"), ("top", "头顶")) if send(f"snap {cam}=1").get("result") != "ok"]
+            if not dead:
+                print("camera stall cleared by itself", flush=True); return r
+        zh = "、".join({"wrist": "腕部", "top": "头顶"}[c] for c in dead)
+        board("need", f"{zh}相机一直没画面，测试停了。请看一下{zh}相机的线和 USB 插头")
+        print(f"stopped: {'/'.join(dead)} camera", flush=True); sys.exit(2)
     return r
 
 
