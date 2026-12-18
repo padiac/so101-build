@@ -231,6 +231,7 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False):
     if send("state")["gripper"] < C.HELD_MIN:              # lost while crossing over: do not poke the tower empty-handed
         return None
     touch = feel_down(t, z, yaw, lean); time.sleep(0.2); frame("2_lowered")
+    wframe("2_lowered")     # was it on top before opening? 15:55 by 3_opened it was beside yellow (P13)
     if touch is None and need_touch:                       # twice on 2026-12-16 nothing was felt, and the cube fell
         wframe("2_no_touch"); tip(*t, travel, yaw, lean, speed=25, trims=1, must=False)
         return dict(touch=None, held=True)
