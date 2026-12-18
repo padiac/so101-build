@@ -1,11 +1,11 @@
-"""Build a tower (four high by default) in the bowl with `move X on:Y`, take it down, again: how steady is it?
+"""Build a tower (four high by default) in the bowl again and again: how steady is it?
 
     python tools/llm/tower_trials.py 5 green,purple,yellow,blue
 
-The first colour is the base and stays in the bowl; the rest start on the table. Each trial puts them on
-one by one, keeps the photo of the finished tower, and takes them back to the table from the top.
-A failure is recorded and tidied up (loose cubes in the bowl back to the table); a cube nowhere to be
-seen is replaced by a spare one (the owner may be away), and only with too few left does the run stop. One line per trial goes to figures/llm/tower_trials.jsonl."""
+Each round runs `tool.py stack`, the same command the planner (robot.py) uses, so what is tested is what
+is shown: it takes the last tower down, puts the base at its place and stacks layer by layer. This script
+adds only what a test needs: a lost cube is replaced by a spare one (the owner may be away), motors rest on
+a schedule, and one line per round goes to figures/llm/tower_trials.jsonl."""
 import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "figures" / "llm" / "tower_trials.jsonl"
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 5
 COLS = (sys.argv[2] if len(sys.argv) > 2 else "green,purple,yellow,blue").split(",")
-HOME = tuple(float(v) for v in os.environ.get("TOWER_HOME", "23.5,10.0").split(","))   # where the base stands each round
 
 
 def bot(*a):
@@ -73,94 +72,58 @@ def cool_down(hot=45, ok=40, most=2700):
         step(f"电机 {max(temp)}°C，先歇着降温（降到 {ok}°C 以下再接着测）"); time.sleep(60)
 
 
-def tidy(scene):
-    """Base alone in the bowl, the others on the table. False if a cube is nowhere. A cube under
-    another is not missing: taking the tower down from the top brings it back (PROBLEMS.md P12)."""
-    covered = {}
-    for _ in range(3):
-        missing = [c for c in COLS if c not in scene and c not in covered]
-        if missing:
-            r = bot("look"); scene = r.get("scene", {}); covered = r.get("covered", {})
-            missing = [c for c in COLS if c not in scene and c not in covered]
-        if missing:
-            # The owner may be away: a lost cube (knocked off, leaning on a rim) is replaced by another one
-            # seen on the table; a tower needs any len(COLS) cubes, not these ones. Pale pink is the last pick
-            # (the wrist misreads it, P8). Only with too few cubes left does the run stop for a person.
-            spare = sorted([c for c in scene if c not in COLS and c in ZH and scene[c]["where"] in ("table", "bowl")
-                            and not scene[c].get("level")], key=lambda c: (c == "pink", scene[c]["where"] != "table"))
-            if len(spare) < len(missing):
-                return False, scene
-            # Not seen is not lost when the wrist camera is down: it fills in the patch by the base the top camera
-            # cannot see. On 2026-12-17 four cubes were "replaced" that were all on the table (owner).
-            sys.path.insert(0, str(ROOT / "tools" / "llm")); from arm import send
-            if send("snap wrist=1").get("result") != "ok":
-                board("need", "腕部相机没画面，测试停了。请看一下腕部相机的线和 USB 插头")
-                print("stopped: wrist camera", flush=True); sys.exit(2)
-            for m, r_ in zip(missing, spare):
-                COLS[COLS.index(m)] = r_
-                board("need", f"{ZH[m]}找不到了，已经换成{ZH[r_]}接着测（不急，有空时把{ZH[m]}放回桌子右侧就行）")
-                print(f"replaced {m} by {r_}", flush=True)
-            continue
-        for c in [c for c in scene if c not in COLS and c in ZH and scene[c]["where"] == "bowl"]:
-            scene = bot("move", c, "table").get("scene", scene)   # a stray in the bowl (an old base, a fallen one) is in the way
-        for _ in range(len(COLS)):                         # top first; a covered one shows once the one on it is off
-            up = sorted([c for c in COLS[1:] if c in scene and scene[c]["where"] == "bowl"], key=lambda c: -scene[c].get("level", 0))
-            if not up:
-                break
-            # The one stacked first goes where the stacking grip works; the rest aside, so that area stays free
-            # for them to be carried into one at a time (three at once did not fit, 2026-12-17).
-            scene = bot("move", up[0], "table" if up[0] == COLS[1] else "aside").get("scene", scene)
-        if COLS[0] in scene and scene[COLS[0]]["where"] != "bowl":
-            scene = bot("move", COLS[0], f"at:{HOME[0]},{HOME[1]}").get("scene", scene)   # square to the arm, like the layers
-        covered = {}
-        b = scene.get(COLS[0])
-        if b and b["where"] == "bowl" and ((b["x"] - HOME[0]) ** 2 + (b["y"] - HOME[1]) ** 2) ** 0.5 > 2.0:
-            # Each round pushed the base a little (P13); by the tenth it was 3 cm off and a layer did not stay.
-            # Start every round from the same place, as a single build would.
-            step(f"底座{ZH[COLS[0]]}被前几轮推开了，先挪回碗里原来的位置")
-            scene = bot("move", COLS[0], f"at:{HOME[0]},{HOME[1]}").get("scene", scene)
-        if all(c in scene for c in COLS) and scene[COLS[0]]["where"] == "bowl" and all(scene[c]["where"] == "table" for c in COLS[1:]):
-            return True, scene
-    return False, scene
+def all_there():
+    """Every cube of the tower somewhere (seen, or under another). A lost one (knocked off, leaning on a rim)
+    is replaced by a spare seen on the table: the owner may be away, and a tower needs any len(COLS) cubes.
+    Pale pink is the last pick (the wrist misreads it, P8). False if too few are left."""
+    r = bot("look"); scene, covered = r.get("scene", {}), r.get("covered", {})
+    missing = [c for c in COLS if c not in scene and c not in covered]
+    if not missing:
+        return True
+    spare = sorted([c for c in scene if c not in COLS and c in ZH and scene[c]["where"] in ("table", "bowl")
+                    and not scene[c].get("level")], key=lambda c: (c == "pink", scene[c]["where"] != "table"))
+    if len(spare) < len(missing):
+        return False
+    # Not seen is not lost when the wrist camera is down: it fills in the patch by the base the top camera
+    # cannot see. On 2026-12-17 four cubes were "replaced" that were all on the table (owner).
+    if send("snap wrist=1").get("result") != "ok":
+        board("need", "腕部相机没画面，测试停了。请看一下腕部相机的线和 USB 插头")
+        print("stopped: wrist camera", flush=True); sys.exit(2)
+    for m, r_ in zip(missing, spare):
+        COLS[COLS.index(m)] = r_
+        board("need", f"{ZH[m]}找不到了，已经换成{ZH[r_]}接着测（不急，有空时把{ZH[m]}放回桌子右侧就行）")
+        print(f"replaced {m} by {r_}", flush=True)
+    return True
 
 
 T_START = time.time()
+sys.path.insert(0, str(ROOT / "tools" / "llm"))
+from arm import send  # noqa: E402
 # Starting means the cameras work (preflight passed, the owner fixed what was asked): an old camera request
 # left on the panel would say otherwise (2026-12-17 18:35).
-sys.path.insert(0, str(ROOT / "tools" / "llm"))
-from arm import send as _send  # noqa: E402
-if all(_send(f"snap {c}=1").get("result") == "ok" for c in ("wrist", "top")):
+if all(send(f"snap {c}=1").get("result") == "ok" for c in ("wrist", "top")):
     board("done-need", "相机")
-scene = bot("look").get("scene", {})
 for i in range(N):
-    board("now", f"叠{len(COLS)}层稳定性测试{('（去掉：' + os.environ['SO101_SKIP'] + '）') if os.environ.get('SO101_SKIP') else ''} 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
+    board("now", f"叠{len(COLS)}层稳定性测试 第 {i + 1}/{N} 轮：{'、'.join(ZH[c] for c in COLS)}（从下到上）")
     cool_down()
-    step(f"准备第 {i + 1} 轮：把上一轮的塔从上往下拆掉，方块放回桌上（{ZH[COLS[0]]}留在碗里当底座）")
-    ok, scene = tidy(scene)
-    if not ok:
-        board("need", f"叠{len(COLS)}层测试停了：看不到 {'、'.join(ZH[c] for c in COLS if c not in scene) or '某块'}，或收拾不回原样。请把方块放回桌子右侧（{ZH[COLS[0]]}放碗里）")
-        print("stopped: could not set up", flush=True); break
-    t0 = time.time(); steps = []; layers = 1
-    for under, c in zip(COLS, COLS[1:]):
-        cool_down()
-        r = bot("move", c, f"on:{under}"); scene = r.get("scene", scene)
-        steps.append({"move": f"{c} on {under}", "ok": r.get("ok"), "said": str(r.get("said"))[:200], "s": r.get("seconds")})
-        print(i + 1, c, "on", under, r.get("ok"), r.get("seconds"), str(r.get("said"))[:120], flush=True)
-        if not r.get("ok"):
-            break
-        layers += 1
-    step(f"第 {i + 1} 轮叠到了 {layers} 层，拍照记下" + ("；接着拆掉，开始下一轮" if i + 1 < N else ""))
+    if not all_there():
+        board("need", f"叠{len(COLS)}层测试停了：方块不够了。请把方块放回桌子右侧")
+        print("stopped: too few cubes", flush=True); break
+    # The same command the planner uses for a tower (tool.tower): it takes the last tower down, puts the base
+    # at its place and stacks layer by layer. Tests and demos run one code path (the 21:46 demo did not).
+    t0 = time.time(); r = bot("stack", ",".join(COLS)); layers = r.get("layers") or 0
+    steps = [{"said": str(r.get("said"))[:300], "s": r.get("seconds")}]
+    print(i + 1, "stack", r.get("ok"), r.get("seconds"), str(r.get("said"))[:160], flush=True)
+    step(f"第 {i + 1} 轮叠到了 {layers} 层，拍照记下" + ("；下一轮开始时会先拆掉" if i + 1 < N else ""))
     if layers == len(COLS):
         shutil.copy(ROOT / "figures" / "llm" / "look.jpg", ROOT / "figures" / "llm" / f"tower4_{time.strftime('%m%d_%H%M%S')}.jpg")
     rec = {"t": time.strftime("%Y-%m-%d %H:%M:%S"), "trial": i + 1, "cols": COLS, "layers": layers,
-           "skip": os.environ.get("SO101_SKIP", ""), "home": HOME,
            "ok": layers == len(COLS), "seconds": round(time.time() - t0), "steps": steps}
     with open(OUT, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     print("TRIAL", i + 1, "layers", layers, "ok", rec["ok"], rec["seconds"], "s", flush=True)
     if i + 1 < N:                                          # duty cycle: about 4 min of work, 2 min off; a long break every 3 rounds
         rest(900 if (i + 1) % 3 == 0 else 120, f"第 {i + 1} 轮做完，电机按时休息")
-ok, scene = tidy(scene)
 done = [json.loads(l) for l in open(OUT, encoding="utf-8")][-N:]
 board("now", f"叠{len(COLS)}层测试结束：{sum(d['ok'] for d in done)}/{len(done)} 轮叠成{len(COLS)}层")
 # Look back over this batch for small things that kept going wrong (reflect.py; the owner's idea, 2026-12-17)

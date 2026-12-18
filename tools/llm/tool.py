@@ -425,11 +425,52 @@ def move(color, dest):
     return ok, f"{color} moved to the {dest}" if ok else f"{color} ended up {after.get(color, {}).get('where', 'out of sight')}", after
 
 
+TOWER_HOME = (23.5, 10.0)      # where the base stands; every layer is squared to the arm there
+
+
+def tower(colors):
+    """A tower in the bowl, A at the bottom: the one way towers are built, for the planner (robot.py) and the
+    tests (tower_trials.py) alike. The demo of 2026-12-17 21:46 took an older builder that had not had the day's
+    fixes: base elsewhere, one layer, then two failures. Returns (ok, said, cubes, layers)."""
+    cubes = look()
+    # 1. Clear the bowl from the top down. The next cube needed goes where the stacking grip works, the rest
+    #    aside, so that area stays free for them to be carried in one at a time (three at once did not fit).
+    for _ in range(8):
+        up = sorted([c for c, p in cubes.items() if not c.startswith("_") and p["where"] == "bowl" and c != colors[0]],
+                    key=lambda c: -cubes[c].get("level", 0))
+        if not up:
+            break
+        ok, said, cubes = move(up[0], "table" if len(colors) > 1 and up[0] == colors[1] else "aside")
+        if not ok:
+            return False, f"could not clear the bowl: {said}", cubes, 0
+    # 2. The base at TOWER_HOME, squared: each round of tests pushed it a little, and 3 cm off a layer fell.
+    b = cubes.get(colors[0])
+    if not b or b["where"] != "bowl" or math.hypot(b["x"] - TOWER_HOME[0], b["y"] - TOWER_HOME[1]) > 2.0:
+        board.step(f"把底座{S.ZH.get(colors[0], colors[0])}放到碗里固定的位置")
+        ok, said, cubes = move(colors[0], f"at:{TOWER_HOME[0]},{TOWER_HOME[1]}")
+        if not ok:
+            return False, f"base: {said}", cubes, 0
+    # 3. One layer at a time, resting a hot motor first (owner: overheating must mean a rest, P14).
+    n = 1
+    for under, c in zip(colors, colors[1:]):
+        LOCK.touch()                                       # still running: a lock older than 10 minutes counts as stale
+        for _ in range(45):
+            if max(send("state").get("temp") or [0]) < 45:
+                break
+            board.step(f"电机热了，先歇一分钟再放{S.ZH.get(c, c)}"); time.sleep(60)
+        ok, said, cubes = move(c, f"on:{under}")
+        print(json.dumps({"layer": n + 1, "color": c, "ok": ok, "said": str(said)[:200]}, ensure_ascii=False), file=sys.stderr)
+        if not ok:
+            return False, f"tower of {n}, then {said}", cubes, n
+        n += 1
+    return True, f"tower of {n}: {', '.join(colors)} from the bottom", cubes, n
+
+
 def main():
     if LOCK.exists() and time.time() - LOCK.stat().st_mtime < 600:
         print(json.dumps({"ok": False, "said": "another command is running"})); return 1
     LOCK.write_text(json.dumps({"pid": os.getpid(), "cmd": " ".join(sys.argv[1:]) or "look", "t": time.time()}))   # read by the panel
-    t0 = time.time(); cmd = sys.argv[1] if len(sys.argv) > 1 else "look"
+    t0 = time.time(); cmd = sys.argv[1] if len(sys.argv) > 1 else "look"; layers = None
     own = "SO101_RUN" not in os.environ                    # run by hand or by a button, not inside a sentence
     if own:
         ledger.record("task_start", source="command", task=" ".join(sys.argv[1:]))
@@ -447,7 +488,7 @@ def main():
         elif cmd == "move":
             ok, said, cubes = move(sys.argv[2], sys.argv[3])
         elif cmd == "stack":
-            n = S.build(colors=sys.argv[2].split(",")); cubes = look(); ok, said = n == len(sys.argv[2].split(",")), f"tower of {n}"
+            ok, said, cubes, layers = tower(sys.argv[2].split(","))
         elif cmd == "spread":
             C.stir(); cubes = look(); ok, said = True, "pushed the cubes in the bowl around"
         elif cmd == "state":
@@ -469,6 +510,8 @@ def main():
     except OSError:
         pass
     out = {"ok": ok, "said": said, "seconds": round(time.time() - t0), "scene": scene(cubes)}
+    if layers is not None:
+        out["layers"] = layers
     try:                                                   # unseen but known to be under another cube
         d = json.loads(SEEN.read_text())
         if d["t"] >= t0 and d.get("covered"):

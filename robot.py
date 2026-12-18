@@ -33,7 +33,8 @@ There is a black bowl, the table to its right, and six cubes: red, yellow, green
 .\\bot.ps1 move COLOUR bowl      into the bowl
 .\\bot.ps1 move COLOUR on:OTHER  on top of OTHER. COLOUR must be on the table first. Towers are built in the bowl: if OTHER is on the table it is carried into the bowl first.
 .\\bot.ps1 move COLOUR at:X,Y    onto that spot (cm); in the bowl it is squared to the arm
-.\\bot.ps1 stack A,B,C           older tower builder (up to 5); prefer the way below
+.\\bot.ps1 stack A,B,C,D         a tower in the bowl, A at the bottom, the tested way (clears the bowl,
+                            base at 23.5,10, then one layer at a time). Use it for any tower.
 .\\bot.ps1 spread                push the cubes in the bowl apart (helps when they are packed)
 .\\bot.ps1 home                  park the arm
 
@@ -45,9 +46,9 @@ How to work:
 - Commands are slow. Always give the PowerShell tool a timeout of 600000 ms and never run a command in
   the background; wait for its result.
 - Start with .\\bot.ps1 look. Run one command at a time and read its result before the next.
-- To build a tower: put the bottom cube with move A at:23.5,10 (the tested spot in the bowl), then
-  move B on:A, move C on:B, ... one layer at a time, all other cubes on the table. Four high was tested
-  this way many times (tower_trials.py, 2026-12-17); stack A,B,C put the base elsewhere and stopped early.
+- To build a tower, use one stack command. If the colours are not given, use green,purple,yellow,blue
+  in that order: that tower was tested many times; pale pink and red are misread by the wrist camera.
+  If it stops partway, read "said", fix that one thing with move, and go on layer by layer with move X on:Y.
 - A cube can only be taken from the top of a stack. To reach one underneath, move the ones above it
   to the table first.
 - If a command fails, read "said". Try once more, or another way (spread, or move a neighbour away).

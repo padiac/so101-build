@@ -295,6 +295,8 @@ def top_of(color, level, guess, shot=None):
 
 
 def build(colors=None, high=3, on=None):
+    """The old tower builder, for `stack.py N` by hand only. It has not had the fixes of 2026-12-17 (base place,
+    carry height, rim clearance); the skills build towers with tool.tower, which tests and demos share."""
     t0 = time.time(); seen = parked_view(); table = {c: p for c, p in seen.items() if p["where"] == "table"}
     print("on the table:", {c: (round(p["x"], 1), round(p["y"], 1)) for c, p in table.items()}, flush=True)
     used, at = [], TOWER.copy(); base = [(c, p) for c, p in seen.items() if p["where"] == "bowl"]
