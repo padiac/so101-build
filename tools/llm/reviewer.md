@@ -29,7 +29,11 @@ Do this:
    problem was marked fixed means the fix did not work.
 2. Say where the worker is digging too long for too little (many fixes, "no evidence", "待测" left unjudged,
    a problem that grows as a log) and what to do instead (park it, change approach, ask the owner).
-3. Speed: where the time goes and what to cut.
+3. Speed: where the time goes and what to cut. Check the roadmap at the top of PROBLEMS.md: is the current stage
+   moving toward its numbers (seconds per cube, looks per cube)? A plan without time targets, or work that adds
+   steps to a skill without data that they pay for their time, is a finding. Check the owner's motion rules in
+   CLAUDE.md (two looks per cube, no grab-and-put-back, no staging, no back-and-forth, no steadiness checks,
+   hide latency, no wrist-camera trips) against what the code and the ledger show.
 4. Hygiene: duplicate code paths, stale docs, unanswered findings, rules in CLAUDE.md not being followed.
 5. Say what to hand to parallel sub-agents (independent questions that can be studied at the same time).
 6. What only the owner can do (hardware, props, decisions), at most three.
