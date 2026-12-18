@@ -570,9 +570,13 @@ def place_on(color, c, at, z0, cubes, known=None):
     m = measure_top(color, at, z0, log) if done is not None else None   # did it stay up there?
     keep(C.OUT / "wrist.jpg", f"on_{color}_check_wrist.jpg"); C.cmd("snap top=1"); keep(C.OUT / "top.jpg", f"on_{color}_check_top.jpg")
     C.ready(); C.cmd("home")
-    ok = m is not None and abs(m[2] - z0) < 1 and math.hypot(m[0] - at[0], m[1] - at[1]) < 1.6
+    # Read a layer too HIGH is still on top: nothing was put above it, and a cube that came off reads lower.
+    # Under the evening lamp the purple mask took in the lit sides (11.8k px against 8.5k by day), the face read
+    # near, a layer up, and two purples sitting square on green counted as failed (2026-12-17 20:48, 20:52).
+    up = m is not None and -1 < m[2] - z0 < LAYER + 1
+    ok = up and math.hypot(m[0] - at[0], m[1] - at[1]) < 1.6
     # Up there at all, even if too far off centre to count as done: the arm must remember what it buried (P12).
-    LAST_PUT["on_top"] = bool(m is not None and abs(m[2] - z0) < 1)
+    LAST_PUT["on_top"] = bool(up)
     if m is not None:                                      # where it landed against where it was aimed: the data for P3
         LAST_PUT["landed_dx"], LAST_PUT["landed_dy"] = round(m[0] - at[0], 2), round(m[1] - at[1], 2)
         rad = np.array([at[0] - BASE_X, at[1]]); rad = rad / np.linalg.norm(rad)
