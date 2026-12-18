@@ -11,7 +11,7 @@
 
 ## 2. 正在做
 
-等主人把三段 demo 视频传完 YouTube。手臂已停放，没有命令在跑。
+YouTube 改名做到一半（主人已同意对照表）：5:18 那段（6bsGU5G-VnQ，放进碗里）已改名并保存；4:23（ZC3wrjq8czQ，按颜色拿出）和 7:34（KLBxVvSpIFY，叠四层）还没改；公开播放列表还没建。手臂已停放，没有命令在跑。
 - 三段 demo（都是控制台里一句话，`robot.py` 规划）：
   1. 「把桌上所有方块都放进碗里」6/6，5:21；
   2. 「按 红、黄、蓝、绿、紫、粉 的顺序，把方块一块一块从碗里拿到桌上」6/6 一次成，4:37；
@@ -69,20 +69,20 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 00:00:33（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 00:23:37（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M AGENTS.md;  M CLAUDE.md; RM docs/HANDOFF-2026-12-17.md -> HANDOFF.md
+- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md
 - 最近提交：
+  - 50301da 12-18 00:00 Handoff protocol between agents: living HANDOFF.md with fixed sections, generated machine state, and a check
   - becfd29 12-17 23:58 Handoff for the next agent; AGENTS.md points to the rules
   - bf8cfe7 12-17 23:49 Roadmap at the top of PROBLEMS.md with time targets; the reviewer checks it and the motion rules
   - 98b7b6e 12-17 23:47 Rules: hide latency (look and plan while moving); no wrist-camera trips just to look
   - e3bf2f6 12-17 23:47 Rules: the owner's hard limits on arm motion (two looks per cube, no grab-and-put-back, no staging, no back-and-forth, no steadiness checks)
-  - 913a575 12-17 22:36 P13: stack N takes all n cubes from the easy area, the base too
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 34, 32, 34, 37, 36], "tip_cm": [13.5, -2.6, -0.7]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [34, 34, 32, 34, 36, 36], "tip_cm": [13.5, -2.6, -0.7]}
 - 运行中：
   - none
-- 面板：{"now": "今天的三段 demo 都拍成了；等上传 YouTube 后改名、建播放列表、写博客", "next": ["YouTube 改名 + 公开播放列表", "博客加一节：三段 demo", "阶段 2：按七条规矩精简提速（见 HANDOFF.md）"], "needs": []}
-- 未答复的复盘意见（16 条，`python tools\llm\review.py open`）：
+- 面板：{"now": "今天的三段 demo 都拍成了；等上传 YouTube 后改名、建播放列表、写博客", "next": ["YouTube 改名 + 公开播放列表", "博客加一节：三段 demo", "阶段 2：按七条规矩精简提速（见 HANDOFF.md）"], "needs": ["复盘：定演示和测试用的固定光源（关台灯，或者固定一盏灯、拉上窗帘），之后的对比都在这种光下做", "复盘：定先后：先做阶段 2 提速和修盲夹，还是先改 YouTube 标题、写博客（HANDOFF 现在是后者优先，和“先答复意见”的规矩冲突）", "复盘：定一个取舍：去掉轻夹违反不了第 2 条，但如果去掉后三层成功率下降（以前 2/5 对 3/3），是接受变快变差，还是允许这一下轻夹"]}
+- 未答复的复盘意见（24 条，`python tools\llm\review.py open`）：
   - F1 [大] 四层叠塔吃掉了一整天，主线目标却没往前走
   - F2 [大] NEW：普通夹取时腕部没找到方块，照样合上去，四次里一次夹空
   - F3 [大] 演示要走的路径还没被测过；另外两个任务没有整件任务的数据
@@ -99,4 +99,8 @@
   - F14 [中] 速度：move 中位数 40 s，move on 96 s，P5 从 12-16 起没动过
   - F15 [小] PROBLEMS 和代码卫生没动：P13 成了流水账，“待测”没人判，第二条叠塔路径还在
   - F16 [小] red 和 code-version 簇只是小样本的旧事
+  - F17 [大] 阶段 2（精简与提速）还没开工，而且现在量不出来：账本里没有分步用时，也没有“看了几次”
+  - F18 [大] 代码里每块远超“两次看”：叠一块约 6 次看，外加轻夹；普通 move 每块回一次 ready、整体重看一次，再回 home
+  - F19 [大] 腕部没找到方块照样合拢，F2/F9 指出后代码没改，这一簇还是最大的夹取失败来源
+  - F20 [大] 16 条复盘意见全部 open，HANDOFF 和 PROBLEMS 互相矛盾
 <!-- state:end -->
