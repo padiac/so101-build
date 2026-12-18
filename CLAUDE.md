@@ -51,3 +51,6 @@
   - models and data history: `MODELS.md`
   - folder map: `README.md`
 - Commit and push finished work. Keep `datasets/`, `figures/`, `logs/` and `policies/` out of git.
+  - Problems work like issues and commits reference them, as on GitHub but kept local (owner, 2026-12-17):
+    start the commit subject with the problem number, e.g. `P13: carry in short of the tower`;
+    and under the problem, write the short hash next to each fix tried, so either side leads to the other.
