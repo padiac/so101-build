@@ -144,6 +144,18 @@ def look():
             p["level"] = best[1]
             if len(best) > 2:
                 p["x"], p["y"] = best[2][0], best[2][1]       # +-1: the wrist camera settles it before a grasp
+    # Two colours read at one spot on the table are one cube: cubes are 3.4 cm wide. 2026-12-17 16:24 blue on the
+    # table was read as purple too, 0.9 cm from blue; purple then counted as off the tower, the record of yellow on
+    # purple was dropped, the grab went for yellow's misread place and knocked the tower over. Drop the one the
+    # arm's own record buries under another cube, else the weaker read.
+    buried = {k.get("on") for k in own_puts().values()}
+    flat = [c for c in cubes if not c.startswith("_") and cubes[c]["where"] == "table"]
+    for a in flat:
+        for b in flat:
+            if a < b and a in cubes and b in cubes and math.hypot(cubes[a]["x"] - cubes[b]["x"], cubes[a]["y"] - cubes[b]["y"]) < 2.0:
+                drop = a if a in buried and b not in buried else b if b in buried and a not in buried else \
+                    min((a, b), key=lambda c: cubes[c].get("score", 1))
+                print(f"look: {a} and {b} read at one spot; dropping {drop}", file=sys.stderr); cubes.pop(drop)
     # The top camera does not tell layers on the table, so a cube put on another there read as flat and
     # "move it table" did nothing (2026-12-16). The arm's own record says what it put on what: trust it while
     # the cube still stands where it was put and the one under it is not seen anywhere else.
