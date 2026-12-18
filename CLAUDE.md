@@ -5,6 +5,14 @@ demos). Big problems before small ones. The worker (you) cannot judge its own wo
 lose sight of the rest (2026-12-17: a whole day on four-high towers while the owner saw at a glance a cable in the
 gripper, cubes put against the bowl's rim, and a demo on an untested code path). Hence the rules below.
 
+- **The owner's rules for how the arm moves (2026-12-17). Hard limits, enforced in code and counted in the ledger:**
+  1. At most two looks per cube. Every arm move that is not grabbing or carrying counts as a look
+     (hovering to measure, swinging aside, going in and out of the bowl to view).
+  2. Never grab a cube and put it down again (no "nip to calibrate"); once held, carry it to where it goes.
+  3. No moving a cube to a "good position" first and grabbing it again, unless a very high layer truly needs it.
+  4. No looking back and forth (bowl, outside the bowl, bowl again).
+  5. No waiting or checking whether a placed cube is steady: if it was not, it has already fallen; go on.
+  Before adding any step to a skill, it must show from the attempts database that it pays for its time.
 - **An independent reviewer judges the work, not you.** `python tools\llm\review.py` starts another agent with its
   own rules (`tools/llm/reviewer.md`). It digs through the attempts database, the step photos and the code, and
   says what is big, what is over-dug, what to cut. It runs after every batch (`tower_trials.py` calls it) and on a schedule.
