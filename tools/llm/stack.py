@@ -340,9 +340,13 @@ def place_on(color, c, at, z0, cubes, known=None):
         return False, f"could not pick up {color}: {log}"
     if under:
         seen_bowl = C.look_top("bowl")
-        if under in seen_bowl and math.hypot(seen_bowl[under]["x"] - at[0], seen_bowl[under]["y"] - at[1]) > 4.5:
-            C.ready(); C.place("table", {k: v for k, v in cubes.items() if not k.startswith("_")}, 90, {}, held=color)
-            return False, f"tower collapsed: {under} seen off-target in bowl at ({seen_bowl[under]['x']:.1f}, {seen_bowl[under]['y']:.1f})"
+        if under in seen_bowl:
+            u_lvl = cubes.get(under, {}).get("level", 0)
+            dx, dy = READ_SHORT[min(u_lvl, len(READ_SHORT) - 1)]
+            ux, uy = seen_bowl[under]["x"] + dx, seen_bowl[under]["y"] + dy
+            if math.hypot(ux - at[0], uy - at[1]) > 4.5 + 1.5 * u_lvl:
+                C.ready(); C.place("table", {k: v for k, v in cubes.items() if not k.startswith("_")}, 90, {}, held=color)
+                return False, f"tower collapsed: {under} seen off-target in bowl at ({ux:.1f}, {uy:.1f})"
     here = send("state")["tip_cm"]
 
     def set_down(why):
@@ -362,6 +366,8 @@ def place_on(color, c, at, z0, cubes, known=None):
     shift = PUT_OUT if not under or cubes.get(under, {}).get("where") != "bowl" else 0.0
     B.step(f"把{ZH.get(color, color)}放到{ZH.get(under, under) if under else '目标'}上")
     done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean)
+    if done is None:
+        return False, f"dropped {color} in transit {log}"
     if done and done.get("held") and under:
         log.append(("no_touch", round(float(at[0]), 2), round(float(at[1]), 2)))
         tip(20, -4, min(travel, 14), tangential(20, -4), t_lean, must=False)
@@ -370,6 +376,8 @@ def place_on(color, c, at, z0, cubes, known=None):
         if m:
             at, z0 = (m[0], m[1]), m[2] + LAYER
             done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean)
+    if done is None:
+        return False, f"dropped {color} in transit {log}"
     if done and done.get("held"):
         log.append(("no_touch_again",)); C.ready(); C.place("table", {k: v for k, v in cubes.items() if not k.startswith("_")}, 90, {}, held=color)
         return False, f"felt nothing where {under or 'the target'} should be, so put {color} back on the table {log}"

@@ -222,7 +222,7 @@ def still_held(color, tip, yaw, log):
     """Lift 3 cm more and compare: a held cube keeps its size in the wrist picture, one left behind shrinks."""
     if cmd("snap wrist=1", must=False)["result"] != "ok":
         return True
-    a1 = held_area(color); move(tip[0], tip[1], 12.5, yaw, must=False)
+    a1 = held_area(color); move(tip[0], tip[1], max(12.5, tip[2] + 2.5), yaw, must=False)
     if cmd("snap wrist=1", must=False)["result"] != "ok":
         return True
     a2 = held_area(color); log["held_check"] = [round(a1), round(a2)]
@@ -258,7 +258,10 @@ def pick(color, cubes, yaw, log, again=False):
                 z0 += m[0]["dlevel"] * LAYER; log["level_fixed"] = m[0]["dlevel"]
     if m:
         p, err = m; log["moved"] = round(math.hypot(p["x"] - c["x"], p["y"] - c["y"]), 2); p["where"] = c["where"]
-        opts = grasp_options(p, others); near = [o for o in opts if abs((o["yaw"] - yaw + 180) % 360 - 180) < 46]
+        opts = grasp_options(p, others)
+        if not opts:
+            log["why"] = "no valid yaw after wrist look"; return False
+        near = [o for o in opts if abs((o["yaw"] - yaw + 180) % 360 - 180) < 46]
         yaw = (near or opts)[0]["yaw"]; c = {**c, **p}; log["clear"] = round((near or opts)[0]["clear"], 2)
     elif close:
         log["wrist"] = "not found"
@@ -270,7 +273,7 @@ def pick(color, cubes, yaw, log, again=False):
     z_grip = z0 + (0.2 if str(color).startswith("obj") else 1.0)
     squeeze = 3.5 if str(color).startswith("obj") else SQUEEZE
     for z, s in ((z0 + 5.2, FAST), (z_grip, SLOW)):
-        r = move(*t, z, yaw, speed=s, trims=3 if z < 3 else 1, must=False)
+        r = move(*t, z, yaw, speed=s, trims=3 if z == z_grip else 1, must=False)
         if r["result"] != "ok":
             log["why"] = r["result"]; log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2); return False
     r = cmd(f"grip soft={squeeze}")
@@ -369,16 +372,18 @@ def place(where, cubes, yaw, log, held=None, keep=None, at=None):
         if not order:
             break
         s = order[0]; yaw = yaws[k] if at is not None else 90; t = tip_for(*s, yaw)
-        if (at is not None and not wrist_ok(*t, yaw)) or move(*t, 13.5, yaw, speed=55, must=False)["result"] != "ok":
+        if (at is not None and not wrist_ok(*t, yaw)) or move(*t, 13.5, yaw, speed=65, must=False)["result"] != "ok":
             taken.append(s); continue
         move(*t, z0 + DROP[where] + 1.5, yaw, speed=40, trims=2, must=False)
         want = z0 + DROP[where]; r = move(*t, want, yaw, speed=15, trims=0, must=False)
-        if r["result"] == "ok" and r["tip_cm"][2] - want > 0.9:      # resting on something
-            log.setdefault("touched", []).append(s); taken.append(s); move(*t, 13.5, yaw, speed=55, must=False)
+        if r["result"] != "ok":
+            taken.append(s); move(*t, 13.5, yaw, speed=65, must=False); continue
+        if r["tip_cm"][2] - want > 0.9:      # resting on something
+            log.setdefault("touched", []).append(s); taken.append(s); move(*t, 13.5, yaw, speed=65, must=False)
             if at is not None:
                 raise ArmError(f"something is already at {tuple(round(q, 1) for q in s)}")
             continue
-        let_go(log); move(*t, 13.0, yaw, speed=55, must=False); log["spot"] = [round(float(s[0]), 1), round(float(s[1]), 1)]
+        let_go(log); move(*t, 13.0, yaw, speed=65, must=False); log["spot"] = [round(float(s[0]), 1), round(float(s[1]), 1)]
         return dict(x=float(s[0]), y=float(s[1]), th=yaw % 90, where=where)
     raise ArmError("no free spot found")
 
@@ -422,27 +427,24 @@ ASIDE = (16, 12, 14, 90)                                   # arm over the left s
 
 
 def wrist_parked(cubes):
-    """Colours the top camera missed, from the wrist camera of the parked arm. The parked arm and its
-    cable hide the patch beside the base from the top camera, and the wrist camera looks straight at
-    it: green and then yellow sat there and were reported "not seen" (2026-12-16). A cube cut by the
-    frame edge gets a rough place (its visible part, half a cube up); the grasp looks closer anyway."""
+    if not WRIST["ok"]:
+        return cubes
     missing = [c for c in v.COLORS if c not in cubes]
     if not missing:
         return cubes
-    cmd("snap wrist=1"); joints = list(send("state")["joints"].values())
+    if cmd("snap wrist=1", must=False)["result"] != "ok":
+        return cubes
+    joints = list(send("state")["joints"].values())
     im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(joints[:5]))
-    def taken(x, y, r=3.0):                                # an already found cube of another colour stands there: with
-        return any(math.hypot(x - p["x"], y - p["y"]) < r for p in cubes.values())   # purple under yellow, the wrist read the
-    for c in missing:                                      # blue by the base as purple (their hues overlap), 2026-12-17
+    def taken(x, y, r=3.0):
+        return any(math.hypot(x - p["x"], y - p["y"]) < r for p in cubes.values())
+    for c in missing:
         m = look_wrist(c, None, TABLE_Z, joints)
         if m and not taken(m[0]["x"], m[0]["y"]):
-            cubes[c] = dict(m[0], where="table", score=0.5, seen_by="wrist")
-            continue
-        hs = v.hulls(im, c, 2500)
-        if hs:
-            x, y = g.unproject_wrist(v.centroid(hs[0]), TABLE_Z + SIZE / 2, CAM["wrist"], T)[:2]
-            if not taken(x, y, 4.0):                       # rough: the false purple was 3.1 cm from the blue
-                cubes[c] = dict(x=float(x), y=float(y), th=0.0, where="table", score=0.3, seen_by="wrist, rough")
+            where = "bowl" if math.hypot(m[0]["x"] - BOWL[0], m[0]["y"] - BOWL[1]) < BOWL_R else "table"
+            if where == "table" and m[0]["x"] < 17 and m[0]["y"] > -9:
+                continue
+            cubes[c] = dict(m[0], where=where, score=0.5, seen_by="wrist")
     return cubes
 
 

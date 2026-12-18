@@ -346,7 +346,7 @@ class Arm(threading.Thread):
         T = tip(self.cmd); p0 = T[:3, 3] * 100; p1 = np.array([x, y, z], float)
         # A straight tip path only matters near things (going down to a cube, leaving it).
         # High up it was a solver run every 1.5 cm, seconds of pause on a long move.
-        straight = min(p0[2], p1[2]) < 7 or np.linalg.norm(p1 - p0) < 6
+        straight = min(p0[2], p1[2]) < 11 or np.linalg.norm(p1 - p0) < 6
         n = max(1, int(np.linalg.norm(p1 - p0) / 1.5)) if straight else 1; start = self.cmd.copy(); way = []
         for i in range(1, n + 1):
             s = i / n; g = start.copy(); g[:5] = start[:5] + s * (end - start[:5])

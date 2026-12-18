@@ -11,11 +11,12 @@
 
 ## 2. 正在做
 
-已完成阶段 2 全部三项核心任务真机提速与稳定性验证，手臂已停放，四层塔站立在碗里，没有命令在跑：
-- **Demo 1（6 块全进碗 `all_in`）**：**6/6，143 秒（2:23）**，中位 ~18.7 秒/块，0–1 次看（达标 ≤ 2.5 分钟，原 5:21）。
-- **Demo 2（按 红、黄、蓝、绿、紫、粉 顺序拿出）**：**6/6，147 秒（2:27）**，17–23 秒/块，0–1 次看（原 4:37）。
-- **Demo 3（碗里叠四层 `stack 4`）**：**4/4，181 秒（3:01）**，0–2 次看，结尾 `look.jpg` 实景确认 `purple→red→green→blue` 四层站立（原 7:34）。
-- 控制台 `ui.py` 已改为浅色风格 + 90% 字体并重启在 `http://127.0.0.1:8770`，`PROBLEMS.md` 已重命名为 `ISSUES.md`。
+已完成阶段 2 全部三项任务达标并进入阶段 3 稳定性与防碰撞验证；已按独立扫雷子代理（`Systemic Code Auditor`）的审查意见修完 `tool.py` / `cubes.py` / `stack.py` / `arm_server.py` 的十余处代码与隐含假设 bug，并在 `CLAUDE.md` 固化了“遇到 bug 必须举一反三横扫同类问题”的自主学习规则。手臂已停放，6 块方块均在碗里，没有命令在跑。
+- **阶段 3 最新真机实测（`z<11` 直线插补防碰碗沿 + `speed=65`）**：
+  - `tool.py all_out`：**6/6 一次成，163 秒（2:43）**，`looks: 0–1`，无碰碗沿。
+  - `tool.py all_in`：**6/6 一次成，174 秒（2:54）**，`looks: 0–1`，无漏块。
+- **阶段 2 纪录**：Demo 1 `all_in` **143 秒**，Demo 2 **147 秒**，`stack 4` **4/4、181 秒**。
+- 控制台 `ui.py` 为浅色风格 + 90% 字体（`http://127.0.0.1:8770`），`PROBLEMS.md` 已重命名为 `ISSUES.md`。
 - `PersonWeb` 博客（`e:\Repo\PersonWeb\PersonWeb`，提交 `cd8e100`）已嵌入 16:9 YouTube `<iframe>` 并推送。
 
 ## 3. 接下来
@@ -49,18 +50,18 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 02:16:25（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 02:32:04（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M tools/llm/cubes.py;  M tools/llm/tool.py;  M tools/llm/vision.py
+- git：分支 master；未推送提交 0；未提交改动：M CLAUDE.md;  M HANDOFF.md;  M tools/llm/arm_server.py;  M tools/llm/cubes.py;  M tools/llm/stack.py;  M tools/llm/tool.py
 - 最近提交：
+  - ff986cd 12-18 02:16 vision.py, cubes.py: separate non-black foreground objects (L>50) from parked arm
   - ba378ae 12-18 02:14 cubes.py: unclipped look_objects at TABLE_Z+0.3, centered obj gap, exclude parked-arm false pink
   - 69a6ff5 12-18 02:13 vision.py, cubes.py, tool.py, robot.py: bowl-rim clearance (z=13-13.5) and generic unknown-object detection/move
   - 5f78e65 12-18 02:04 ui.py, robot.py: remove unused Codex option; cubes.py: safe level-3 dismantle hover_z & lift_z
   - 0077ad2 12-18 02:00 robot.py, ui.py: support switching backend (auto/claude/codex)
-  - 17d2065 12-18 01:46 P5, P16: stack 4 verified 4/4 in 181s (2.5x faster), Stage 2 complete
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [35, 36, 34, 34, 36, 38], "tip_cm": [13.4, -2.5, -0.7]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [35, 39, 37, 33, 36, 41], "tip_cm": [13.5, -2.5, -0.7]}
 - 运行中：
   - none
-- 面板：{"now": "阶段 2 全部达标：all_in 6/6 (143s)、Demo2 6/6 (147s)、stack 4 4/4 (181s)", "next": ["阶段 3：用 robot.py 一句话三任务各连跑 5 次验收", "清理旧训练目录进 archive/"], "needs": []}
+- 面板：{"now": "持续优化阶段 3：刚修完系统性代码/防碰撞 bug，all_out 6/6 (163s)、all_in 6/6 (174s)；继续连跑与提速（目标 ≤2 分钟）", "next": ["连跑 Demo 2（按顺序拿出）+ Demo 1（all_in）+ stack 4（四层）", "用独立审阅子代理分析耗时与失败点并继续提速", "清理旧训练目录进 archive/"], "needs": []}
 - 未答复的复盘意见（0 条，`python tools\llm\review.py open`）：
 <!-- state:end -->

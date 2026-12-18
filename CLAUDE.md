@@ -37,6 +37,7 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
   the docs that describe it. Keep the repo clean as you go.
 - **Start from the problem list.** Read `ISSUES.md` first. Work comes from a problem, biggest first.
 - **Each real-arm failure goes into the list.** Add it as a case under an existing problem, or open a new problem.
+- **One bug is rarely isolated — generalize, sweep, and file issues proactively.** Whenever you hit a code or logic bug (an undefined name, stale state, hardcoded height/offset, or wrong assumption), ask *"Where else in the repo does this same pattern appear?"* Spawn a read-only `research` sub-agent to sweep sibling files, or immediately open a follow-up issue in `ISSUES.md` so the sweep is tracked and never forgotten across sessions. Always run `py_compile` (and static checks) before driving the real arm.
 - **Record every fix tried under its problem,** with how it was checked and the result: works / no evidence / worse.
   - A small, noisy improvement is "no evidence". The problem stays open.
   - Then try another fix, or park the problem and move on.

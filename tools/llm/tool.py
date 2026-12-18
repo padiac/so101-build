@@ -310,12 +310,11 @@ def _refresh_after_move(cubes, color, dest, placed=None):
     after = {k: dict(v) for k, v in cubes.items() if not k.startswith("_")}
     if placed is not None:
         after[color] = {**after.get(color, {}), **placed}
+        if dest.startswith("on:"):
+            after.pop(dest[3:], None)
     # Look at the unobstructed half of the workspace without moving the arm (CLAUDE.md rule 6).
     side = "table" if (dest == "bowl" or (placed and placed.get("where") == "bowl")) else "bowl"
     seen = C.look_top(side)
-    for k in [k for k, v in after.items() if v.get("where") == side and not v.get("level")]:
-        if k not in seen:
-            after.pop(k, None)
     for k, v in seen.items():
         if k == color and placed is not None:
             continue
@@ -326,7 +325,9 @@ def _refresh_after_move(cubes, color, dest, placed=None):
     covered = {c: {"under": o, "seen": None} for c, o in under.items()}
     keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items()
                 if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in after.items()}
-    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep, "covered": covered}))
+    objs = recent_objects()
+    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()),
+                                "cubes": keep, "covered": covered, "objects": objs}))
     return after
 
 
@@ -438,9 +439,11 @@ def move(color, dest):
     if dest.startswith("at:"):
         x, y = (float(v) for v in dest[3:].split(","))
         w = S.tangential(x, y)
-        at = (x, y, (w, w - 90, w + 90, 90, 0, 180)); dest = "bowl" if math.hypot(x - C.BOWL[0], y - C.BOWL[1]) < 9 else "table"
+        at = (x, y, (w, w - 90, w + 90, 90, 0, 180)); dest = "bowl" if math.hypot(x - C.BOWL[0], y - C.BOWL[1]) < C.BOWL_R else "table"
         if math.hypot(c["x"] - x, c["y"] - y) < 1.0 and c["where"] == dest:
             return True, f"{color} is already at ({x}, {y})", cubes
+    if dest.startswith("at:"):
+        pass
     elif dest == "aside":
         dest = "table"
         clear = lambda x, y: not good_grab(x, y, margin=-1.5) and not in_the_way(x, y, cubes, skip=(color,)) and \
@@ -482,6 +485,8 @@ def pick_easiest(n):
     # by the parked arm and was fetched first (22:31, the owner: "明明有近的好抓的，非要抓一个远的").
     grab = lambda c: (c == "pink", 0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0))
     chosen = sorted(seen, key=grab)[:n]
+    if not chosen:
+        return []
     home = lambda c: math.hypot(cubes[c]["x"] - TOWER_HOME[0], cubes[c]["y"] - TOWER_HOME[1])
     base = min(chosen, key=lambda c: (cubes[c]["where"] != "bowl", home(c)))   # one already in the bowl stays as the base
     order = sorted([c for c in chosen if c != base], key=grab)   # the easiest goes on first, while the tower is low
@@ -560,7 +565,10 @@ def main():
         elif cmd == "look":
             cubes = look(); ok, said = True, "see figures/llm/look.jpg"
         elif cmd == "move":
-            ok, said, cubes = move(sys.argv[2], sys.argv[3])
+            if len(sys.argv) < 4:
+                ok, said, cubes = False, "usage: tool.py move COLOR DEST", {}
+            else:
+                ok, said, cubes = move(sys.argv[2], sys.argv[3])
         elif cmd in ("all_in", "all_out"):
             src, dst = ("table", "bowl") if cmd == "all_in" else ("bowl", "table")
             cubes = look(); moved, fails = 0, {}
@@ -583,7 +591,10 @@ def main():
             words = [c for c in re.split(r"[,\s]+", " ".join(sys.argv[2:])) if c]
             if len(words) == 1 and words[0].isdigit():     # "stack 4": any four, the easiest ones (pick_easiest)
                 words = pick_easiest(int(words[0]))
-            ok, said, cubes, layers = tower(words)
+            if not words:
+                ok, said, cubes = False, "no cubes seen to stack", {}
+            else:
+                ok, said, cubes, layers = tower(words)
         elif cmd == "spread":
             C.stir(); cubes = look(); ok, said = True, "pushed the cubes in the bowl around"
         elif cmd == "state":
