@@ -61,6 +61,11 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
   1. Decide immediately whether it is an isolated flaw or a systemic class of issues / optimization opportunity.
   2. When systemic or uncertain, spawn an independent `research` sub-agent to sweep the whole codebase (never stop at patching the one line the owner noticed).
   3. File or update an issue in `ISSUES.md` and link the commit hash both ways (`P<N>: ...`).
+- **Continuous loop — never end a turn idle.** Unless blocked on hardware, owner input, or quota:
+  1. At the start of every turn/session, run `python tools\handoff.py state` and `python tools\llm\review.py open`.
+  2. Answer every open `F#` finding before starting new feature work (`accepted` -> issue/fix, or `rejected` with evidence).
+  3. After every real-arm batch or multi-file fix, run `review.py --hours 24`; if it fails or hits quota, spawn an independent read-only adversarial sub-agent using `tools/llm/reviewer.md`.
+  4. Never finish a turn with just a summary while `review.py open`, `ISSUES.md` `[大]`/`[中]`, or `NEXT.md` items remain — always have the next task or background run queued/launched.
 - **Keep asking what comes next.** See `NEXT.md`.
   - Look at it when the top problems are fixed or parked, and at least once a week.
   - Ask three questions:

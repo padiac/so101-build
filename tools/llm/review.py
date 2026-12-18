@@ -76,7 +76,8 @@ def review(hours=24):
         res = json.loads(text[text.index("{"):text.rindex("}") + 1])
     except ValueError:
         (OUT / f"{stamp}_raw.txt").write_text(text + "\n" + p.stderr, encoding="utf-8")
-        print("review: no JSON back, see", OUT / f"{stamp}_raw.txt"); return None
+        subprocess.run([PY, "tools/llm/board.py", "need", f"复盘失败：见 figures/llm/review/{stamp}_raw.txt"], cwd=ROOT, capture_output=True)
+        print("review: no JSON back, see", OUT / f"{stamp}_raw.txt"); sys.exit(2)
     fs = findings(); n = len(fs)
     for i, f in enumerate(res.get("findings", [])):
         fs.append({"id": f"F{n + i + 1}", "t": time.strftime("%Y-%m-%d %H:%M"), "status": "open", **f})
