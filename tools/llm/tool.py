@@ -436,11 +436,13 @@ def pick_easiest(n):
     planner went for one in the far corner and the grab missed twice."""
     cubes = recent()
     seen = [c for c, p in cubes.items() if not c.startswith("_") and p["where"] in ("table", "bowl")]
+    # All n from the easy area, the base too: chosen apart, "nearest the bowl", the base was the cube half hidden
+    # by the parked arm and was fetched first (22:31, the owner: "明明有近的好抓的，非要抓一个远的").
     grab = lambda c: (c == "pink", 0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0))
-    layers = sorted(seen, key=grab)[: n - 1]
-    rest = [c for c in seen if c not in layers]
-    base = min(rest, key=lambda c: (c == "pink", math.hypot(cubes[c]["x"] - TOWER_HOME[0], cubes[c]["y"] - TOWER_HOME[1])))
-    order = sorted(layers, key=lambda c: grab(c))       # the easiest goes on first, while the tower is low
+    chosen = sorted(seen, key=grab)[:n]
+    home = lambda c: math.hypot(cubes[c]["x"] - TOWER_HOME[0], cubes[c]["y"] - TOWER_HOME[1])
+    base = min(chosen, key=lambda c: (cubes[c]["where"] != "bowl", home(c)))   # one already in the bowl stays as the base
+    order = sorted([c for c in chosen if c != base], key=grab)   # the easiest goes on first, while the tower is low
     print(json.dumps({"chose": [base] + order}), file=sys.stderr)
     return [base] + order
 
