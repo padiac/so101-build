@@ -318,7 +318,7 @@ def place_on(color, c, at, z0, cubes, known=None):
             return False, f"could not see {under} from right above, so did not put {color} down (nothing moved)"
         at, z0 = (m[0], m[1]), m[2] + LAYER
     yaw = square(c); z = z0 + HOLD_Z; travel = max(z + (4.2 if z > 13.0 else 3.3 if z > 10 else 2.8), 9)
-    lean, t_lean = common_lean(c, yaw, np.array(at), z, travel)
+    lean, t_lean = common_lean(c, yaw, np.array(out_by(at, PUT_OUT)), z, travel)
     if lean is None:
         return False, f"{color} cannot be picked and placed level there"
     log.append(("lean", lean, t_lean))
@@ -330,7 +330,7 @@ def place_on(color, c, at, z0, cubes, known=None):
         m = measure_top(color, (c["x"], c["y"]), C.TABLE_Z, log)
         if m:
             c = {**c, "x": m[0], "y": m[1], "th": m[3] % 90}; yaw = square(c)
-            lean, t_lean = common_lean(c, yaw, np.array(at), z, travel)
+            lean, t_lean = common_lean(c, yaw, np.array(out_by(at, PUT_OUT)), z, travel)
             if lean is None:
                 return False, f"{color} cannot be picked and placed level there"
             B.step(f"刚才没夹好，重新量过，再夹一次{ZH.get(color, color)}")
