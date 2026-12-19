@@ -62,9 +62,9 @@ def state():
         panel = {"now": ag.get("now"), "next": ag.get("next"), "needs": [n["what"] for n in ag.get("needs", [])]}
     except Exception as e:
         panel = {"error": str(e)}
-    fpath = ROOT / "figures" / "llm" / "review" / "findings.jsonl"
+    fpath = ROOT / "docs" / "review" / "findings.jsonl"
     findings = [json.loads(l) for l in fpath.read_text(encoding="utf-8").splitlines() if l.strip()] if fpath.exists() else []
-    open_f = [f"{f['id']} [{f.get('size')}] {f.get('title')}" for f in findings if f.get("status") == "open"]
+    open_f = [f"{f['id']} [{f.get('status')}] {f.get('title')}" for f in findings if f.get("status") in ("open", "claimed", "disputed")]
     lines = [BEGIN, f"生成于 {time.strftime('%Y-%m-%d %H:%M:%S')}（`python tools\\handoff.py state`，勿手改）", "",
              f"- git：分支 {sh('git', 'branch', '--show-current')}；未推送提交 {ahead}；未提交改动："
              + ("无" if not dirty else dirty.replace(chr(10), "; ")),
@@ -72,7 +72,7 @@ def state():
              f"- 手臂：{json.dumps(arm(), ensure_ascii=False)}",
              "- 运行中：", *[f"  - {j}" for j in jobs()],
              f"- 面板：{json.dumps(panel, ensure_ascii=False)}",
-             f"- 未答复的复盘意见（{len(open_f)} 条，`python tools\\llm\\review.py open`）：",
+             f"- 没关掉的评估意见（{len(open_f)} 条，`python tools\\llm\\review.py open`）：",
              *[f"  - {f}" for f in open_f[:20]], END]
     text = FILE.read_text(encoding="utf-8")
     block = "\n".join(lines)

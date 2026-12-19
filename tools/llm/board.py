@@ -195,7 +195,7 @@ def auto_clear_cube_needs():
     except (OSError, ValueError):
         vis = set()
     now = time.time()
-    latest_rev = max((p.stat().st_mtime for p in (ROOT / "figures" / "llm" / "review").glob("*.md")), default=0.0)
+    latest_rev = max((p.stat().st_mtime for p in (ROOT / "docs" / "review").glob("*-judge.md")), default=0.0)
     ag = agenda(); kept = []
     for n in ag.get("needs", []):
         txt = n.get("what", "")
@@ -217,11 +217,6 @@ def auto_clear_cube_needs():
 def board():
     auto_clear_cube_needs()
     out = {"live": live(), "agenda": agenda(), "needs": needs(), "today": today(), "problems": problems(), "goal": goal()}
-    try:
-        import next_job
-        out["next_job"] = next_job.decide(snap=False)
-    except Exception:
-        pass
     return out
 
 

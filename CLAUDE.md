@@ -20,12 +20,14 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
   7. Do not fly the wrist camera close to a cube just to look at it. The top camera sees everything; the wrist
      camera only uses what it sees on the way down to grab.
   Before adding any step to a skill, it must show from the attempts database that it pays for its time.
-- **An independent reviewer judges the work, not you.** `python tools\llm\review.py` starts another agent with its
-  own rules (`tools/llm/reviewer.md`). It digs through the attempts database, the step photos and the code, and
-  says what is big, what is over-dug, what to cut. It runs after every batch (`tower_trials.py` calls it) and on a schedule.
-  - Every finding stays open until you answer it: `review.py open`, then
-    `review.py answer F7 accepted "P16 opened"` or `... rejected "why"`. Answer them before new work.
-  - Its "only the owner can do" items go to the panel by themselves (at most three).
+- **An independent reviewer judges the work, not you.** `python tools\llm\review.py` (rules: `tools/llm/reviewer.md`) runs
+  daily: what did the time buy the owner, what should stop. It, not you, closes findings. You only
+  `review.py claim F49 "commit, run ids"` or `dispute F49 "why"`; "later" leaves it open. Reports: `docs/review/`.
+- **A separate scout looks outside** (`review.py scout`, `tools/llm/scout.md`), twice a week, each time in another direction,
+  and puts at most one experiment of practical use into the table in `NEXT.md`. Start one only when the owner has said
+  "做" (record their words with `review.py decide E3 "做"`), keep to its first evening and its stop rule, write the result there.
+- **Two fixes of the same kind without clear evidence, and that kind is over** (offset, threshold, force, speed, photo
+  timing): change the approach or leave the problem. Do not change code in the middle of a test batch.
 - **Every attempt is a lesson, not a count.** One row per grasp and put is in `figures/ledger/attempts.sqlite`
   (`tools/llm/attempts.py` rebuilds it; `tools/llm/query.py "SELECT ..."` asks it anything, read-only).
   After a failure, look at its photos and ask why, then and there. Do not repeat a task 50 times for a success rate:
@@ -54,26 +56,13 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
   - Ask whether it is a tuning problem or an approach problem.
     - After two or three rounds of tuning (force, speed, threshold, offset) without success, change the approach:
       posture, order, grip, which camera, how the task is split.
-- **At the start of a session:** read the open review findings (`review.py open`) and the latest report in
-  `figures/llm/review/`. `tools\llm\reflect.py` (failure reasons by count, cubes "not seen" that were there) is a
-  quick extra view, not the review.
+- **At the start of a session:** `python tools\handoff.py state`, `python tools\llm\review.py open`, the newest `docs/review/*-judge.md`.
 - **Every anomaly is a triage point, not a one-off Q&A.** Whenever a bug, overheat, stall, or surprise appears:
   1. Decide immediately whether it is an isolated flaw or a systemic class of issues / optimization opportunity.
   2. When systemic or uncertain, spawn an independent `research` sub-agent to sweep the whole codebase (never stop at patching the one line the owner noticed).
   3. File or update an issue in `ISSUES.md` and link the commit hash both ways (`P<N>: ...`).
-- **Continuous loop — never end a turn idle.** Unless blocked on hardware, owner input, or quota (if `HANDOFF.md`
-  says to wait for the owner, that is owner input: wait, and do not move the arm):
-  1. At the start of every turn/session, run `python tools\handoff.py state` and `python tools\llm\review.py open`.
-  2. Answer every open `F#` finding before starting new feature work (`accepted` -> issue/fix, or `rejected` with evidence).
-  3. After every real-arm batch or multi-file fix, run `review.py --hours 24`; if it fails or hits quota, spawn an independent read-only adversarial sub-agent using `tools/llm/reviewer.md`.
-  4. Never finish a turn with just a summary while `review.py open`, `ISSUES.md` `[大]`/`[中]`, or `NEXT.md` items remain — always have the next task or background run queued/launched.
-- **Keep asking what comes next.** See `NEXT.md`.
-  - Look at it when the top problems are fixed or parked, and at least once a week.
-  - Ask three questions:
-    - Would clearing the problem list unlock anything, or only make things smoother?
-    - If the list were empty, what would be the next goal?
-    - What are others doing now? Send sub-agents to search, and put their reports in `docs/next/`.
-  - Propose new tasks that build general abilities. List any props they need, for the owner to decide.
+- **Stopping is allowed.** When the agreed step is done or its budget is spent, report and wait for the owner; do not
+  start arm work to look busy.
 - **Keep the console's progress panel current.** The owner may not be in the room, and checks it at a glance.
   - Use `python tools\llm\board.py now "..."`, `next "..." "..."`, `need "..."` and `done-need <text>`.
   - Say what is being done and what comes next.

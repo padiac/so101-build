@@ -126,7 +126,3 @@ for i in range(N):
         rest(900 if (i + 1) % 3 == 0 else 120, f"第 {i + 1} 轮做完，电机按时休息")
 done = [json.loads(l) for l in open(OUT, encoding="utf-8")][-N:]
 board("now", f"叠{len(COLS)}层测试结束：{sum(d['ok'] for d in done)}/{len(done)} 轮叠成{len(COLS)}层")
-# An independent review after every batch: another agent digs through the attempts database, photos and code
-# for what is big and what is being over-dug (review.py; the owner, 2026-12-17: the worker cannot judge itself).
-board("step", "这一批做完了：独立复盘代理在查数据（不动手臂）")
-subprocess.run([sys.executable, "tools/llm/review.py", "--hours", "24"], cwd=ROOT)
