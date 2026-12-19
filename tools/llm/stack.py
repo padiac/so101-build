@@ -63,7 +63,7 @@ def common_lean(c, yaw, at, z, travel):
     """Smallest lean that reaches the table cube and the placement height z (keeping cube level
     with the ground at both pickup and release). Also returns travel_lean for high crossings."""
     for lean in (0, 6, 12, 20, 30):
-        if reachable(c["x"], c["y"], (C.TABLE_Z + HOLD_Z, C.TABLE_Z + 7), yaw, lean) and reachable(*at, (z,), tangential(*at), lean):
+        if reachable(c["x"], c["y"], (C.TABLE_Z + HOLD_Z, C.TABLE_Z + 7.5), yaw, lean) and reachable(*at, (z, z + 0.9), tangential(*at), lean):
             if reachable(*at, (travel,), tangential(*at), lean):
                 return lean, lean
             for tl in (25, 30, 35):
@@ -83,7 +83,7 @@ def free_spot(others, at, z, travel):
     grid.sort(key=lambda s: -min([math.hypot(p["x"] - s[0], p["y"] - s[1]) for p in others] + [9]))
     for s in grid:                                         # from here it must be possible to go on to this layer
         out = np.array([s[0] - BASE_X, s[1]]) / np.hypot(s[0] - BASE_X, s[1])       # and still so if it lands 1.2 cm off
-        if all(common_lean(dict(x=p[0], y=p[1]), tangential(*p), at, z, travel) is not None for p in (s, s + 1.2 * out, s - 1.2 * out)):
+        if all(common_lean(dict(x=p[0], y=p[1]), tangential(*p), at, z, travel)[0] is not None for p in (s, s + 1.2 * out, s - 1.2 * out)):
             return s
     return grid[0]
 
