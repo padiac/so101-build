@@ -60,6 +60,10 @@
 
 ## 大
 
+### P19 `safe_home()` 在半空 `z=13.5 cm` 直接松爪扔下方块
+- 状态：**已修**（2026-12-18 主人发现 `pink` 在半空突然掉落；`task-1266.log` 19:18:01–19:18:06 实证 `C.ready()` 抬至 `z=13.5` 后 `safe_home()` 直接调 `grip pos=34`）。
+- 修法：`cubes.py:safe_home()` 在 `tip_cm[2] > 4.0` 时必须先调用 `place("table", look_top("table"), 90, {})`（兜底降到 `z=2.0`）再松爪，严禁半空丢块。
+
 ### P18 叠塔释放后水平后撤刮倒 + 多抬 0.3 cm 抛落 + `last_seen`/`own_puts` 无过期误报 `"under"`
 - 状态：**在修**（2026-12-18 `Post-Batch Stack 4 Reviewer` 从 `1218_133123_88e2` 的 `L2–L4` 照片与账本查出）。
 - 现象：`d78e8c8` 上 `stack 4` 连跑 5 次均在第 3–4 层倒塌（最后一次 4 层全部 `touch confirmed` 后立即倒塌）；视野外的 `green` 被反复误报为 `"under"` 塔底。

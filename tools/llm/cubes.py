@@ -214,10 +214,18 @@ def let_go(log):
 
 
 def safe_home():
-    """Park at home, never leaving a cube wedged or held in the gripper."""
+    """Park at home, never leaving a cube held and never dropping one from mid-air (P19)."""
     st = send("state")
     if HELD_MIN < st.get("gripper", 0) < 25.5:
-        cmd("grip pos=34", must=False)
+        if st.get("tip_cm", [0, 0, 0])[2] > 4.0:
+            try:
+                place("table", look_top("table"), 90, {})
+            except Exception:
+                # Fallback: lower gently over a safe table spot before releasing
+                move(22.0, -10.0, 2.0, 90, speed=30, must=False)
+                cmd("grip pos=34", must=False)
+        else:
+            cmd("grip pos=34", must=False)
         if HELD_MIN < send("state").get("gripper", 0) < 25.5:
             ready(); place("table", look_top("table"), 90, {})
     cmd("home")
