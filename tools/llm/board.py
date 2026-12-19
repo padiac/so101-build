@@ -186,7 +186,28 @@ def goal():
     return m.group(1).strip() if m else ""
 
 
+def auto_clear_cube_needs():
+    """Drop stale 'put/find cube back' requests once all mentioned cubes are visible in seen.json."""
+    try:
+        vis = set(json.loads(SEEN.read_text(encoding="utf-8")).get("cubes", {}).keys())
+    except (OSError, ValueError):
+        return
+    if not vis:
+        return
+    ag = agenda(); kept = []
+    for n in ag.get("needs", []):
+        txt = n.get("what", "")
+        if any(w in txt for w in ("放回", "拨回", "找回", "掉桌", "掉下桌", "底座旁", "边缘", "线缆")):
+            mentioned = {c for c, zh in ZH.items() if c in txt.lower() or zh in txt}
+            if mentioned and mentioned.issubset(vis):
+                continue
+        kept.append(n)
+    if len(kept) != len(ag.get("needs", [])):
+        ag["needs"] = kept; save(ag)
+
+
 def board():
+    auto_clear_cube_needs()
     return {"live": live(), "agenda": agenda(), "needs": needs(), "today": today(), "problems": problems(), "goal": goal()}
 
 
