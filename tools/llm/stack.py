@@ -63,7 +63,8 @@ def common_lean(c, yaw, at, z, travel):
     """Smallest lean that reaches the table cube and the placement height z (keeping cube level
     with the ground at both pickup and release). Also returns travel_lean for high crossings."""
     for lean in (0, 6, 12, 20, 30):
-        if reachable(c["x"], c["y"], (C.TABLE_Z + HOLD_Z, C.TABLE_Z + 7.5), yaw, lean) and reachable(*at, (z, z + 0.9), tangential(*at), lean):
+        t_g = C.tip_for(c["x"], c["y"], yaw, 0.8)
+        if reachable(*t_g, (C.TABLE_Z + HOLD_Z, C.TABLE_Z + 7.5), yaw, lean) and reachable(*at, (z, z + 0.9), tangential(*at), lean):
             if reachable(*at, (travel,), tangential(*at), lean):
                 return lean, lean
             for tl in (25, 30, 35):
@@ -345,7 +346,7 @@ def place_on(color, c, at, z0, cubes, known=None):
             u_lvl = cubes.get(under, {}).get("level", 0)
             dx, dy = READ_SHORT[min(u_lvl, len(READ_SHORT) - 1)]
             ux, uy = seen_bowl[under]["x"] + dx, seen_bowl[under]["y"] + dy
-            if math.hypot(ux - at[0], uy - at[1]) > 4.5 + 1.5 * u_lvl:
+            if math.hypot(ux - at[0], uy - at[1]) > (7.5 + 1.5 * u_lvl if u_lvl >= 1 else 4.5):
                 C.ready(); C.place("table", {k: v for k, v in cubes.items() if not k.startswith("_")}, 90, {}, held=color)
                 return False, f"tower collapsed: {under} seen off-target in bowl at ({ux:.1f}, {uy:.1f})"
     here = send("state")["tip_cm"]
