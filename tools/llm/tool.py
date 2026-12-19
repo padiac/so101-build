@@ -162,30 +162,6 @@ def look():
     # The top camera does not tell layers on the table, so a cube put on another there read as flat and
     # "move it table" did nothing (2026-12-16). The arm's own record says what it put on what: trust it while
     # the cube still stands where it was put and the one under it is not seen anywhere else.
-    # People move cubes too. All six exist, so the ones not in sight are under the one tower in the bowl: that many
-    # layers stand below its top. When the arm's record says otherwise, somebody rebuilt it: drop the records.
-    # 2026-12-18 21:24 the owner stacked green, purple, yellow by hand; the record still had yellow on the second
-    # layer, blue was carried in a layer too low and knocked it off.
-    tall = [c for c, p in cubes.items() if not c.startswith("_") and p["where"] == "bowl" and p.get("level", 0) >= 1]
-    unseen = [c for c in C.v.COLORS if c not in cubes]
-    if not tall and unseen:                                # its size read flat: but a hidden cube was last seen right there
-        try:
-            last = json.loads(LAST.read_text())
-        except (OSError, ValueError):
-            last = {}
-        spots = [last[c] for c in unseen if last.get(c, {}).get("where") == "bowl"]
-        near = sorted((min(math.hypot(p["x"] - q["x"], p["y"] - q["y"]) for q in spots), c) for c, p in cubes.items()
-                      if spots and not c.startswith("_") and p["where"] == "bowl")
-        if near and near[0][0] < 3.0:
-            tall = [near[0][1]]; cubes[tall[0]]["level"] = len(unseen)
-    if len(tall) == 1 and unseen and abs(cubes[tall[0]]["level"] - len(unseen)) <= 1:
-        under, k = set(), tall[0]; rec = own_puts()
-        while rec.get(k, {}).get("on") and len(under) < 6:
-            k = rec[k]["on"]; under.add(k)
-        cubes[tall[0]]["level"] = len(unseen)
-        if under != set(unseen):
-            for c in list(rec):
-                forget_put(c)
     puts = own_puts()
     def put_level(c, depth=0):
         k = puts.get(c)
@@ -343,8 +319,8 @@ def _refresh_after_move(cubes, color, dest, placed=None):
     for k, v in seen.items():
         if k == color and placed is not None:
             continue
-        if after.get(k, {}).get("level"):                  # a standing tower, the arm's or a person's: this quick photo
-            continue                                       # reads no layers, and lost purple's (2026-12-18 21:28)
+        if after.get(k, {}).get("level") and (k in own_puts() or placed is None):
+            continue
         after[k] = v
     under = remember(after)
     covered = {c: {"under": o, "seen": None} for c, o in under.items()}
@@ -425,7 +401,7 @@ def move(color, dest):
         ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why, steps=why,
                       off_target_cm=miss, side_effects=side_effects(cubes, after, color, dest), looks=looks, phase_s=phase_s,
                       aim=[round(S.LAST_PUT.get("x", 0), 2), round(S.LAST_PUT.get("y", 0), 2)] if S.LAST_PUT else None,
-                      landed={k: S.LAST_PUT[k] for k in ("landed_out", "landed_side", "landed_err") if k in S.LAST_PUT})
+                      landed={k: S.LAST_PUT[k] for k in ("landed_dx", "landed_dy", "landed_out") if k in S.LAST_PUT})
         if ok and color in after:
             after[color]["level"] = level
         return ok, (f"{color} is on {under} (touch confirmed)" if ok else why), after
@@ -515,17 +491,7 @@ def pick_easiest(n):
     seen = [c for c, p in cubes.items() if not c.startswith("_") and p["where"] in ("table", "bowl")]
     # All n from the easy area, the base too: chosen apart, "nearest the bowl", the base was the cube half hidden
     # by the parked arm and was fetched first (22:31, the owner: "明明有近的好抓的，非要抓一个远的").
-    # Last the cubes the jaws cannot get around: against the bowl one finger closes on its wall (grip 22-25, red at
-    # (26.1, -4.1), two towers lost at the fourth layer, 2026-12-18 20:01 and 20:09), or on a neighbour.
-    def blocked(c):
-        p = cubes[c]; y = S.square({"th": 0.0, **p})
-        o = [q for q in C.grasp_options({"th": 0.0, **p}, [v for k, v in cubes.items() if k != c and v["where"] == "table"])
-             if abs((q["yaw"] - y + 90) % 180 - 90) < 5]
-        return not o or o[0]["clear"] < 0.1
-    # A cube already in the bowl can only be the base: as a layer it would be carried out and back in first (F42).
-    inside = sorted((c for c in seen if cubes[c]["where"] == "bowl"), key=lambda c: math.hypot(cubes[c]["x"] - TOWER_HOME[0], cubes[c]["y"] - TOWER_HOME[1]))
-    grab = lambda c: (cubes[c]["where"] == "table" and blocked(c), c in inside[1:], c == "pink",
-                      0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0))
+    grab = lambda c: (c == "pink", 0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0))
     chosen = sorted(seen, key=grab)[:n]
     if not chosen:
         return []
@@ -544,16 +510,6 @@ def tower(colors):
     for c in list(own_puts()):
         if c in cubes and not cubes[c].get("level"):
             forget_put(c)
-    # 0. What already stands stays: after a miss at the fourth layer a retry used to take three good layers down first.
-    puts = own_puts(); n = 0
-    for i in range(len(colors) - 1, 0, -1):
-        p = cubes.get(colors[i], {})
-        if p.get("where") == "bowl" and p.get("level") == i and (all(puts.get(b, {}).get("on") == a for a, b in zip(colors[:i], colors[1:i + 1]))
-                                                                 or {c for c in C.v.COLORS if c not in cubes} == set(colors[:i])):
-            n = i + 1; break
-    if n:
-        print(json.dumps({"standing": colors[:n]}), file=sys.stderr)
-        return layers_on(colors, n, cubes)
     # 1. Clear only cubes needed for the tower or within 5.5 cm of TOWER_HOME (F31).
     for _ in range(8):
         up = sorted([c for c, p in cubes.items() if not c.startswith("_") and p["where"] == "bowl" and c != colors[0]
@@ -572,31 +528,16 @@ def tower(colors):
         ok, said, cubes = move(colors[0], f"at:{TOWER_HOME[0]},{TOWER_HOME[1]}")
         if not ok:
             return False, f"base: {said}", cubes, 0
-        bx, by = TOWER_HOME; near = send("state")["tip_cm"]
-        if math.hypot(near[0] - bx, near[1] - by) < 4:      # still right above it: one photo says where it really landed
-            C.cmd("snap wrist=1", must=False)              # (0.5 cm short in the wrist's frame, 2026-12-18; the top
-            m = C.look_wrist(colors[0], (bx, by), C.BOWL_Z, list(send("state")["joints"].values()))   # camera reads
-            if m and m[1] < 16:                            # cubes in the bowl another 0.7-1 cm short of that)
-                bx, by = float(m[0]["x"]), float(m[0]["y"]); print(json.dumps({"base_at": [round(bx, 2), round(by, 2)], "err": round(m[1], 1)}), file=sys.stderr)
-    elif b:                                                # it stood there already: the top camera's place is short, look from above
-        m = S.measure_top(colors[0], (bx, by), C.BOWL_Z, [])
-        if m:
-            bx, by = float(m[0]), float(m[1]); print(json.dumps({"base_at": [round(bx, 2), round(by, 2)]}), file=sys.stderr)
+        bp = cubes.get(colors[0], {})
+        bx, by = (bp["x"], bp["y"]) if bp.get("where") == "bowl" else TOWER_HOME
     d = own_puts(); d[colors[0]] = {"x": bx, "y": by, "z0": C.BOWL_Z + S.LAYER, "t": time.time(), "on": None, "checked": True}
     PUT.write_text(json.dumps(d))
-    return layers_on(colors, 1, cubes)
-
-
-def layers_on(colors, n, cubes):
-    """Put the layers above the first n on, one at a time, resting a hot motor first (P14/P17)."""
-    for under, c in list(zip(colors, colors[1:]))[n - 1:]:
+    # 3. One layer at a time, resting a hot motor first (owner: overheating must mean a rest, P14/P17).
+    n = 1
+    for under, c in zip(colors, colors[1:]):
         LOCK.touch()                                       # still running: a lock older than 10 minutes counts as stale
         S.LEVEL[0] = n
         cool_down(S.ZH.get(c, c))
-        if cubes.get(c, {}).get("where") == "bowl":        # fell beside the tower: the stacking grip takes it from the table
-            ok, said, cubes = move(c, "table")
-            if not ok:
-                return False, f"tower of {n}, then {said}", cubes, n
         ok, said, cubes = move(c, f"on:{under}")
         print(json.dumps({"layer": n + 1, "color": c, "ok": ok, "said": str(said)[:200]}, ensure_ascii=False), file=sys.stderr)
         if not ok:

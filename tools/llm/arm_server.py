@@ -199,17 +199,6 @@ class Arm(threading.Thread):
         lerobot_patch.apply(verbose=False)
         from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
         self.dev = SO101Follower(SO101FollowerConfig(port=port, id="my_follower", max_relative_target=None))
-        # lerobot's connect() cuts torque on every motor to write the settings, assuming the arm is parked. When the
-        # last server was killed mid-task the motors still hold the arm in the air (2026-12-18 21:13, over the cubes,
-        # one in the fingers): the settings are already in them, so leave them holding.
-        configure = self.dev.configure
-
-        def configure_if_limp():
-            held = self.dev.bus.sync_read("Torque_Enable", normalize=False, num_retry=3)
-            if any(held.values()):
-                print("[start] motors are holding, torque left on:", held, flush=True); return
-            configure()
-        self.dev.configure = configure_if_limp
         self.dev.connect(calibrate=False)
         self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
         self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
