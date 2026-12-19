@@ -52,16 +52,16 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 22:20:47（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 22:29:47（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M ISSUES.md; M  tools/llm/arm_server.py; M  tools/llm/cubes.py; R  archive/llm/put_cycle.py -> tools/llm/put_cycle.py; M  tools/llm/stack.py; M  tools/llm/tool.py; M  tools/llm/vision.py
+- git：分支 master；未推送提交 1；未提交改动：无
 - 最近提交：
+  - 1dd176a 12-18 22:29 docs: a README that says what this is, how it works and how to set up a new PC; requirements.txt; old README becomes docs/assembly-log.md
+  - c04ee62 12-18 22:20 P18: record the return to efec91e (the code itself went back in 96a539e)
+  - 96a539e 12-18 22:20 handoff: back on efec91e, arm idle, waiting for the owner
   - bcf8a08 12-18 22:12 handoff: P18 not steady yet; remove the added small moves next
   - 02ab687 12-18 22:05 P18: turn the jaws above a skewed cube, not around it; a miss never ends the run; take the arm's weight off before opening
-  - 62b814f 12-18 21:52 P18: grab the cube by its middle and lower it to the true height; first clean four-high from an empty bowl (163 s)
-  - 5acd30a 12-18 21:30 P18: the layer comes from counting hidden cubes, never from a close-up fit; keep a standing tower's levels on refresh; cleaner outlines over the bowl
-  - 68f2399 12-18 21:23 P18, P21: measure how far out the cube sits in the fingers instead of a fixed 1 cm shift; judge a fall by size, not colour
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [33, 38, 35, 32, 35, 38], "tip_cm": [13.4, -2.5, -0.8]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 35, 33, 32, 35, 36], "tip_cm": [13.4, -2.5, -0.8]}
 - 运行中：
   - none
 - 面板：{"now": "停着：叠塔代码已退回 Antigravity 最后那版", "next": ["等主人定下一步"], "needs": []}
