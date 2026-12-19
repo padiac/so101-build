@@ -298,8 +298,10 @@ def square(c):
 
 
 def measure_top(color, guess, z0, log):
-    """Hover above a cube with the empty hand and read it with the wrist camera:
-    (x, y, z0 of its underside), the layer corrected by up to one. None if not seen."""
+    """Hover above a cube with the empty hand and read where it is with the wrist camera: (x, y, z0 of its
+    underside, angle). None if not seen. The layer is taken as known (look() counts the hidden cubes): letting this
+    photo correct it by one pressed one tower apart (read a layer low, fit error 15) and dropped a cube from a
+    layer too high (error 13.5), both on 2026-12-18."""
     if send("state")["tip_cm"][2] < 9:
         C.ready()
     for back in (1.5, 3.0):
@@ -307,7 +309,7 @@ def measure_top(color, guess, z0, log):
         if C.move(*t, z0 + 9, yaw, trims=2, must=False)["result"] != "ok":
             continue
         C.cmd("snap wrist=1")
-        m = C.look_wrist(color, guess, z0, list(send("state")["joints"].values()), (-1, 0, 1))
+        m = C.look_wrist(color, guess, z0, list(send("state")["joints"].values()))
         if m:
             p = m[0]; log.append(("wrist_top", color, round(p["x"], 2), round(p["y"], 2), "level", p["dlevel"], round(m[1], 1)))
             return p["x"], p["y"], z0 + p["dlevel"] * LAYER, p["th"]

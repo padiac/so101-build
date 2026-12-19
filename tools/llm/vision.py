@@ -81,6 +81,22 @@ def hulls(im, color, min_area=250, region=None):
     return sorted(hs, key=lambda h: -cv2.contourArea(h.astype(np.float32)))
 
 
+def core_hulls(im, color, min_area=2500):
+    """Hulls of the pixels at least 0.65 as saturated as the colour's own typical one. Over the black bowl the
+    white balance tints a neighbour's white ? marks lilac, and they joined purple into one outline two cubes wide
+    (2026-12-18 21:28): no cube fits that. A cube's own face is far more saturated than such tints."""
+    if color == "pink":
+        return []
+    m = mask(im, color); sat = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)[..., 1]
+    if not m.any():
+        return []
+    m[sat < 0.65 * np.percentile(sat[m > 0], 70)] = 0
+    m = cv2.morphologyEx(cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)), cv2.MORPH_CLOSE, np.ones((11, 11), np.uint8))
+    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    hs = [cv2.convexHull(c)[:, 0, :].astype(float) for c in cs if cv2.contourArea(c) > min_area]
+    return sorted(hs, key=lambda h: -cv2.contourArea(h.astype(np.float32)))
+
+
 def centroid(h):
     m = cv2.moments(np.asarray(h, np.float32).reshape(-1, 1, 2))
     return np.array([m["m10"], m["m01"]]) / max(m["m00"], 1e-6)

@@ -159,7 +159,7 @@ def look_wrist(color, guess, z0, joints, levels=(0,)):
     """Cube pose from the wrist photo. With several levels (layer offsets from z0),
     the one that explains the outline best wins and is returned as "dlevel"."""
     im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(joints[:5])); best = None
-    for h, dl in [(h, dl) for h in v.hulls(im, color, 2500)[:2] for dl in levels]:
+    for h, dl in [(h, dl) for h in v.hulls(im, color, 2500)[:2] + v.core_hulls(im, color)[:2] for dl in levels]:
         w = np.ones(16)
         if h[:, 1].max() > 472 or h[:, 0].min() < 4 or h[:, 0].max() > 635 or (h[:, 1].min() < 1 and cv2.contourArea(h.astype(np.float32)) < 12000):
             continue
