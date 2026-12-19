@@ -60,6 +60,12 @@
 
 ## 大
 
+### P20 `stack.py:145` 夹住方块后抬升到 `z=6.57` 报 `out of reach` 崩溃（连续 5 次）
+- 状态：**已修**（待实测验证）。
+- 现象：`task-1514`、`task-1553`（连带触发 `P19` 半空扔粉块）、`task-1591`、`task-1640`、`task-1654`（两次）连续 6 处均在 `grip` 成功后抬升到 `z=6.57 (TABLE_Z+7.5)` 处报 `out of reach` 中止整轮 `stack 4`。
+- 根因：`grip` 闭合后 `r["tip_cm"]` 略微偏出原 `lean` 在 `z=6.57` 的可达边界，而 `stack.py:145` 硬调 `must=True` 且无备选倾角。
+- 修法：先用原 `lean`（`must=False`），若被拒依次回退至 `min(lean+12, 30)`、`30` 或 `z=5.5` 抬升。
+
 ### P19 `safe_home()` 在半空 `z=13.5 cm` 直接松爪扔下方块
 - 状态：**已修**（2026-12-18 主人发现 `pink` 在半空突然掉落；`task-1266.log` 19:18:01–19:18:06 实证 `C.ready()` 抬至 `z=13.5` 后 `safe_home()` 直接调 `grip pos=34`）。
 - 修法：`cubes.py:safe_home()` 在 `tip_cm[2] > 4.0` 时必须先调用 `place("table", look_top("table"), 90, {})`（兜底降到 `z=2.0`）再松爪，严禁半空丢块。

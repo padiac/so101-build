@@ -142,7 +142,13 @@ def grab(c, yaw, lean, log, color=None):
     r = C.cmd(f"grip soft={FIRM}"); h = r["tip_cm"][2] - C.TABLE_Z; log.append(("grip", r["gripper"]))
     if not C.HELD_MIN < r["gripper"] < C.DIAGONAL:
         C.cmd(f"grip pos={C.GRIP_OPEN + 2}"); tip(*t, C.TABLE_Z + 8, yaw, lean); return None
-    tip(r["tip_cm"][0], r["tip_cm"][1], C.TABLE_Z + 7.5, yaw, lean)
+    # P20: r["tip_cm"] after grip can sit slightly outside the original lean's reach at z=6.57 (5 crashes in a row).
+    # Retry lift with slightly steeper lean (still keeping the cube secure) before failing.
+    for z_l, ln in ((C.TABLE_Z + 7.5, lean), (C.TABLE_Z + 7.5, min(lean + 12, 30)), (C.TABLE_Z + 7.5, 30), (C.TABLE_Z + 5.5, lean)):
+        if tip(r["tip_cm"][0], r["tip_cm"][1], z_l, yaw, ln, must=False)["result"] == "ok":
+            break
+    else:
+        tip(*t, C.TABLE_Z + 7.5, yaw, lean)
     return h
 
 
