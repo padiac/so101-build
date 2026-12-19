@@ -119,3 +119,18 @@
 1. 第一晚只打**一个手柄和一个工具座**（估 1.5–2 小时），做第 1 条的取放测试。不通过，第 2 条也不用打。
 2. 通过了再打量勺和刮板，各测一晚。第 3 条的标签先用纸贴，有用再双色打印。
 3. 第 4 条看主人家里有没有这个需要。第 5 条要停机换装，等主人决定。
+
+## 补充：MakerWorld 上能直接打的（2026-12-19，用浏览器逐页打开看过）
+
+时间和克数是页面上写的。“能不能夹”都还没在手臂上试过；页面没写的尺寸要先在切片软件里量。
+
+| 打印什么 | 让手臂做什么 | 打印量 | 要注意 |
+|---|---|---|---|
+| [收纳盒](https://makerworld.com/en/models/1991891-stackable-minimal-storage-bins-3-height-set)，选缩到 50% 的那份 | 杂物分类的目的地（E2） | 2 h，3 盘 | 盒子轻，要贴在桌上；现在的代码只会放“碗”和“桌上”，要先加“放到指定盒子” |
+| [电池架](https://makerworld.com/en/models/1714487-battery-dispenser-aa-and-aaa) | “给我一节五号电池”，位置每次一样 | 1.3 h | 出口前沿可能挡手指，先量；要固定；1435 条评论，4.8 分 |
+| [SO-101 抽屉站](https://makerworld.com/en/models/3582293-so-101-drawer-station-for-lerobot-grasping-trainin) | 拉开抽屉、放东西、推回去，行程 50 mm | 5.3 h，257 g PETG | 还没人评论；要 M3/M4 螺丝、热熔螺母和一块底板 |
+| [小簸箕](https://makerworld.com/en/models/1856728-mini-dustpan-100x80x80-mm) | 扫碎屑、倒掉 | 1.4 h，60 g | 还缺刷子；把手厚度没写 |
+
+先不打：[可调量勺](https://makerworld.com/en/models/2606411-sturdy-scoop-now-parametric)（细长柄，会在爪子里转，等 E3 的手柄）；
+[Fin-Ray 软手指](https://makerworld.com/en/models/2075813-so101-robot-arm-fin-ray-gripper)（674 次下载，作者说比原装好夹，但必须用 TPU、
+8 颗 M3×20，还要重新标定夹爪；E2 证明现在的手指不行再换）。
