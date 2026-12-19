@@ -134,7 +134,10 @@ def grab(c, yaw, lean, log, color=None):
             p_cube = g.unproject_wrist((f["cx"], f["cy"]), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2]
             p_mid = g.unproject_wrist((400, 345), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2]
             delta = p_cube - p_mid
-            if 0.25 < float(np.linalg.norm(delta)) < 1.6:
+            n_d = float(np.linalg.norm(delta))
+            if 0.25 < n_d < 1.6:
+                if n_d > 0.9:
+                    delta = delta * (0.9 / n_d)
                 t_adj = t + delta
                 if tip(*t_adj, C.TABLE_Z + HOLD_Z, yaw, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
                     log.append(("centered_xy", f["cx"], f["cy"], [round(float(delta[0]), 2), round(float(delta[1]), 2)]))
@@ -194,7 +197,7 @@ def feel_down(t, z, yaw, lean):
     return None
 
 
-def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None):
+def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None, color=None):
     """Lower the held cube's centre onto x, y and leave without touching it.
     `lean` MUST match the grab lean so the cube's bottom face stays parallel to the ground;
     `travel_lean` may be larger during the high transit over the tower."""
@@ -217,12 +220,17 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None
     if touch is not None:
         tip_keep(*t, z + 0.05, yaw, lean, 8); z = send("state")["tip_cm"][2]
     before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); wframe("3_opened")
+    fell = False
+    if color and need_touch:
+        f_rel = in_fingers(color)
+        if f_rel.get("area", 0) < 5000 or f_rel.get("cy", 0) < 180:
+            fell = True
     C.cmd("grip pos=34", must=False)
     # P18: lift straight up BEFORE pulling radially back so open jaws never drag or clip an overhanging cube.
     tip_keep(*t, max(z + 3.0, travel), yaw, lean, 18); wframe("4_up")
     back = t - 5.5 * np.array([t[0] - BASE_X, t[1]]) / np.hypot(t[0] - BASE_X, t[1])
     frame("4_back"); tip(*back, max(z + 3.0, travel), yaw, tl, speed=40, trims=1, must=False); frame("5_up")
-    return dict(touch=touch, sprang=drop)                                             # how far the arm sprang down on release: it was pressing
+    return dict(touch=touch, sprang=drop, fell=fell)                                  # how far the arm sprang down on release: it was pressing
 
 
 def side_px(q):
@@ -375,7 +383,7 @@ def place_on(color, c, at, z0, cubes, known=None):
     # shift=0.0 was -1.0..-1.7 cm short, shift=0.7 was still -0.4..-1.1 cm short. Apply PUT_OUT (1.0 cm) in bowl too.
     shift = PUT_OUT
     B.step(f"把{ZH.get(color, color)}放到{ZH.get(under, under) if under else '目标'}上")
-    done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean)
+    done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean, color=color)
     if done is None:
         return False, f"dropped {color} in transit {log}"
     if done and done.get("held") and under:
@@ -385,12 +393,15 @@ def place_on(color, c, at, z0, cubes, known=None):
         m = measure_top(under, at, z0 - LAYER, log)
         if m:
             at, z0 = (m[0], m[1]), m[2] + LAYER
-            done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean)
+            done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean, color=color)
     if done is None:
         return False, f"dropped {color} in transit {log}"
     if done and done.get("held"):
         log.append(("no_touch_again",)); C.ready(); C.place("table", {k: v for k, v in cubes.items() if not k.startswith("_")}, 90, {}, held=color)
         return False, f"felt nothing where {under or 'the target'} should be, so put {color} back on the table {log}"
+    if done and done.get("fell"):
+        LAST_PUT.clear()
+        return False, f"cube {color} fell off {under or 'target'} on release {log + [done]}"
     put_s = round(time.time() - t_put, 2)
     LAST_PUT["on_top"] = True
     LAST_PUT["looks"] = looks

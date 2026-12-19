@@ -60,6 +60,11 @@
 
 ## 大
 
+### P21 叠塔松爪后未检查 `3_opened` 腕照，跌落仍写 `own_puts` 误导下一层；`centered_xy` 未限幅
+- 状态：**已修**（待实测验证；2026-12-18 `Circuit-Breaker Adversarial Reviewer` 从 `1218_194917_0cba` 查出）。
+- 现象：`L3`（`green`）松爪瞬间滑落到碗壁（`L3_3_opened_wrist.jpg`），`L4`（`red`）甚至已掉出碗外（`L4_2_lowered_wrist.jpg`），但 `put()` 仅凭 `touch` 就报 `ok=True` 并写入 `own_puts` 欺骗下一层；同时 `centered_xy` 曾注入 `1.29–1.51 cm` 偏移。
+- 修法：`stack.py:put()` 直接复用已拍的 `3_opened` 帧检查 `in_fingers(color)`（0 额外动作、0 额外拍照），若 `area < 5000` 或 `cy < 180` 立刻报 `fell=True` 并清空 `LAST_PUT`；`centered_xy` 单步限幅 `<= 0.9 cm`。
+
 ### P20 `stack.py:145` 夹住方块后抬升到 `z=6.57` 报 `out of reach` 崩溃（连续 5 次）
 - 状态：**已修**（待实测验证）。
 - 现象：`task-1514`、`task-1553`（连带触发 `P19` 半空扔粉块）、`task-1591`、`task-1640`、`task-1654`（两次）连续 6 处均在 `grip` 成功后抬升到 `z=6.57 (TABLE_Z+7.5)` 处报 `out of reach` 中止整轮 `stack 4`。
