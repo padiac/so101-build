@@ -107,7 +107,7 @@ Pick the {red|blue|yellow|green|purple} cube out of the bowl and put it on the t
 policy 不能靠"看到 yellow 就往碗里放"蒙混过去，必须读完整句话。
 
 `*_trim` 后缀是处理步骤不是另一份录制：切掉开头静止的那一段。
-早期 22% 的帧在教模型发呆（README 第 27 条）。
+早期 22% 的帧在教模型发呆（docs/assembly-log.md 第 27 条）。
 
 ---
 
@@ -297,7 +297,7 @@ Pick a cube out of the bowl and put it on the table.
 最后一条最重要，也是两次都跳过的那一条。
 
 实机测试用面板：一次按钮一次 30 秒的 run，跑完自己停，
-中间不能打断（README 第 32g-3 条）。
+中间不能打断（docs/assembly-log.md 第 32g-3 条）。
 
 ---
 

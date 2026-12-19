@@ -8,7 +8,7 @@ end abruptly, so the handoff is not a final act: it is kept current all the time
 
 1. **The repository is the only shared memory.** Each agent's private memory (e.g. `~/.claude/projects/.../memory`) is
    invisible to the others. Anything the next agent needs (owner rules, preferences, decisions, state) must be in the
-   repo: rules in `CLAUDE.md` / `AGENTS.md`, problems in `PROBLEMS.md`, the live state in `HANDOFF.md`.
+   repo: rules in `CLAUDE.md` / `AGENTS.md`, problems in `ISSUES.md`, the live state in `HANDOFF.md`.
 2. **Continuous handoff.** `HANDOFF.md` is updated after every finished step and pushed, so that a hard stop at any
    moment loses at most the step in progress. Never "I'll write it at the end".
 3. **Facts are generated, judgement is written.** Machine state (git, arm, running jobs, panel, open review findings)
@@ -25,22 +25,22 @@ Fixed sections, in this order; none may be empty (write "无" when there is noth
 | Section | Content | Written by |
 |---|---|---|
 | 头部 | current agent, started, last updated | `handoff.py start` / agent |
-| 1. 目标与阶段 | one line, and the roadmap stage (PROBLEMS.md) | agent |
+| 1. 目标与阶段 | one line, and the roadmap stage (ISSUES.md) | agent |
 | 2. 正在做 | the exact step in progress; what is half-done; how to resume it, and how to undo it | agent |
 | 3. 接下来 | ordered list; each item with its done-criterion (how to know it is finished) | agent |
 | 4. 等主人 | questions for the owner and things only the owner can do, with what was asked and when | agent |
-| 5. 不要做 | traps, decisions already taken, approaches that failed (with the PROBLEMS.md entry) | agent |
+| 5. 不要做 | traps, decisions already taken, approaches that failed (with the ISSUES.md entry) | agent |
 | 6. 本次决定与主人新规矩 | decisions and new owner rules of this session, each with where it was written into the repo | agent |
 | 7. 机器状态 | git (branch, last commits, uncommitted, unpushed), arm (frozen, temps, tip), running jobs (`tool.lock`, test scripts, console job), panel (now / next / needs), open review findings | `handoff.py state` |
 
-Keep sections 2-6 short and current: replace, do not append. History lives in git, `PROBLEMS.md` and the ledger.
+Keep sections 2-6 short and current: replace, do not append. History lives in git, `ISSUES.md` and the ledger.
 
 ## 3. Lifecycle
 
 **Taking over (start of a session):**
 1. `git pull`.
 2. `python tools\handoff.py start <agent-name>`: sets the header, regenerates section 7, prints the whole file.
-3. Read `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`, the roadmap in `PROBLEMS.md`. If section 7 shows a job still running
+3. Read `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`, the roadmap in `ISSUES.md`. If section 7 shows a job still running
    from the previous agent (`tool.lock`, a test script), do not touch the arm until it has finished or the owner says so.
 4. Tell the owner in one or two sentences what you are taking over and what you will do first.
 

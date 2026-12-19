@@ -61,7 +61,8 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
   1. Decide immediately whether it is an isolated flaw or a systemic class of issues / optimization opportunity.
   2. When systemic or uncertain, spawn an independent `research` sub-agent to sweep the whole codebase (never stop at patching the one line the owner noticed).
   3. File or update an issue in `ISSUES.md` and link the commit hash both ways (`P<N>: ...`).
-- **Continuous loop — never end a turn idle.** Unless blocked on hardware, owner input, or quota:
+- **Continuous loop — never end a turn idle.** Unless blocked on hardware, owner input, or quota (if `HANDOFF.md`
+  says to wait for the owner, that is owner input: wait, and do not move the arm):
   1. At the start of every turn/session, run `python tools\handoff.py state` and `python tools\llm\review.py open`.
   2. Answer every open `F#` finding before starting new feature work (`accepted` -> issue/fix, or `rejected` with evidence).
   3. After every real-arm batch or multi-file fix, run `review.py --hours 24`; if it fails or hits quota, spawn an independent read-only adversarial sub-agent using `tools/llm/reviewer.md`.
@@ -91,7 +92,7 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
 - **Where things are:**
   - design: `docs/learning-loop/40-architecture.md`
   - models and data history: `MODELS.md`
-  - folder map: `README.md`
+  - what this is, how it fits together, setting up a new PC: `README.md`
 - Commit and push finished work. Keep `datasets/`, `figures/`, `logs/` and `policies/` out of git.
   - Problems work like issues and commits reference them, as on GitHub but kept local (owner, 2026-12-17):
     start the commit subject with the problem number, e.g. `P13: carry in short of the tower`;

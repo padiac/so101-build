@@ -1,0 +1,9 @@
+# What the arm needs on Windows (Python 3.13), versions as used on the owner's PC in 2026-12.
+# Training is not needed here; pip brings a CPU torch along with lerobot, which is enough.
+lerobot[feetech]==0.6.1
+numpy==2.2.6
+scipy==1.18.1
+opencv-python==4.13.0.92
+pyserial==3.5
+pygrabber==0.2
+pynput==1.8.2
