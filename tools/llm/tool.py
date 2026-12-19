@@ -168,6 +168,16 @@ def look():
     # layer, blue was carried in a layer too low and knocked it off.
     tall = [c for c, p in cubes.items() if not c.startswith("_") and p["where"] == "bowl" and p.get("level", 0) >= 1]
     unseen = [c for c in C.v.COLORS if c not in cubes]
+    if not tall and unseen:                                # its size read flat: but a hidden cube was last seen right there
+        try:
+            last = json.loads(LAST.read_text())
+        except (OSError, ValueError):
+            last = {}
+        spots = [last[c] for c in unseen if last.get(c, {}).get("where") == "bowl"]
+        near = sorted((min(math.hypot(p["x"] - q["x"], p["y"] - q["y"]) for q in spots), c) for c, p in cubes.items()
+                      if spots and not c.startswith("_") and p["where"] == "bowl")
+        if near and near[0][0] < 3.0:
+            tall = [near[0][1]]; cubes[tall[0]]["level"] = len(unseen)
     if len(tall) == 1 and unseen and abs(cubes[tall[0]]["level"] - len(unseen)) <= 1:
         under, k = set(), tall[0]; rec = own_puts()
         while rec.get(k, {}).get("on") and len(under) < 6:
@@ -514,7 +524,7 @@ def pick_easiest(n):
         return not o or o[0]["clear"] < 0.1
     # A cube already in the bowl can only be the base: as a layer it would be carried out and back in first (F42).
     inside = sorted((c for c in seen if cubes[c]["where"] == "bowl"), key=lambda c: math.hypot(cubes[c]["x"] - TOWER_HOME[0], cubes[c]["y"] - TOWER_HOME[1]))
-    grab = lambda c: (c in inside[1:], cubes[c]["where"] == "table" and blocked(c), c == "pink",
+    grab = lambda c: (cubes[c]["where"] == "table" and blocked(c), c in inside[1:], c == "pink",
                       0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0))
     chosen = sorted(seen, key=grab)[:n]
     if not chosen:
@@ -562,8 +572,16 @@ def tower(colors):
         ok, said, cubes = move(colors[0], f"at:{TOWER_HOME[0]},{TOWER_HOME[1]}")
         if not ok:
             return False, f"base: {said}", cubes, 0
-        bp = cubes.get(colors[0], {})
-        bx, by = (bp["x"], bp["y"]) if bp.get("where") == "bowl" else TOWER_HOME
+        bx, by = TOWER_HOME; near = send("state")["tip_cm"]
+        if math.hypot(near[0] - bx, near[1] - by) < 4:      # still right above it: one photo says where it really landed
+            C.cmd("snap wrist=1", must=False)              # (0.5 cm short in the wrist's frame, 2026-12-18; the top
+            m = C.look_wrist(colors[0], (bx, by), C.BOWL_Z, list(send("state")["joints"].values()))   # camera reads
+            if m and m[1] < 16:                            # cubes in the bowl another 0.7-1 cm short of that)
+                bx, by = float(m[0]["x"]), float(m[0]["y"]); print(json.dumps({"base_at": [round(bx, 2), round(by, 2)], "err": round(m[1], 1)}), file=sys.stderr)
+    elif b:                                                # it stood there already: the top camera's place is short, look from above
+        m = S.measure_top(colors[0], (bx, by), C.BOWL_Z, [])
+        if m:
+            bx, by = float(m[0]), float(m[1]); print(json.dumps({"base_at": [round(bx, 2), round(by, 2)]}), file=sys.stderr)
     d = own_puts(); d[colors[0]] = {"x": bx, "y": by, "z0": C.BOWL_Z + S.LAYER, "t": time.time(), "on": None, "checked": True}
     PUT.write_text(json.dumps(d))
     return layers_on(colors, 1, cubes)

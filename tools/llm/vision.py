@@ -87,7 +87,8 @@ def core_hulls(im, color, min_area=2500):
     (2026-12-18 21:28): no cube fits that. A cube's own face is far more saturated than such tints."""
     if color == "pink":
         return []
-    m = mask(im, color); sat = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)[..., 1]
+    hsv = cv2.cvtColor(im, cv2.COLOR_BGR2HSV); sat = hsv[..., 1]
+    m = cv2.inRange(hsv, (15, 38, 100), (33, 255, 255)) if color == "yellow" else mask(im, color)   # bleached over the bowl: 58, not 75+
     if not m.any():
         return []
     m[sat < 0.65 * np.percentile(sat[m > 0], 70)] = 0

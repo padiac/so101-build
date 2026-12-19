@@ -141,12 +141,19 @@ def grab(c, yaw, lean, log, color=None):
         if m and m[1] < 16:                                # the fit's error in pixels; the top camera's place otherwise
             q = m[0]; at = np.array([q["x"], q["y"]])
             turn = (q["th"] - yaw + 45) % 90 - 45; new = yaw + turn if abs(turn) > 4 else yaw
-            off = float(np.linalg.norm(C.tip_for(*at, new, 0.8) - t))
             log.append(("seen", round(q["x"], 2), round(q["y"], 2), "turn", round(turn, 1), "err", round(m[1], 1)))
-            if (off > 0.25 or new != yaw) and off < 2.0:
-                t2 = C.tip_for(*at, new, 0.8)
-                if tip(*t2, C.TABLE_Z + HOLD_Z, new, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
-                    t, yaw = t2, new
+            # Onto its middle, by where the arm really is, not where it was sent (it stops 0.2-0.35 cm short). The jaw
+            # swings on a pivot: a cube held 0.4-0.5 cm out is squeezed outwards and shot 6 cm off the tower when let
+            # go (3 of 4 such puts, 2026-12-18); held within 0.2 it stood every time.
+            goal = C.tip_for(*at, new, 0.8); aim = goal.copy()
+            for k in range(3):
+                miss = goal - np.array(send("state")["tip_cm"][:2])
+                if (np.linalg.norm(miss) < 0.12 and new == yaw) or np.linalg.norm(aim + miss - t) > 2.5:
+                    break
+                aim = aim + miss if k or new == yaw else aim
+                if tip(*aim, C.TABLE_Z + HOLD_Z, new, lean, speed=C.SLOW, trims=1, must=False)["result"] != "ok":
+                    break
+                yaw, t = new, aim
     r = C.cmd(f"grip soft={FIRM}"); h = r["tip_cm"][2] - C.TABLE_Z; log.append(("grip", r["gripper"]))
     if not C.HELD_MIN < r["gripper"] < C.DIAGONAL:
         C.cmd(f"grip pos={C.GRIP_OPEN + 2}"); tip(*t, C.TABLE_Z + 8, yaw, lean); return None
@@ -190,22 +197,20 @@ def keep(src, name):
 
 
 def feel_down(t, z, yaw, lean):
-    """Go down in 1.5 mm steps until the arm stops following, then ease off.
-    With the sag correction frozen, a free arm lands within half a millimetre of
-    each step; once the cube sits on something the measured height stays behind."""
-    # From 1.5 up, not 0.9: contacts come 0.5-0.86 above the model, and one at the very start passed for a free arm;
-    # then the tower below was measured a layer too low and pressed apart (2026-12-18 21:22, sprang 1.2 cm).
-    want = z + 1.5; tip(*t, want, yaw, lean, speed=25, trims=4); r = send("state"); bias = r["tip_cm"][2] - want
-    if bias > 0.35:                                        # four trims leave a free arm within 0.2: it rests on something
-        return round(r["tip_cm"][2] - z, 2)
-    for _ in range(14):
-        want -= 0.15
-        r = C.cmd(f"tip x={t[0]:.2f} y={t[1]:.2f} z={want:.2f} yaw={yaw:.1f} speed=10 trims=0 lean={lean} keep=1"); time.sleep(0.15)
-        here = send("state")["tip_cm"][2]
-        if here - want - bias > 0.17:
-            C.cmd(f"tip x={t[0]:.2f} y={t[1]:.2f} z={here - bias + 0.03:.2f} yaw={yaw:.1f} speed=10 trims=0 lean={lean} keep=1")
-            return round(here - z, 2)                       # contact, this far above where the model expected it
-    return None
+    """Lower the held cube onto the one below: to the height the model gives, stopping sooner if it rests already.
+    Returns how far above the model it stopped. The model is right: a yellow pressed onto purple three times met it
+    0.1 cm above (2026-12-18). Moved and settled, a free arm ends 0.2-0.7 cm below the command; resting on
+    something, within 0.1. The old test, 1.5 mm steps and "stopped following by 1.7 mm", reported contact at the
+    second step in empty air, because the motors stick and do not follow steps that small: cubes were let go of
+    0.5-1 cm up and stood or fell by luck. Whether it stands is judged after letting go (width_in_fingers)."""
+    want = z + 1.5; tip(*t, want, yaw, lean, speed=25, trims=2); FELT.clear()
+    while True:
+        want -= 0.3; tip(*t, want, yaw, lean, speed=15, trims=1); here = send("state")["tip_cm"][2]; FELT.append(round(here - want, 2))
+        if here < z + 0.12 or here - want > -0.12 or want < z - 0.3:
+            return round(here - z, 2)
+
+
+FELT = []                                                  # here - want at each step of the last descent, for the log
 
 
 def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None, color=None, centre=None, under_z=0.0):
@@ -223,7 +228,19 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None
     if send("state")["gripper"] < C.HELD_MIN:              # lost while crossing over: do not poke the tower empty-handed
         return None
     touch = feel_down(t, z, yaw, lean); time.sleep(0.2); frame("2_lowered")
-    wframe("2_lowered"); w0 = width_in_fingers()
+    wframe("2_lowered"); w0 = width_in_fingers(); moved = None
+    # The whole error, once, before letting go: where the cube in the fingers is against the one below, both in the
+    # wrist camera's frame. Held too far out, it slid off outwards: of the cubes whose middle was above line 312 in
+    # this photo 5 of 6 fell, of those below nearly none (2026-12-18). Too far off: up a little, over, down again.
+    if touch is not None and touch >= -0.25 and color and centre is not None:
+        m = C.look_wrist(color, centre, under_z, list(send("state")["joints"].values()))
+        if m and m[1] < 16:
+            d = np.array([m[0]["x"], m[0]["y"]]) - np.array(centre); moved = [round(float(v_), 2) for v_ in (*d, m[1])]
+            if 0.4 < np.linalg.norm(d) < 2.5:
+                up = send("state")["tip_cm"][2] + 1.2; t2 = t - d
+                if tip_keep(*t, up, yaw, lean, 20)["result"] == "ok" and tip_keep(*t2, up, yaw, lean, 20)["result"] == "ok":
+                    t = t2; again = feel_down(t, z, yaw, lean); touch = again if again is not None else touch
+                    moved.append("shifted"); wframe("2_shifted"); w0 = width_in_fingers()
     if need_touch and (touch is None or touch < -0.25):                       # nothing felt, or fell below expected top
         wframe("2_no_touch"); tip(*t, travel, yaw, tl, speed=25, trims=1, must=False)
         return dict(touch=None, held=True)
@@ -246,7 +263,7 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None
     tip_keep(*t, max(z + 3.0, travel), yaw, lean, 18); wframe("4_up")
     back = t - 5.5 * np.array([t[0] - BASE_X, t[1]]) / np.hypot(t[0] - BASE_X, t[1])
     frame("4_back"); tip(*back, max(z + 3.0, travel), yaw, tl, speed=40, trims=1, must=False); frame("5_up")
-    return dict(touch=touch, sprang=drop, fell=fell, landed=landed, **({'width': log_w} if log_w else {}))                                  # how far the arm sprang down on release: it was pressing
+    return dict(touch=touch, sprang=drop, fell=fell, landed=landed, held_off=moved, felt=list(FELT), **({'width': log_w} if log_w else {}))                                  # how far the arm sprang down on release: it was pressing
 
 
 def side_px(q):
