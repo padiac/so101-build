@@ -146,6 +146,11 @@ def grab(c, yaw, lean, log, color=None):
             # swings on a pivot: a cube held 0.4-0.5 cm out is squeezed outwards and shot 6 cm off the tower when let
             # go (3 of 4 such puts, 2026-12-18); held within 0.2 it stood every time.
             goal = C.tip_for(*at, new, 0.8); aim = goal.copy()
+            if abs(turn) > 12:                             # turning around the cube shoved it away (38 deg, grip closed on nothing)
+                if tip(*t, C.TABLE_Z + 6.5, yaw, lean, speed=C.FAST, must=False)["result"] == "ok" and \
+                        tip(*goal, C.TABLE_Z + 6.5, new, lean, speed=C.FAST, must=False)["result"] == "ok" and \
+                        tip(*goal, C.TABLE_Z + HOLD_Z, new, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
+                    yaw, t = new, goal
             for k in range(3):
                 miss = goal - np.array(send("state")["tip_cm"][:2])
                 if (np.linalg.norm(miss) < 0.12 and new == yaw) or np.linalg.norm(aim + miss - t) > 2.5:
@@ -156,7 +161,11 @@ def grab(c, yaw, lean, log, color=None):
                 yaw, t = new, aim
     r = C.cmd(f"grip soft={FIRM}"); h = r["tip_cm"][2] - C.TABLE_Z; log.append(("grip", r["gripper"]))
     if not C.HELD_MIN < r["gripper"] < C.DIAGONAL:
-        C.cmd(f"grip pos={C.GRIP_OPEN + 2}"); tip(*t, C.TABLE_Z + 8, yaw, lean); return None
+        C.cmd(f"grip pos={C.GRIP_OPEN + 2}")
+        for z_l, ln in ((8, lean), (7, min(lean + 12, 30)), (5.5, lean)):     # out of reach here ended two towers (21:59, 22:03)
+            if tip(*t, C.TABLE_Z + z_l, yaw, ln, must=False)["result"] == "ok":
+                break
+        return None
     u = C.unit(yaw); n = np.array([-u[1], u[0]]); n = n * np.sign(n @ radial(*at))     # outwards, along the fingers
     out = float((at - (np.array(r["tip_cm"][:2]) - C.HOLD * u)) @ n); log.append(("held_out", round(out, 2)))
     # P20: r["tip_cm"] after grip can sit slightly outside the original lean's reach at z=6.57 (5 crashes in a row).
@@ -165,7 +174,7 @@ def grab(c, yaw, lean, log, color=None):
         if tip(r["tip_cm"][0], r["tip_cm"][1], z_l, yaw, ln, must=False)["result"] == "ok":
             break
     else:
-        tip(*t, C.TABLE_Z + 7.5, yaw, lean)
+        tip(*t, C.TABLE_Z + 4.5, yaw, lean, must=False)
     return h, float(np.clip(out, -1.2, 1.2))
 
 
@@ -206,7 +215,7 @@ def feel_down(t, z, yaw, lean):
     want = z + 1.5; tip(*t, want, yaw, lean, speed=25, trims=2); FELT.clear()
     while True:
         want -= 0.3; tip(*t, want, yaw, lean, speed=15, trims=1); here = send("state")["tip_cm"][2]; FELT.append(round(here - want, 2))
-        if here < z + 0.12 or here - want > -0.12 or want < z - 0.3:
+        if here < z + 0.12 or (here < z + 0.5 and here - want > -0.22) or want < z - 0.3:
             return round(here - z, 2)
 
 
@@ -246,7 +255,9 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None
         return dict(touch=None, held=True)
     z = send("state")["tip_cm"][2]; gap = 0.0
     if touch is not None:
-        tip_keep(*t, z + 0.05, yaw, lean, 8); z = send("state")["tip_cm"][2]
+        # A free arm hangs 0.35 cm below its command: ordered to where it is, it leans on the cube with its weight and
+        # drops when the jaws open (0.7 cm at 21:56: the tower burst). Ordered 0.35 higher it carries itself.
+        tip_keep(*t, z + 0.35, yaw, lean, 8); z = send("state")["tip_cm"][2]
     before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); wframe("3_opened")
     fell = False; landed = log_w = None
     if color and need_touch:
