@@ -187,20 +187,28 @@ def goal():
 
 
 def auto_clear_cube_needs():
-    """Drop stale 'put/find cube back' requests once all mentioned cubes are visible in seen.json."""
+    """Drop stale 'put/find cube back' requests once cubes are visible/covered in seen.json,
+    and expire old needs so stale requests never pile up."""
     try:
-        vis = set(json.loads(SEEN.read_text(encoding="utf-8")).get("cubes", {}).keys())
+        d = json.loads(SEEN.read_text(encoding="utf-8"))
+        vis = set(d.get("cubes", {}).keys()) | set(d.get("covered", {}).keys())
     except (OSError, ValueError):
-        return
-    if not vis:
-        return
+        vis = set()
+    now = time.time()
+    latest_rev = max((p.stat().st_mtime for p in (ROOT / "figures" / "llm" / "review").glob("*.md")), default=0.0)
     ag = agenda(); kept = []
     for n in ag.get("needs", []):
         txt = n.get("what", "")
+        ts = float(n.get("ts", 0) or 0)
         if any(w in txt for w in ("放回", "拨回", "找回", "掉桌", "掉下桌", "底座旁", "边缘", "线缆")):
             mentioned = {c for c, zh in ZH.items() if c in txt.lower() or zh in txt}
-            if mentioned and mentioned.issubset(vis):
+            if (mentioned and mentioned.issubset(vis)) or (not mentioned and len(vis) >= 6):
                 continue
+        if txt.startswith("复盘失败：") and latest_rev > ts:
+            continue
+        ttl = 24 * 3600 if txt.startswith("复盘：") else 4 * 3600
+        if ts and (now - ts) > ttl:
+            continue
         kept.append(n)
     if len(kept) != len(ag.get("needs", [])):
         ag["needs"] = kept; save(ag)
@@ -208,7 +216,13 @@ def auto_clear_cube_needs():
 
 def board():
     auto_clear_cube_needs()
-    return {"live": live(), "agenda": agenda(), "needs": needs(), "today": today(), "problems": problems(), "goal": goal()}
+    out = {"live": live(), "agenda": agenda(), "needs": needs(), "today": today(), "problems": problems(), "goal": goal()}
+    try:
+        import next_job
+        out["next_job"] = next_job.decide(snap=False)
+    except Exception:
+        pass
+    return out
 
 
 if __name__ == "__main__":
@@ -221,7 +235,7 @@ if __name__ == "__main__":
     elif a[0] == "next":
         ag["next"] = a[1:]
     elif a[0] == "need":
-        ag.setdefault("needs", []).append({"what": " ".join(a[1:]), "since": time.strftime("%H:%M")})
+        ag.setdefault("needs", []).append({"what": " ".join(a[1:]), "since": time.strftime("%H:%M"), "ts": time.time()})
     elif a[0] == "step":
         ag["step"], ag["step_t"] = " ".join(a[1:]), time.time()
     elif a[0] == "done-need":
