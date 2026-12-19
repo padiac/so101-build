@@ -55,18 +55,20 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 22:29:47（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 23:57:15（`python tools\handoff.py state`，勿手改）
 
 - git：分支 master；未推送提交 1；未提交改动：无
 - 最近提交：
+  - 9397efa 12-18 23:57 Iteration: a daily judge that alone closes findings, a scout that looks outside twice a week, proposals the owner picks in NEXT.md
+  - 402bc61 12-18 22:29 handoff: repository readied for another PC or agent
   - 1dd176a 12-18 22:29 docs: a README that says what this is, how it works and how to set up a new PC; requirements.txt; old README becomes docs/assembly-log.md
   - c04ee62 12-18 22:20 P18: record the return to efec91e (the code itself went back in 96a539e)
   - 96a539e 12-18 22:20 handoff: back on efec91e, arm idle, waiting for the owner
-  - bcf8a08 12-18 22:12 handoff: P18 not steady yet; remove the added small moves next
-  - 02ab687 12-18 22:05 P18: turn the jaws above a skewed cube, not around it; a miss never ends the run; take the arm's weight off before opening
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 35, 33, 32, 35, 36], "tip_cm": [13.4, -2.5, -0.8]}
+- 手臂：{"server": "up", "frozen": true, "event": "bus lost: Failed to sync read 'Present_Temperature' on ids=[1, 2, 3, 4, 5, 6] after 4 tries. [TxRxResult] Port is in use!", "temp": [32, 35, 33, 32, 35, 36], "tip_cm": [13.4, -2.5, -0.8]}
 - 运行中：
   - none
-- 面板：{"now": "停着：叠塔代码已退回 Antigravity 最后那版", "next": ["等主人定下一步"], "needs": []}
-- 未答复的复盘意见（0 条，`python tools\llm\review.py open`）：
+- 面板：{"now": "停着：叠塔代码已退回 Antigravity 最后那版", "next": ["等主人定下一步"], "needs": ["复盘：对 E1 回“做”，同时说清楚：E1 跑完之前，叠四层不再改代码。现在的 efec91e 叠四层只跑过 4 次、0 成，再调下去还是今晚这个结果", "复盘：定下叠四层接下来走哪条路，或者先放一放：一是 E4，每放一层让大模型看一眼再决定；二是 P2 侧着放；三是暂时只追三层（12-17 三层 20 次成 18 次）。这三条都不是调参数，只有您能定"]}
+- 没关掉的评估意见（2 条，`python tools\llm\review.py open`）：
+  - F49 [open] 没有冻结的验收：每次运行之间都在改代码，成功率说不清
+  - F50 [open] 腕部相机没认出方块时，抓取失败率是 42%
 <!-- state:end -->
