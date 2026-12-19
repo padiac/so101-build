@@ -94,6 +94,20 @@ def tip_keep(x, y, z, yaw, lean, speed):
     return C.cmd(f"tip x={x:.2f} y={y:.2f} z={z:.2f} yaw={yaw:.1f} speed={speed} trims=0 lean={lean} keep=1", must=False)
 
 
+def width_in_fingers():
+    """How wide the thing between the fingers looks in the last wrist photo, px, whatever its colour (bowl and
+    fingers are black). A cube at finger height is 190-260 wide; one a layer down or fallen away looks smaller.
+    Colour failed here: over the black bowl the camera's white balance bleached yellow out of its range, and a
+    yellow standing on purple was called fallen (2026-12-18 21:20). On 28 before/after pairs this got 28 right."""
+    h = cv2.cvtColor(cv2.GaussianBlur(cv2.imread(str(C.OUT / "wrist.jpg")), (5, 5), 0), cv2.COLOR_BGR2HSV)
+    m = ((h[..., 2] > 95) | ((h[..., 1] > 110) & (h[..., 2] > 55))).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8)); w = []
+    for y in range(270, 391, 10):
+        xs = np.flatnonzero(m[y, 150:490])
+        w.append(max(len(r) for r in np.split(xs, np.flatnonzero(np.diff(xs) > 1) + 1)) if len(xs) else 0)
+    return float(np.median(w))
+
+
 def in_fingers(color):
     """The cube of that colour in the last wrist photo, where it is against the fingers: area, centre
     and tilt of its outline. With the grip open around a cube it fills the lower middle (2026-12-16:
@@ -108,43 +122,36 @@ def in_fingers(color):
 
 
 def grab(c, yaw, lean, log, color=None):
-    """Pick a table cube up; returns the tip height above the table while held. Uses the wrist
-    camera on the way down before closing: refuses to close if not between the fingers, and
-    aligns the wrist if tilt exceeds 8 deg (F5/F13/F21)."""
+    """Pick a table cube up; returns (tip height above the table while held, how far the cube's centre sits
+    outwards of the fingers' middle, cm), or None. One photo on the way down, just before closing, says where the
+    cube really is: the jaws turn and shift onto it once, and what is left over is measured, for put() to take off.
+    A fixed shift for every put (0, 0.7, then 1.0 cm in one day) was a guess at this number: cubes sat 0.2-0.6 cm
+    out already, and with 1.0 more the third and fourth layers toppled outwards on release (P18, 2026-12-18)."""
     t = C.tip_for(c["x"], c["y"], yaw, 0.8); C.cmd(f"grip pos={C.GRIP_OPEN}")
     for z, speed, trims in ((7, C.FAST, 1), (HOLD_Z, C.SLOW, 4)):
         if tip(*t, C.TABLE_Z + z, yaw, lean, speed=speed, trims=trims, must=False)["result"] != "ok":
             log.append(("refused", z)); return None
+    at = np.array([c["x"], c["y"]])
     if color and C.cmd("snap wrist=1", must=False)["result"] == "ok":
         log.append(("look", "grab_before_close"))
         f = in_fingers(color); log.append(("before_close", f)); wframe("0_before_close")
         if f["area"] < 8000 or not 200 <= f["cx"] <= 580 or not 270 <= f.get("cy", 0) <= 420:
             log.append(("not_between_fingers",)); tip(*t, C.TABLE_Z + 8, yaw, lean, must=False); return None
-        if abs(f.get("tilt", 0)) > 8:
-            yaw_aligned = (yaw - f["tilt"]) % 360
-            t_aligned = C.tip_for(c["x"], c["y"], yaw_aligned, 0.8)
-            if tip(*t_aligned, C.TABLE_Z + HOLD_Z, yaw_aligned, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
-                log.append(("aligned_tilt", f["tilt"], round(yaw_aligned, 1)))
-                yaw, t = yaw_aligned, t_aligned
-                if C.cmd("snap wrist=1", must=False)["result"] == "ok":
-                    f = in_fingers(color)
-        if abs(f.get("cy", 345) - 345) > 15 or abs(f.get("cx", 400) - 400) > 15:
-            joints = list(send("state")["joints"].values())
-            T = C.kin.forward_kinematics(np.array(joints[:5]))
-            p_cube = g.unproject_wrist((f["cx"], f["cy"]), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2]
-            p_mid = g.unproject_wrist((400, 345), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2]
-            delta = p_cube - p_mid
-            n_d = float(np.linalg.norm(delta))
-            if 0.25 < n_d < 1.6:
-                if n_d > 0.9:
-                    delta = delta * (0.9 / n_d)
-                t_adj = t + delta
-                if tip(*t_adj, C.TABLE_Z + HOLD_Z, yaw, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
-                    log.append(("centered_xy", f["cx"], f["cy"], [round(float(delta[0]), 2), round(float(delta[1]), 2)]))
-                    t = t_adj
+        m = C.look_wrist(color, (c["x"], c["y"]), C.TABLE_Z, list(send("state")["joints"].values()))
+        if m and m[1] < 16:                                # the fit's error in pixels; the top camera's place otherwise
+            q = m[0]; at = np.array([q["x"], q["y"]])
+            turn = (q["th"] - yaw + 45) % 90 - 45; new = yaw + turn if abs(turn) > 4 else yaw
+            off = float(np.linalg.norm(C.tip_for(*at, new, 0.8) - t))
+            log.append(("seen", round(q["x"], 2), round(q["y"], 2), "turn", round(turn, 1), "err", round(m[1], 1)))
+            if (off > 0.25 or new != yaw) and off < 2.0:
+                t2 = C.tip_for(*at, new, 0.8)
+                if tip(*t2, C.TABLE_Z + HOLD_Z, new, lean, speed=C.SLOW, trims=2, must=False)["result"] == "ok":
+                    t, yaw = t2, new
     r = C.cmd(f"grip soft={FIRM}"); h = r["tip_cm"][2] - C.TABLE_Z; log.append(("grip", r["gripper"]))
     if not C.HELD_MIN < r["gripper"] < C.DIAGONAL:
         C.cmd(f"grip pos={C.GRIP_OPEN + 2}"); tip(*t, C.TABLE_Z + 8, yaw, lean); return None
+    u = C.unit(yaw); n = np.array([-u[1], u[0]]); n = n * np.sign(n @ radial(*at))     # outwards, along the fingers
+    out = float((at - (np.array(r["tip_cm"][:2]) - C.HOLD * u)) @ n); log.append(("held_out", round(out, 2)))
     # P20: r["tip_cm"] after grip can sit slightly outside the original lean's reach at z=6.57 (5 crashes in a row).
     # Retry lift with slightly steeper lean (still keeping the cube secure) before failing.
     for z_l, ln in ((C.TABLE_Z + 7.5, lean), (C.TABLE_Z + 7.5, min(lean + 12, 30)), (C.TABLE_Z + 7.5, 30), (C.TABLE_Z + 5.5, lean)):
@@ -152,7 +159,7 @@ def grab(c, yaw, lean, log, color=None):
             break
     else:
         tip(*t, C.TABLE_Z + 7.5, yaw, lean)
-    return h
+    return h, float(np.clip(out, -1.2, 1.2))
 
 
 LEVEL = [0]
@@ -186,8 +193,12 @@ def feel_down(t, z, yaw, lean):
     """Go down in 1.5 mm steps until the arm stops following, then ease off.
     With the sag correction frozen, a free arm lands within half a millimetre of
     each step; once the cube sits on something the measured height stays behind."""
-    tip(*t, z + 0.9, yaw, lean, speed=25, trims=4); r = send("state"); bias = r["tip_cm"][2] - (z + 0.9); want = z + 0.9
-    for _ in range(10):
+    # From 1.5 up, not 0.9: contacts come 0.5-0.86 above the model, and one at the very start passed for a free arm;
+    # then the tower below was measured a layer too low and pressed apart (2026-12-18 21:22, sprang 1.2 cm).
+    want = z + 1.5; tip(*t, want, yaw, lean, speed=25, trims=4); r = send("state"); bias = r["tip_cm"][2] - want
+    if bias > 0.35:                                        # four trims leave a free arm within 0.2: it rests on something
+        return round(r["tip_cm"][2] - z, 2)
+    for _ in range(14):
         want -= 0.15
         r = C.cmd(f"tip x={t[0]:.2f} y={t[1]:.2f} z={want:.2f} yaw={yaw:.1f} speed=10 trims=0 lean={lean} keep=1"); time.sleep(0.15)
         here = send("state")["tip_cm"][2]
@@ -197,7 +208,7 @@ def feel_down(t, z, yaw, lean):
     return None
 
 
-def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None, color=None):
+def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None, color=None, centre=None, under_z=0.0):
     """Lower the held cube's centre onto x, y and leave without touching it.
     `lean` MUST match the grab lean so the cube's bottom face stays parallel to the ground;
     `travel_lean` may be larger during the high transit over the tower."""
@@ -212,7 +223,7 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None
     if send("state")["gripper"] < C.HELD_MIN:              # lost while crossing over: do not poke the tower empty-handed
         return None
     touch = feel_down(t, z, yaw, lean); time.sleep(0.2); frame("2_lowered")
-    wframe("2_lowered")     # was it on top before opening? 15:55 by 3_opened it was beside yellow (P13)
+    wframe("2_lowered"); w0 = width_in_fingers()
     if need_touch and (touch is None or touch < -0.25):                       # nothing felt, or fell below expected top
         wframe("2_no_touch"); tip(*t, travel, yaw, tl, speed=25, trims=1, must=False)
         return dict(touch=None, held=True)
@@ -220,17 +231,22 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None
     if touch is not None:
         tip_keep(*t, z + 0.05, yaw, lean, 8); z = send("state")["tip_cm"][2]
     before = send("state")["tip_cm"][2]; C.let_go({}); drop = round(before - send("state")["tip_cm"][2], 2); frame("3_opened"); wframe("3_opened")
-    fell = False
+    fell = False; landed = log_w = None
     if color and need_touch:
-        f_rel = in_fingers(color)
-        if f_rel.get("area", 0) < 5000 or f_rel.get("cy", 0) < 180:
-            fell = True
+        w1 = width_in_fingers(); fell = w1 < 175 or w1 < 0.78 * w0
+        if fell:
+            log_w = (w0, w1)
+        elif centre is not None:                           # where it landed, from this same photo (nothing moves)
+            m = C.look_wrist(color, centre, under_z, list(send("state")["joints"].values()))
+            if m:
+                d = np.array([m[0]["x"], m[0]["y"]]) - np.array(centre); rr = radial(*centre)
+                landed = (round(float(d @ rr), 2), round(float(d @ np.array([-rr[1], rr[0]])), 2), round(m[1], 1))
     C.cmd("grip pos=34", must=False)
     # P18: lift straight up BEFORE pulling radially back so open jaws never drag or clip an overhanging cube.
     tip_keep(*t, max(z + 3.0, travel), yaw, lean, 18); wframe("4_up")
     back = t - 5.5 * np.array([t[0] - BASE_X, t[1]]) / np.hypot(t[0] - BASE_X, t[1])
     frame("4_back"); tip(*back, max(z + 3.0, travel), yaw, tl, speed=40, trims=1, must=False); frame("5_up")
-    return dict(touch=touch, sprang=drop, fell=fell)                                  # how far the arm sprang down on release: it was pressing
+    return dict(touch=touch, sprang=drop, fell=fell, landed=landed, **({'width': log_w} if log_w else {}))                                  # how far the arm sprang down on release: it was pressing
 
 
 def side_px(q):
@@ -302,14 +318,6 @@ LAST_PUT = {}
 # Steps left out on purpose, to see whether they earn their time (SO101_SKIP=nip,stage): the owner
 # watched the preparations and suspected some are redundant (2026-12-17).
 SKIP = set(filter(None, os.environ.get("SO101_SKIP", "").split(",")))
-# One grab with this grip and one put, aimed back at the same spot, leave a table cube ~1 cm nearer the
-# base: -1.03, -0.93, -0.93 by the nip, three in a row, sideways under 0.2 (2026-12-16, tools/llm/put_cycle.py).
-# stack.build never noticed: every layer shifts alike. Onto a cube put there by anything else it is the error.
-# Not in the bowl: there, with this 1 cm added, five landings came out 0.5 to 1.1 cm too far out (mean 0.89),
-# so the shift is a table-side thing (by the base); in the bowl nothing is added.
-PUT_OUT = 1.0
-
-
 def out_by(at, d):
     """(x, y) moved d cm away from the base."""
     r = np.array([at[0] - BASE_X, at[1]], float); return tuple(np.array(at, float) + d * r / np.linalg.norm(r))
@@ -333,27 +341,28 @@ def place_on(color, c, at, z0, cubes, known=None):
             return False, f"could not see {under} from right above, so did not put {color} down (nothing moved)"
         at, z0 = (m[0], m[1]), m[2] + LAYER
     yaw = square(c); z = z0 + HOLD_Z; travel = max(z + (4.2 if z > 13.0 else 3.3 if z > 10 else 2.8), 9)
-    lean, t_lean = common_lean(c, yaw, np.array(out_by(at, PUT_OUT)), z, travel)
+    lean, t_lean = common_lean(c, yaw, np.array(at), z, travel)
     if lean is None:
         return False, f"{color} cannot be picked and placed level there"
     log.append(("lean", lean, t_lean))
     t_pick = time.time()
-    B.step(f"夹起{ZH.get(color, color)}（下探时用腕部相机核对）"); h = grab(c, yaw, lean, log, color)
+    B.step(f"夹起{ZH.get(color, color)}（下探时用腕部相机核对）"); held = grab(c, yaw, lean, log, color)
     looks += sum(1 for e in log if isinstance(e, tuple) and e[:1] == ("look",))
-    if h is None and not any(e[0] == "refused" for e in log if isinstance(e, tuple)):
+    if held is None and not any(e[0] == "refused" for e in log if isinstance(e, tuple)):
         looks += 1
         m = measure_top(color, (c["x"], c["y"]), C.TABLE_Z, log)
         if m:
             c = {**c, "x": m[0], "y": m[1], "th": m[3] % 90}; yaw = square(c)
-            lean, t_lean = common_lean(c, yaw, np.array(out_by(at, PUT_OUT)), z, travel)
+            lean, t_lean = common_lean(c, yaw, np.array(at), z, travel)
             if lean is None:
                 return False, f"{color} cannot be picked and placed level there"
             B.step(f"刚才没夹好，重新量过，再夹一次{ZH.get(color, color)}")
-            log.append(("again",)); h = grab(c, yaw, lean, log, color)
+            log.append(("again",)); held = grab(c, yaw, lean, log, color)
             looks += sum(1 for e in log if isinstance(e, tuple) and e[:1] == ("look",) and e not in log[:-2])
     pick_s = round(time.time() - t_pick, 2)
-    if h is None:
+    if held is None:
         return False, f"could not pick up {color}: {log}"
+    h, out = held
     if under:
         seen_bowl = C.look_top("bowl")
         if under in seen_bowl:
@@ -379,11 +388,8 @@ def place_on(color, c, at, z0, cubes, known=None):
         log.append(("climbed_at", round(ways[0][0], 1), round(ways[0][1], 1)))
     t_put = time.time()
     LAST_PUT.clear(); LAST_PUT.update(x=float(at[0]), y=float(at[1]), z0=float(z0) + LAYER)
-    # P18 / Wrist Offset Analyst (1218_183435_8c6e vs 1218_184436_5e12, perspective-corrected):
-    # shift=0.0 was -1.0..-1.7 cm short, shift=0.7 was still -0.4..-1.1 cm short. Apply PUT_OUT (1.0 cm) in bowl too.
-    shift = PUT_OUT
     B.step(f"把{ZH.get(color, color)}放到{ZH.get(under, under) if under else '目标'}上")
-    done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean, color=color)
+    done = put(*out_by(at, -out), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean, color=color, centre=at, under_z=z0)
     if done is None:
         return False, f"dropped {color} in transit {log}"
     if done and done.get("held") and under:
@@ -391,9 +397,10 @@ def place_on(color, c, at, z0, cubes, known=None):
         tip(20, -4, min(travel, 14), tangential(20, -4), t_lean, must=False)
         looks += 1
         m = measure_top(under, at, z0 - LAYER, log)
-        if m:
-            at, z0 = (m[0], m[1]), m[2] + LAYER
-            done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean, color=color)
+        # Only the same height, seen again: a layer lower would press the cube into the tower. It stands or it does not.
+        if m and abs(m[2] + LAYER - z0) < 1:
+            at = (m[0], m[1])
+            done = put(*out_by(at, -out), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean, color=color, centre=at, under_z=z0)
     if done is None:
         return False, f"dropped {color} in transit {log}"
     if done and done.get("held"):
@@ -404,6 +411,8 @@ def place_on(color, c, at, z0, cubes, known=None):
         return False, f"cube {color} fell off {under or 'target'} on release {log + [done]}"
     put_s = round(time.time() - t_put, 2)
     LAST_PUT["on_top"] = True
+    if done.get("landed"):
+        LAST_PUT["landed_out"], LAST_PUT["landed_side"], LAST_PUT["landed_err"] = done["landed"]
     LAST_PUT["looks"] = looks
     LAST_PUT["phase_s"] = {"pick_s": pick_s, "put_s": put_s, "total_s": round(time.time() - t0, 2)}
     return True, f"placed on {under or 'target'} (touch confirmed) {log + [done]}"

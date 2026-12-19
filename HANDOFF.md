@@ -3,7 +3,7 @@
 按 `docs/handoff-protocol.md` 维护。接手先跑 `python tools\handoff.py start <名字>`；交出前 `python tools\handoff.py check` 必须通过。
 第 1-6 节由代理写（替换，不追加）；第 7 节由脚本生成，勿手改。
 
-当前接手者：antigravity（2026-12-18 00:25 接手）
+当前接手者：claude-code（2026-12-18 21:13 接手）
 
 ## 1. 目标与阶段
 
@@ -50,18 +50,20 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 09:56:37（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-18 21:13:08（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M tools/llm/preflight.py;  M tools/llm/tool.py
+- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md
 - 最近提交：
-  - c37d0ff 12-18 09:26 P15: fix look_wrist y_max=426 clipping huge 70k-px pink cube (420->472) and PowerShell at:x,y comma split
-  - f4363bc 12-18 09:17 P5, P15: F25 conditional close_look, F29 pick phase_s breakdown, F31 selective bowl clear, pink-in-bowl threshold; freeze for Stage 3
-  - ca7878a 12-18 02:32 P5, P15, P16: fix systemic audit bugs (z<11 straight, _refresh_after_move, wrist_parked, stack drop guard), verify all_out 163s & all_in 174s
-  - ff986cd 12-18 02:16 vision.py, cubes.py: separate non-black foreground objects (L>50) from parked arm
-  - ba378ae 12-18 02:14 cubes.py: unclipped look_objects at TABLE_Z+0.3, centered obj gap, exclude parked-arm false pink
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 34, 30, 32, 36, 55], "tip_cm": [13.4, -2.7, -0.7]}
+  - efec91e 12-18 20:05 Update HANDOFF.md with P17-P21, next_job.py, and 226e320/a546fac verified runs
+  - a546fac 12-18 19:57 P21: check 3_opened wrist frame on release and clamp centered_xy to 0.9cm
+  - 9494fca 12-18 19:49 P20: add fallback lean/height on post-grip lift at z=6.57 in stack.grab
+  - e0570f9 12-18 19:29 P18: mark fixed after 226e320 first-try 4-layer tower (204s)
+  - 226e320 12-18 19:25 P18: use tip_for in common_lean and widen elevated bowl parallax tolerance in collapse check
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 33, 31, 31, 34, 34], "tip_cm": [28.1, 6.1, 10.5]}
 - 运行中：
-  - none
-- 面板：{"now": "持续优化阶段 3：刚修完系统性代码/防碰撞 bug，all_out 6/6 (163s)、all_in 6/6 (174s)；继续连跑与提速（目标 ≤2 分钟）", "next": ["连跑 Demo 2（按顺序拿出）+ Demo 1（all_in）+ stack 4（四层）", "用独立审阅子代理分析耗时与失败点并继续提速", "清理旧训练目录进 archive/"], "needs": ["复盘：决定拍摄用的语言模型额度和后端：00:59 那次句子任务因为 5 小时额度用完直接失败。", "复盘：确认四层是否仍然是必须达到的目标。现在真实是 1/8；如果三层就够，四层可以搁置，把时间都给阶段 3。", "复盘：阶段 3 批量测试期间（每个任务 5 次）请在场复位桌面，并且不要换光源或换线。"]}
+  - arm command running: {"pid": 28620, "cmd": "move blue table", "t": 1797657173.641949}
+  - process: \.venv-win\Scripts\python.exe" -u robot.py "take all cubes out of the bowl in colour order (red, yellow, green, blue, purple, pink) and place them on the table"
+  - process: \.venv-win\Scripts\python.exe" -u robot.py "take all cubes out of the bowl in colour order (red, yellow, green, blue, purple, pink) and place them on the table"
+- 面板：{"now": "226e320 一次叠成 4 层（204 s，red→blue→purple→green），继续冻结连跑 Demo 2", "next": ["连跑 Demo 2（按顺序拿出）+ Demo 1（all_in）+ stack 4（四层）", "用独立审阅子代理分析耗时与失败点并继续提速", "清理旧训练目录进 archive/"], "needs": []}
 - 未答复的复盘意见（0 条，`python tools\llm\review.py open`）：
 <!-- state:end -->

@@ -181,6 +181,8 @@ def grasp_options(c, others):
         clear = min([separation(f, footprint(o)) for f in (fixed, moving) for o in others] or [5.0])
         if c.get("where") == "bowl":                       # the wall rises towards the rim
             far = max(np.linalg.norm(np.vstack([fixed, moving]) - BOWL, axis=1)); clear = min(clear, (10.0 - far) * 0.6)
+        else:                                              # and outside, its rim: a finger there closes on the bowl, not the cube
+            clear = min(clear, min(np.linalg.norm(np.vstack([fixed, moving]) - BOWL, axis=1)) - BOWL_R)
         turn = abs((yaw - 90 + 180) % 360 - 180)
         if wrist_ok(*tip_for(c["x"], c["y"], yaw), yaw) and not any(abs((yaw - b + 180) % 360 - 180) < 20 for b in c.get("bad", [])):
             out.append(dict(yaw=yaw, clear=min(clear, 2.5), turn=turn))

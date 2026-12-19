@@ -401,7 +401,7 @@ def move(color, dest):
         ledger.record("grasp", skill="move on", color=color, src="table", dest=dest, ok=bool(ok), why=None if ok else why, steps=why,
                       off_target_cm=miss, side_effects=side_effects(cubes, after, color, dest), looks=looks, phase_s=phase_s,
                       aim=[round(S.LAST_PUT.get("x", 0), 2), round(S.LAST_PUT.get("y", 0), 2)] if S.LAST_PUT else None,
-                      landed={k: S.LAST_PUT[k] for k in ("landed_dx", "landed_dy", "landed_out") if k in S.LAST_PUT})
+                      landed={k: S.LAST_PUT[k] for k in ("landed_out", "landed_side", "landed_err") if k in S.LAST_PUT})
         if ok and color in after:
             after[color]["level"] = level
         return ok, (f"{color} is on {under} (touch confirmed)" if ok else why), after
@@ -491,7 +491,17 @@ def pick_easiest(n):
     seen = [c for c, p in cubes.items() if not c.startswith("_") and p["where"] in ("table", "bowl")]
     # All n from the easy area, the base too: chosen apart, "nearest the bowl", the base was the cube half hidden
     # by the parked arm and was fetched first (22:31, the owner: "明明有近的好抓的，非要抓一个远的").
-    grab = lambda c: (c == "pink", 0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0))
+    # Last the cubes the jaws cannot get around: against the bowl one finger closes on its wall (grip 22-25, red at
+    # (26.1, -4.1), two towers lost at the fourth layer, 2026-12-18 20:01 and 20:09), or on a neighbour.
+    def blocked(c):
+        p = cubes[c]; y = S.square({"th": 0.0, **p})
+        o = [q for q in C.grasp_options({"th": 0.0, **p}, [v for k, v in cubes.items() if k != c and v["where"] == "table"])
+             if abs((q["yaw"] - y + 90) % 180 - 90) < 5]
+        return not o or o[0]["clear"] < 0.1
+    # A cube already in the bowl can only be the base: as a layer it would be carried out and back in first (F42).
+    inside = sorted((c for c in seen if cubes[c]["where"] == "bowl"), key=lambda c: math.hypot(cubes[c]["x"] - TOWER_HOME[0], cubes[c]["y"] - TOWER_HOME[1]))
+    grab = lambda c: (c in inside[1:], cubes[c]["where"] == "table" and blocked(c), c == "pink",
+                      0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0))
     chosen = sorted(seen, key=grab)[:n]
     if not chosen:
         return []
@@ -510,6 +520,15 @@ def tower(colors):
     for c in list(own_puts()):
         if c in cubes and not cubes[c].get("level"):
             forget_put(c)
+    # 0. What already stands stays: after a miss at the fourth layer a retry used to take three good layers down first.
+    puts = own_puts(); n = 0
+    for i in range(len(colors) - 1, 0, -1):
+        p = cubes.get(colors[i], {})
+        if p.get("where") == "bowl" and p.get("level") == i and all(puts.get(b, {}).get("on") == a for a, b in zip(colors[:i], colors[1:i + 1])):
+            n = i + 1; break
+    if n:
+        print(json.dumps({"standing": colors[:n]}), file=sys.stderr)
+        return layers_on(colors, n, cubes)
     # 1. Clear only cubes needed for the tower or within 5.5 cm of TOWER_HOME (F31).
     for _ in range(8):
         up = sorted([c for c, p in cubes.items() if not c.startswith("_") and p["where"] == "bowl" and c != colors[0]
@@ -532,9 +551,12 @@ def tower(colors):
         bx, by = (bp["x"], bp["y"]) if bp.get("where") == "bowl" else TOWER_HOME
     d = own_puts(); d[colors[0]] = {"x": bx, "y": by, "z0": C.BOWL_Z + S.LAYER, "t": time.time(), "on": None, "checked": True}
     PUT.write_text(json.dumps(d))
-    # 3. One layer at a time, resting a hot motor first (owner: overheating must mean a rest, P14/P17).
-    n = 1
-    for under, c in zip(colors, colors[1:]):
+    return layers_on(colors, 1, cubes)
+
+
+def layers_on(colors, n, cubes):
+    """Put the layers above the first n on, one at a time, resting a hot motor first (P14/P17)."""
+    for under, c in list(zip(colors, colors[1:]))[n - 1:]:
         LOCK.touch()                                       # still running: a lock older than 10 minutes counts as stale
         S.LEVEL[0] = n
         cool_down(S.ZH.get(c, c))
