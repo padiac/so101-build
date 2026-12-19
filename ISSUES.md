@@ -65,7 +65,7 @@
 - 修法：`cubes.py:safe_home()` 在 `tip_cm[2] > 4.0` 时必须先调用 `place("table", look_top("table"), 90, {})`（兜底降到 `z=2.0`）再松爪，严禁半空丢块。
 
 ### P18 叠塔释放后水平后撤刮倒 + 多抬 0.3 cm 抛落 + `last_seen`/`own_puts` 无过期误报 `"under"`
-- 状态：**在修**（2026-12-18 `Post-Batch Stack 4 Reviewer` 从 `1218_133123_88e2` 的 `L2–L4` 照片与账本查出）。
+- 状态：**已修（`226e320` 一次叠成 4 层，`204 s`）**（2026-12-18 `Post-Batch Stack 4 Reviewer` + `Wrist Offset Analyst` 查出）。
 - 现象：`d78e8c8` 上 `stack 4` 连跑 5 次均在第 3–4 层倒塌（最后一次 4 层全部 `touch confirmed` 后立即倒塌）；视野外的 `green` 被反复误报为 `"under"` 塔底。
 - 根因与修法：
   1. `stack.py:213-218` 松爪后在方块中心高度 `z` 水平向后拉 `5.5 cm`，刮倒悬边方块 -> 改为**先竖直抬升到 `max(z + 3.0, travel)`** 再水平撤回。
