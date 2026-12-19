@@ -364,7 +364,9 @@ def place_on(color, c, at, z0, cubes, known=None):
         log.append(("climbed_at", round(ways[0][0], 1), round(ways[0][1], 1)))
     t_put = time.time()
     LAST_PUT.clear(); LAST_PUT.update(x=float(at[0]), y=float(at[1]), z0=float(z0) + LAYER)
-    shift = PUT_OUT if not under or cubes.get(under, {}).get("where") != "bowl" else 0.0
+    # P18 / F41 photo proof (1218_183435_8c6e L2_2..L4_2): with shift=0.0 in the bowl every layer landed
+    # ~1 cm short (toward base) and tipped the instant the jaws opened (L4_3_opened). Use 0.7 cm outward.
+    shift = PUT_OUT if not under or cubes.get(under, {}).get("where") != "bowl" else 0.7
     B.step(f"把{ZH.get(color, color)}放到{ZH.get(under, under) if under else '目标'}上")
     done = put(*out_by(at, shift), z0 + h, tangential(*at), lean, travel, need_touch=True, travel_lean=t_lean)
     if done is None:
