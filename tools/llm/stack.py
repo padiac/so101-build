@@ -160,7 +160,7 @@ def frame(name):
 
 def wframe(name):
     """The wrist camera's view of this step: the top camera cannot see past the arm when placing."""
-    if not DEBUG_FRAMES and not name.startswith(("0_before_close", "2_")):
+    if not DEBUG_FRAMES and not name.startswith(("0_before_close", "2_", "3_opened", "4_up")):
         return
     if C.cmd("snap wrist=1", must=False)["result"] == "ok":
         keep(C.OUT / "wrist.jpg", f"L{LEVEL[0] + 1}_{name}_wrist.jpg")

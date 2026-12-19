@@ -377,6 +377,10 @@ def free_spots(where, cubes, held=None, taken=(), keep=None):
     spots found taken), then nearest the base. One rule for the table and the bowl.
     keep(x, y) -> bool, if given, leaves out the spots it refuses."""
     pts = workspace()[where]
+    if where == "table":
+        vis = np.array([q for q in pts if 20.0 <= q[0] <= 32.0]).reshape(-1, 2)
+        if len(vis):
+            pts = vis
     if keep is not None:
         pts = np.array([q for q in pts if keep(*q)]).reshape(-1, 2)
         if not len(pts):

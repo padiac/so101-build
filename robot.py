@@ -51,7 +51,7 @@ How to work:
 - Start with .\\bot.ps1 look. Run one command at a time and read its result before the next.
 - To build a tower, use one stack command. If the colours are not given ("叠四个", "any four"), write
   the number only, e.g. .\\bot.ps1 stack 4: the program picks the easiest cubes. Do not choose colours yourself.
-  If it stops partway, read "said", fix that one thing with move, and go on layer by layer with move X on:Y.
+  If stack fails or collapses, retry at most once as a whole stack command, then stop and report; do NOT manually run move X on:Y layer by layer.
 - A cube can only be taken from the top of a stack. To reach one underneath, move the ones above it
   to the table first.
 - If a command fails, read "said". Try once more, or another way (spread, or move a neighbour away).
