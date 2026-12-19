@@ -11,20 +11,19 @@
 
 ## 2. 正在做
 
-已在冻结提交 `5195ee6` 与 `a9709df` 上完成两轮 `robot.py` 一句话全任务实机验证，并通过独立审查 Sub-agent（`Adversarial Code Reviewer` & `Stage 3 Batch Reviewer`）逐条排查根因并修复：
-- **`36753b4` / `5195ee6`（卡爪 & 粉色阈值修复）**：
-  - 修复 `let_go()`（张开至 `max(28, held + 8)`）、`place()` 二次防卡检测、`arm_server.py:home()` 对 `10 < q[5] < 25.5` 不再关回 `1.0`、`tool.py` / `cubes.py` 全路径统一 `safe_home()`、`vision.py` 中性桌面基准与 `hover_z = z0 + 10.0`。
-  - **`5195ee6` 批次实测**：Demo 2（`152 s`，4/4 一次成）、Demo 1（`203 s`，6/6 一次成）、`stack 4`（`509 s`，第 2 次 4 层站立；零卡爪）。
-- **`8ab0fad`**：将未使用的旧 LeRobot 训练目录与脚本（116 个文件）归档至 `archive/lerobot/`。
-- **`a9709df`（`stack 4` 对中 & `all_in` 开放）**：
-  - 修复 `stack.py:grab()` 中 `aligned_tilt` 与 `centered_xy` 互斥导致偏心抓塌的 bug（34° 斜角一次抓正叠稳）；放宽桌面 `pink` 的 `min_sc=0.42`；在 `robot.py` 开放 `all_in` / `all_out`。
-  - **`a9709df` 批次实测**：Demo 2（`333 s`，含拆 4 层塔）、Demo 1（`224 s`，`all_in` 一条指令 6/6 进碗）、`stack 4`（`323 s`，每层均一次确认稳立）。
-  - 紧接着已修 `tool.py` 中 `pick_easiest(n)` 未计入 `covered` 隐藏方块导致 `stack 4` 只选 2 块的问题，以及 `all_in` / `all_out` 复用 `recent()` 省去重复 `look()`（~12 s）。
+已完成阶段 3 核心缺陷系统性排查与修复（全部通过独立子 Agent 审计与实机验证），机械臂空闲时自动归位卸力（`torque_on: False`），`board.py` 与 `next_job.py` 已实现自动清理与确定性调度：
+- **`P17`（`5908891`）散热与卸力**：归位到 `REST` 无夹持自动 `disable_torque()`，新增 `45 -> <40 °C` `cooling` 锁存与 `60 s` 空闲自动归位，`tool.py`/`robot.py` 退出必归位。实测连续运行 `18m` 后最高温仅 `39–41 °C`。
+- **`P18`（`6961933` → `82741d8` → `a1c68a9` → `3adc6d0` → `21f7b9b` → `226e320`）叠塔偏移与视差**：`F41` 新拍 `3_opened`/`4_up` 配合 `Wrist Offset Analyst` 透视校正证实碗内每层短 `1.0–1.7 cm`，恢复碗内 `PUT_OUT = 1.0 cm`、先竖直抬升再撤回、检查 `z+0.9`/`tip_for` 可达性并放宽抬高层视差容限。**`226e320` 一次叠成 4 层（`204 s`，`red→blue→purple→green`），Demo 2 `151 s`（4/4），Demo 1 `all_in` `150 s`（6/6）**。
+- **`P19`（`31f67d5`）**：`safe_home()` 在 `z > 4.0` 时不再半空丢块，改为先放回桌面再松手。
+- **`P20`（`9494fca`）**：修复 `stack.py:145` 夹住后抬升 `z=6.57` 报 `out of reach`（连续 6 次崩溃），加倾角/高度回退后已彻底消除。
+- **`P21`（`a546fac`）**：`put()` 复用 `3_opened` 帧检查 `in_fingers(color)` 防止跌落仍污染 `own_puts`，`centered_xy` 限幅 `<= 0.9 cm`。
+- **流程与工具（`47c07d3`、`212fe98`、`8c74241`）**：新增机械调度器 `tools/llm/next_job.py`（`--no-snap` / `--strict`）；升级 `board.py:auto_clear_cube_needs()`；`review.py` 失败非零退出并上报警；`docs/next/3d-printed-props.md` 已存入 OpenSCAD 道具调研。
 
 ## 3. 接下来
 
-1. **继续阶段 3 冻结连跑与提速：** 在当前修复提交上再跑完整 3 任务循环（Demo 2 -> Demo 1 `all_in` -> `stack 4`），观察 `all_in` 是否稳定压到 `<= 150 s` 以及 `stack 4` 是否自动选满 4 块一次成功。
-2. **持续独立复盘：** 每轮跑完重建 `figures/ledger/attempts.sqlite`，用独立审查 sub-agent 核查失败与耗时瓶颈。
+1. **按 `next_job.py` 持续冻结验证 `a546fac`**：`stack 4` → `Demo 2` → `Demo 1`（`all_in`），记录 `n/k` 与中位耗时进 `ISSUES.md`；每次触发 `circuit_breaker` 必派独立审查 sub-agent。
+2. **排查 `sprang` 过大（`1.1 cm`）与 `F42`（`move on` 支持 `src=bowl` 直接从碗内叠塔）**：消除叠塔前清碗耗时。
+3. **继续推进 `NEXT.md`**：井字棋 3×3 凹槽底板 OpenSCAD 建模（`docs/next/3d-printed-props.md`）。
 
 ## 4. 等主人
 
