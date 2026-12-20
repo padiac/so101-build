@@ -52,3 +52,6 @@ tools/llm/ik_seeds.npz
 # runtime state of the arm tools
 tools/llm/tool.lock
 tools/llm/STOP
+
+# sliced plates, too big (rebuild from hardware/xlerobot/parts)
+hardware/xlerobot/plates/
