@@ -14,9 +14,14 @@ COLORS = {
 def warm(im):
     """{"red", "brown", "peach": mask}. The orange-red, the brown and the pale cube have the same hue, and the
     shaded side of one looks like the lit top of another (2026-12-22: red's side S145 V130, brown's top S133
-    V116). So take whole blobs and judge each by its brighter half, against how bright the table is."""
+    V116). So take whole blobs and judge each by its brighter half, against how bright the table is.
+    By colour strength (S * V), not by S: a reflection adds white, which lowers S and raises V. In the bowl
+    brown's top read S86 V142, was taken for the pale cube, its place for free, and red was put on it and
+    bounced out of the bowl (2026-12-22 18:32). Strength / table: red 0.6, brown 0.26-0.36, pale 0.3;
+    brightness / table: brown up to 0.76, pale from 0.95."""
     hsv = cv2.cvtColor(im, cv2.COLOR_BGR2HSV); h, s, v = (hsv[..., k].astype(int) for k in range(3))
-    table = v[(s < 25) & (v > 90)]; white = float(np.median(table)) if len(table) > 300 else None; w = white or 185.0
+    table = v[(s < 25) & (v > 90)]; w = float(np.median(table)) if len(table) > 300 else 185.0
+    strong = s * v / 255 / w
     m = (((h <= 10) | (h >= 168)) & (s > 85) & (v > 45)) | ((h <= 13) & (s > 48) & (v > 0.62 * w))
     m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     out = {c: np.zeros(m.shape, np.uint8) for c in ("red", "brown", "peach")}
@@ -25,8 +30,8 @@ def warm(im):
         if st[i, 4] < 60:
             continue
         x, y, bw, bh = st[i, :4]; at = np.s_[y:y + bh, x:x + bw]
-        blob = lab[at] == i; S, V = s[at], v[at]
-        pale = blob & (S < 103) & (V > 0.75 * w); vivid = blob & (S >= 135) & (V > 0.8 * w)
+        blob = lab[at] == i; V = v[at]
+        G = strong[at]; pale = blob & (G < 0.42) & (V > 0.86 * w); vivid = blob & (G > 0.46)
         parts = {}                                         # touching cubes are one blob: a seed for each lit top in it
         for c, q in (("peach", pale), ("red", vivid)):
             q = cv2.morphologyEx(q.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
@@ -38,9 +43,8 @@ def warm(im):
             if rest.sum() > 0.35 * size ** 2:
                 parts["brown"] = rest
         else:
-            hi = blob & (V >= np.median(V[blob])); a, b = np.median(S[hi]), np.median(V[hi])
-            red = (a - 150) / 15 + ((b / white - 0.8) / 0.15 if white else 0) > 0
-            parts["peach" if a < 95 and b > 0.7 * w else "red" if red else "brown"] = blob
+            hi = blob & (V >= np.median(V[blob]))
+            parts["red" if np.median(G[hi]) > 0.46 else "peach" if np.median(V[hi]) > 0.86 * w else "brown"] = blob
         names = list(parts)
         d = np.stack([cv2.distanceTransform((~parts[c]).astype(np.uint8), cv2.DIST_L2, 5) for c in names]); near = d.argmin(0)
         for k, c in enumerate(names):

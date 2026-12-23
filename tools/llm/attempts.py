@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EVENTS = ROOT / "figures" / "ledger" / "events.jsonl"
 DB = ROOT / "figures" / "ledger" / "attempts.sqlite"
-BOWL, BOWL_R, BASE_X = (25.5, 7.8), 11.5, 3.9            # cubes.BOWL, cubes.BOWL_R, stack.BASE_X
+BOWL, BOWL_R, BASE_X = (26.0, 8.8), 11.5, 3.9            # cubes.BOWL, cubes.BOWL_R, stack.BASE_X
 
 COLS = ["t", "when_", "run", "code", "skill", "color", "src", "dest", "ok", "first_ok", "pick_ok", "reason",
         "pick_x", "pick_y", "rim_out", "in_bowl_r", "lean", "tilt", "area", "grip", "wrist_found", "square_to_arm",

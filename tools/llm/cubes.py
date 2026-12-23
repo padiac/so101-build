@@ -12,8 +12,7 @@ next to the neighbours (free-standing cubes first), the wrist camera measures
 the chosen cube from 7 cm above, the gripper closes, and its reading tells
 whether something is in it. The picture is taken again after every cube.
 
-The decisions live in Planner methods so that a language model can replace them:
-see agent.py.
+A cube hemmed in by others is freed with one planned push first (nudge).
 """
 import json
 import math
@@ -38,13 +37,22 @@ kin = RobotKinematics()
 CAM = g.load()
 SIZE, TABLE_Z, BOWL_Z = CAM["size"], CAM["table_z"], CAM["bowl_z"]   # SIZE: the edge as the cameras fit it, 4 % small
 LAYER = CAM["cube"]                                        # the cube's real edge, cm: one layer of a tower
-BOWL = np.array([25.5, 7.8]); BOWL_R = 11.5                # centre and reach of the rim, cm
+BOWL = np.array([26.0, 8.8]); BOWL_R = 11.5                # centre and reach of the rim, cm
 RIM_CLEAR = BOWL_R + 2.1 + LAYER / 2                                   # a table cube's centre at least this far from BOWL
 HOLD = LAYER / 2 + 0.03                                                # cube centre to fixed finger surface when held
 GAP, GRIP_OPEN, HELD_MIN = 5.6, 31, 11                     # cm between fingers when open; gripper units
 ROOM = LAYER + 0.4                                         # least distance between the centres of two cubes put down
-DROP = {"bowl": 3.0, "table": 2.2}                         # let go this high: the moving finger dips as it opens
+DROP = 1.4                                                 # finger tips this high when letting go: the cube hangs 0.4 cm up.
+                                                           # It was 3.0 / 2.2: the cube fell 1-2 cm, bounced, turned
+                                                           # and lay ~2 cm nearer the base (2026-12-22). Grabbing goes
+                                                           # to 1.0 with the fingers open, so they have the space
+FEEL = 3.0                                                 # stop here first: held up already = a cube is lying there
+# Room beside a cube for a finger, cm. Of 404 grasps on record: from -0.5 to 0.3 60 of 61 worked, below -0.5 11 of 16.
+NEED = -0.5                                                # less than this: nudge first (about 15 s)
+FREE = 0.3                                                 # what a nudge must make, also if it falls SHORT
+SHORT = 0.6                                                # cm a push may fall short of its plan (push_cal.py, 2026-12-22)
 DIAGONAL = 24             # held by its faces a 3.9 cm cube reads about 20, across the corners about 28 (3.42 cm: 17, 24)
+HOLDS = 10              # % motor load that means something is held. 929 grasps on record: below it 49 of 49 empty, above 870 of 880 fine
 SQUEEZE = 3             # held 3 units past contact: 18 % motor load. 5 trips the overload alarm (red light, limit 25 %)
 FAST, SLOW = 75, 32
 READY = (22, -4, 14, 90)
@@ -77,6 +85,11 @@ def tip_for(cx, cy, yaw, gap=0.0):
 
 def move(x, y, z, yaw, speed=FAST, trims=1, must=True):
     return cmd(f"tip x={x:.2f} y={y:.2f} z={z:.2f} yaw={yaw:.1f} speed={speed} trims={trims}", must)
+
+
+def settle(x, y, z, yaw):
+    """A small slow move that keeps the sag correction of the last one (without it the tip drops back ~0.4 cm)."""
+    return cmd(f"tip x={x:.2f} y={y:.2f} z={z:.2f} yaw={yaw:.1f} speed=15 trims=0 keep=1", must=False)
 
 
 def box(centre, yaw, x0, x1, y0, y1):
@@ -141,6 +154,8 @@ def look_objects(known):
         return {}
     reg = np.full(im.shape[:2], 255, np.uint8); reg[:75] = 0; reg[:, :130] = 0; reg[360:, 450:] = 0
     cv2.fillPoly(reg, [BOWL_PX.astype(np.int32)], 0)
+    if send("state")["tip_cm"][1] < -12:                   # the arm itself is over this side (SIDE)
+        cv2.fillPoly(reg, [np.array([[440, 380], [640, 225], [640, 480], [440, 480]])], 0)
     known_px = [p["px"] for p in known.values() if p.get("px") is not None and p.get("score", 1) > 0.5]
     out = {}
     for o in v.unknown_objects(im, known_px, reg):
@@ -155,16 +170,24 @@ def look_objects(known):
 BOWL_PX = np.array([[207, 190], [268, 128], [360, 119], [436, 164], [457, 250], [403, 332], [292, 348], [213, 283]], np.float32)
 
 
+WARM = ("red", "brown", "peach")
+
+
 def look_wrist(color, guess, z0, joints, levels=(0,)):
     """Cube pose from the wrist photo. With several levels (layer offsets from z0),
     the one that explains the outline best wins and is returned as "dlevel"."""
     im = cv2.imread(str(OUT / "wrist.jpg")); T = kin.forward_kinematics(np.array(joints[:5])); best = None
-    for h, dl in [(h, dl) for h in v.hulls(im, color, 2500)[:2] for dl in levels]:
+    # Red, brown and peach look alike here (another exposure than above: a red cube in full view was twice "not found",
+    # 2026-12-22 19:27). The top camera has said which is where; within 3 cm of that place there is only one cube.
+    names = WARM if guess is not None and color in WARM else (color,)
+    for h, dl in [(h, dl) for c in names for h in v.hulls(im, c, 2500)[:2] for dl in levels]:
         w = np.ones(16)
         if h[:, 1].max() > 472 or h[:, 0].min() < 4 or h[:, 0].max() > 635 or (h[:, 1].min() < 1 and cv2.contourArea(h.astype(np.float32)) < 12000):
             continue
         g0 = guess if guess is not None else g.unproject_wrist(v.centroid(h), z0 + SIZE / 2, CAM["wrist"], T)
         (x, y, th), err = g.locate(h, CAM["wrist"], SIZE, z0 + dl * LAYER, g0, T, w)
+        if len(names) > 1 and math.hypot(x - guess[0], y - guess[1]) > 3.0:
+            continue
         if best is None or err < best[1]:
             best = (dict(x=x, y=y, th=th, dlevel=dl), err)
     if best and best[1] < 22 and (guess is None or math.hypot(best[0]["x"] - guess[0], best[0]["y"] - guess[1]) < (5.0 if len(levels) > 1 else 3.0)):
@@ -187,21 +210,70 @@ def grasp_options(c, others):
     return sorted(out, key=lambda o: -(o["clear"] - o["turn"] / 300))
 
 
-class Planner:
-    """Geometry only, no model calls."""
-    name = "program"
+def beside(color, cubes):
+    """The other cubes on the same side (bowl or table) as this one, by name."""
+    return {k: p for k, p in cubes.items() if k != color and not k.startswith("_") and p.get("where") == cubes[color]["where"]}
 
-    def choose(self, cubes, wanted):
-        ranked = []
-        for c in wanted:
-            opts = grasp_options(cubes[c], [p for k, p in cubes.items() if k != c and p["where"] == cubes[c]["where"]])
-            if opts:
-                ranked.append((opts[0]["clear"] - opts[0]["turn"] / 300, c, opts))
-        ranked.sort(key=lambda r: -r[0])
-        return (ranked[0][1], ranked[0][2][0]["yaw"]) if ranked else (None, None)
 
-    def check(self, color, cube, yaw):
-        return True
+def clearance(color, cubes):
+    """What the fingers have to spare beside this cube with the better of its two pairs of sides, cm. -9: no way in."""
+    o = grasp_options(cubes[color], list(beside(color, cubes).values()))
+    return o[0]["clear"] if o else -9.0
+
+
+def plan_nudge(color, cubes, need=FREE):
+    """The shortest single push that frees two opposite sides of this cube, or None. Tried on paper first: the cube
+    itself or one near it, square on one of its four faces, 1.5 to 5 cm. The closed fingers must have room to come
+    down beside it, and neither they nor the pushed cube may run into another. (The owner, 2026-12-22: a cube asked
+    for by colour may be hemmed in; nudge it gently so that both sides come free.)"""
+    import arm_server as A
+    c = cubes[color]; near = beside(color, cubes); h = SIZE / 2; z0 = BOWL_Z if c["where"] == "bowl" else TABLE_Z; best = None
+    names = [color] + [k for k, p in near.items() if math.hypot(p["x"] - c["x"], p["y"] - c["y"]) < 8 and not p.get("level")]
+    for k in names:
+        p = cubes[k]; at = np.array([p["x"], p["y"]]); rest = [footprint(q) for j, q in cubes.items() if j != k and q.get("where") == c["where"] and not j.startswith("_")]
+        for a in (p["th"] + 90 * i for i in range(4)):
+            u = unit(a)
+            # Half width and front of the closed fingers, measured by push_cal.py (12 pushes, 2026-12-22). Broad side
+            # on pushes straight (1.2 +- 0.4); the narrow side fits a tighter gap but is less sure (2.0 +- 0.6).
+            for wide, deep, d in ((w, q, d) for d in np.arange(1.5, 5.1, 0.5) for w, q in ((1.9, 1.2), (1.2, 2.0))):
+                s = at - u * (h + deep + 0.8)              # 0.8 cm off the face to begin with
+                e = at + d * u; cost = d + (0.7 if k != color else 0) + (1.0 if wide < 1.5 else 0)
+                if best and cost >= best["cost"]:
+                    continue
+                if c["where"] == "bowl":
+                    ok = np.hypot(*(e - BOWL)) < 5.6
+                else:
+                    ok = 18 < e[0] < 33 and -21.5 < e[1] < -4 and np.hypot(*(e - BOWL)) > RIM_CLEAR
+                ahead = box(at, a, h, h + d, 0.3 - h, h - 0.3); hand = box(s, a, -deep, deep + 0.8 + d, -wide, wide)
+                if not ok or any(separation(ahead, r) < -0.25 or separation(hand, r) < 0.15 for r in rest):
+                    continue
+                free = min(clearance(color, {**cubes, k: {**p, "x": float(q[0]), "y": float(q[1])}}) for q in (e, e - SHORT * u))
+                if free < need:
+                    continue
+                for yaw in ((a + 90) % 360, (a - 90) % 360) if wide > 1.5 else (a % 360, (a + 180) % 360):
+                    f = s + (0.8 + d) * u
+                    if wrist_ok(*s, yaw) and wrist_ok(*f, yaw) and all(A.ik_fast(*q, z, yaw, (0, 6, 12, 20))[0] is not None
+                                                                      for q in (s, f) for z in (z0 + 1.5, z0 + 6)):
+                        best = dict(cost=float(cost), push=k, cm=float(d), dir=float(a % 360), yaw=float(yaw), start=s, end=f, free=round(float(free), 2)); break
+    return best
+
+
+def nudge(color, cubes, log):
+    """Push once, gently, so that the fingers fit beside this cube. True if something was pushed."""
+    n = plan_nudge(color, cubes)
+    if n is None:
+        log["nudge"] = "no push frees it"; return False
+    log["nudge"] = {"push": n["push"], "cm": n["cm"], "dir": round(n["dir"]), "clear_before": round(clearance(color, cubes), 2), "clear_planned": n["free"]}
+    z0 = BOWL_Z if cubes[color]["where"] == "bowl" else TABLE_Z
+    if send("state")["tip_cm"][2] < 9:
+        ready()
+    cmd("grip pos=1")
+    (x, y), up = n["start"], max(z0 + 7, 9)
+    if move(x, y, up, n["yaw"], trims=0, must=False)["result"] != "ok" or move(x, y, z0 + 1.5, n["yaw"], speed=45, trims=2, must=False)["result"] != "ok" \
+            or settle(*n["end"], z0 + 1.5, n["yaw"])["result"] != "ok":
+        log["nudge"]["stopped"] = True
+    p = send("state")["tip_cm"]; move(p[0], p[1], up, n["yaw"], must=False)
+    return "stopped" not in log["nudge"]
 
 
 def let_go(log):
@@ -211,6 +283,9 @@ def let_go(log):
     log["opened"] = [held, r["gripper"]]
     if r["gripper"] < held + 3:
         raise ArmError(f"gripper did not open: {held} -> {r['gripper']}")
+
+
+CAME_BACK = []                                             # cubes that came home in the fingers during this command
 
 
 def safe_home():
@@ -228,7 +303,11 @@ def safe_home():
             cmd("grip pos=37", must=False)
         if HELD_MIN < send("state").get("gripper", 0) < 25.5:
             ready(); place("table", look_top("table"), 90, {})
-    cmd("home")
+    r = cmd("home")
+    # Home closes the gripper, so this costs nothing: empty it reads about 1. A cube wedged across the open fingers
+    # when it was put down comes along unseen (2026-12-22: reported as "in the bowl", it was in the hand).
+    if r["gripper"] > HELD_MIN and not CAME_BACK:
+        CAME_BACK.append(r["gripper"]); ready(); place("table", look_top("table"), 90, {}); ready(); cmd("home")
 
 
 def held_area(color):
@@ -246,6 +325,17 @@ def still_held(color, tip, yaw, log):
         return True
     a2 = held_area(color); log["held_check"] = [round(a1), round(a2)]
     return a1 == 0 or a2 / a1 >= 0.8                        # not in view at all: no judgement
+
+
+def close_on(squeeze=SQUEEZE):
+    """Close until something is really held. A cube that slides as a finger touches it feels like contact: the
+    fingers stopped half way with no load, and the arm carried nothing to the bowl twice (red, 2026-12-22 19:18)."""
+    r = cmd(f"grip soft={squeeze}")
+    for _ in range(2):
+        if r["load"] >= HOLDS or r["gripper"] <= HELD_MIN:
+            break
+        r = cmd(f"grip soft={squeeze}")
+    return r
 
 
 def pick(color, cubes, yaw, log, again=False):
@@ -314,16 +404,16 @@ def pick(color, cubes, yaw, log, again=False):
             log["why"] = r["result"]; ps["descend_s"] = round(time.time() - t_d, 2); ps["pick_s"] = round(time.time() - t_pick, 2); return False
     ps["descend_s"] = round(time.time() - t_d, 2)
     t_g = time.time()
-    r = cmd(f"grip soft={squeeze}")
+    r = close_on(squeeze)
     if r["gripper"] > DIAGONAL:                            # caught across the corners: turn 45 degrees and close again
         log["diagonal"] = r["gripper"]; move(*t, z0 + 2.4, yaw, speed=SLOW, must=False); cmd("grip pos=36")
         for turn in (45, -45):
             if wrist_ok(*tip_for(c["x"], c["y"], yaw + turn), yaw + turn) and \
                     move(*tip_for(c["x"], c["y"], yaw + turn, gap), z0 + 1.0, yaw + turn, speed=SLOW, trims=3, must=False)["result"] == "ok":
                 yaw += turn; break
-        r = cmd(f"grip soft={SQUEEZE}")
+        r = close_on()
     ps["grip_s"] = round(time.time() - t_g, 2)
-    tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
+    tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]; held = r["load"] >= HOLDS or str(color).startswith("obj")
     lift_z = max(13.0, z0 + 4.5)
     t_l = time.time()
     for z in (lift_z, z0 + 9, z0 + 7):                     # by the table's far edge 13 cm is out of reach: lift less, not nothing
@@ -334,10 +424,10 @@ def pick(color, cubes, yaw, log, again=False):
     log["grip"] = r["gripper"]
     ps["pick_s"] = round(time.time() - t_pick, 2)
     held_min = 3.5 if str(color).startswith("obj") else HELD_MIN
-    if held_min < r["gripper"] < 18.5 and not str(color).startswith("obj") and WRIST["ok"] and not still_held(color, tip, yaw, log):
+    if held and held_min < r["gripper"] < 18.5 and not str(color).startswith("obj") and WRIST["ok"] and not still_held(color, tip, yaw, log):
         move(tip[0], tip[1], z0 + 2.0, yaw, speed=SLOW, must=False); cmd(f"grip pos={GRIP_OPEN}")
         move(tip[0], tip[1], lift_z, yaw, must=False); return False
-    if r["gripper"] > held_min:
+    if held and r["gripper"] > held_min:
         return True
     if not close and not again and not str(color).startswith("obj") and WRIST["ok"] and r["result"] == "ok":
         log["missed_first"] = {k: log.pop(k) for k in ("load", "alarm", "grip") if k in log}
@@ -375,7 +465,7 @@ def workspace():
                                      min(cv2.pointPolygonTest(BOWL_PX, tuple(map(float, c)), True) for c in u) > -25):
                 continue                                   # behind the parked arm, or against the bowl's rim
             t = tip_for(x, y, 90)
-            if A.ik_fast(*t, z0 + DROP[where], 90, (0, 6, 12, 20))[0] is not None and A.ik_fast(*t, 12, 90, (0, 6, 12, 20, 28))[0] is not None:
+            if A.ik_fast(*t, z0 + 2.2, 90, (0, 6, 12, 20))[0] is not None and A.ik_fast(*t, 12, 90, (0, 6, 12, 20, 28))[0] is not None:
                 keep.append((x, y))
         out[where] = np.array(keep, float)
     np.savez(f, **out)
@@ -415,9 +505,10 @@ def free_spots(where, cubes, held=None, taken=(), keep=None):
         if good:
             good.sort(key=lambda t: -t[0])
             return [p for _, p in good], np.array([r for r, _ in good])
-    if (room >= ROOM).any():
-        ok_idx = np.where(room >= ROOM)[0]
-        pts, edge, room = pts[ok_idx], edge[ok_idx], room[ok_idx]
+    # Full: the roomiest places, even at the wall. (2026-12-22: blue went 3.1 cm from peach, half on it, because
+    # places near the wall scored lower still; it came back up between the open fingers.)
+    ok_idx = np.where(room >= min(ROOM, room.max() - 0.1))[0]
+    pts, edge, room = pts[ok_idx], edge[ok_idx], room[ok_idx]
     score = np.minimum(np.minimum(room, 8.0), 2 * edge + 1) - 0.04 * np.hypot(pts[:, 0] - 3.9, pts[:, 1])
     return [tuple(pts[i]) for i in np.argsort(-score)], room
 
@@ -438,8 +529,8 @@ def place(where, cubes, yaw, log, held=None, keep=None, at=None):
         s = order[0]; yaw = yaws[k] if at is not None else 90; t = tip_for(*s, yaw)
         if (at is not None and not wrist_ok(*t, yaw)) or move(*t, 13.5, yaw, speed=65, must=False)["result"] != "ok":
             taken.append(s); continue
-        move(*t, z0 + DROP[where] + 1.5, yaw, speed=40, trims=2, must=False)
-        want = z0 + DROP[where]; r = move(*t, want, yaw, speed=15, trims=0, must=False)
+        move(*t, z0 + FEEL + 1.5, yaw, speed=40, trims=2, must=False)
+        want = z0 + FEEL; r = settle(*t, want, yaw)
         if r["result"] != "ok":
             taken.append(s); move(*t, 13.5, yaw, speed=65, must=False); continue
         if r["tip_cm"][2] - want > 0.9:      # resting on something
@@ -447,7 +538,7 @@ def place(where, cubes, yaw, log, held=None, keep=None, at=None):
             if at is not None:
                 raise ArmError(f"something is already at {tuple(round(q, 1) for q in s)}")
             continue
-        let_go(log); move(*t, 13.0, yaw, speed=65, must=False)
+        settle(*t, z0 + DROP, yaw); let_go(log); move(*t, 13.0, yaw, speed=65, must=False)
         g_now = send("state")["gripper"]
         if HELD_MIN < g_now < 25.5:
             cmd("grip pos=37", must=False)
@@ -495,6 +586,7 @@ def expected():
     except (OSError, ValueError):
         return set(v.COLORS)
 ASIDE = (16, 12, 14, 90)                                   # arm over the left side: the table is in view
+SIDE = (18, -17, 14, 90)                                   # arm at the right corner: bowl and table both in view
 
 
 def wrist_parked(cubes):
@@ -522,7 +614,8 @@ def wrist_parked(cubes):
 def scan(full=False):
     """Every cube. From the rest pose the arm hides only a corner of the table, so one
     photo taken there usually finds them all and nothing moves. Only when a colour is
-    missing does the arm swing out of the way twice (bowl uncovered, then table)."""
+    missing does the arm go to SIDE for one more, and only if that fails too does it
+    swing out of the way twice (bowl uncovered, then table)."""
     if not full:
         s = send("state")
         if s["tip_cm"][2] < 1.5 and abs(s["joints"]["shoulder_pan"] - 20) < 4:      # parked
@@ -531,12 +624,11 @@ def scan(full=False):
             # Only when every cube is properly placed is the quick look enough; else the arm swings aside.
             if {c for c, p in cubes.items() if p.get("score", 1) > 0.3} >= expected():
                 return cubes, img
-            # a cube in the patch the folded arm hides: swing it 15 degrees towards the bowl, still folded
-            cmd("joints shoulder_lift=-60 elbow_flex=75 wrist_flex=80 speed=45"); cmd("joints shoulder_pan=5 speed=35")
-            for k, p in look_top("table").items():
-                if k not in cubes or cubes[k].get("score", 1) <= 0.3:
-                    cubes[k] = p
-            cmd("joints shoulder_pan=20 speed=35"); safe_home()
+            # Something is under the parked arm. One look from the right shows bowl and table together.
+            ready()
+            if move(*SIDE, must=False)["result"] == "ok":
+                seen = look_top(); img = cv2.imread(str(OUT / "top.jpg"))
+                cubes = {**{c: p for c, p in cubes.items() if c not in seen and p.get("score", 1) > 0.3}, **seen}
             if set(cubes) >= expected():
                 return cubes, img
     ready(); cubes = look_top("bowl"); img = cv2.imread(str(OUT / "top.jpg"))

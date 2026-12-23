@@ -11,24 +11,20 @@
 
 ## 2. 正在做
 
-没有在做的任务，手臂停着。2026-12-18 深夜主人说“感觉你在瞎弄”，并选择**退回 Antigravity 最后那版**：`tools/llm` 已整个恢复到 `efec91e`。
-- 撤下的是 `68f2399`、`5acd30a`、`62b814f`、`02ab687`（从空碗叠四层 7 次成 1 次，夹取变差，还加了小动作）。
-- 退回后还没上机跑过。`efec91e` 叠四层只跑过 4 次，0 成（同一下午几个版本合计约 30 次成 1 次）；“全放进碗”12 次成 11 次。
-- 没试过的“上方拍一张、一次下到底”在分支 `p18-one-descent`（已推到 GitHub），主人没选它。
-- 一起撤下的还有 `arm_server.py` 重启时不卸力的保护：**手臂举着时不要重启服务，会掉下来。** 主人这台电脑上正在运行的服务进程还是撤下前启动的。
-- 2026-12-18 深夜按主人要求，把仓库整理成换电脑、换 AI 也能看懂：README 重写（含“换一台新电脑”），加了 `requirements.txt`，旧 README 挪到 `docs/assembly-log.md`。只改了文档，没改控制代码。新电脑的步骤还没有在另一台电脑上真正走过一遍。
+2026-12-22 手臂接回主人这台电脑，换了六个没有问号的 3.9 cm 方块（红、棕、黄、绿、蓝、肉）。主人说“你自己弄，不要来烦我”，可以自己动手臂、改代码。
+- 做完：新颜色和尺寸（`ec298b7`）；顶上相机重新校准（P6）；先拿容易的；拨一下（P9，还没证明有用）；三种假成功（P21）。
+- 正在做：E1 验收。代码冻结，`all_in`、`all_out` 各连跑 5 次，中途不改。
+- 手臂举着时不要重启手臂服务，会掉下来。
 
 ## 3. 接下来
 
-1. 等主人在 `NEXT.md` 的提案表里选（E1–E4）。没说之前不动手臂、不改叠塔代码。主人说的话用 `review.py decide E? "..."` 记进去。
-   也在等主人回答：要不要删掉“看不全就到处找方块”的动作（`cubes.scan`，开头和叠完都会触发）。
-   （在新电脑上接手：可以先做 README“换一台新电脑”里不动手臂的几步。第 7 节记的是主人原来那台电脑当时的状态。）
+1. E1 跑完，结果写进 `NEXT.md` 和 `ISSUES.md`，修最常见的那种失败。
+2. P9：点名拿最挤的那块，做 10 次。
+3. 叠塔：新方块更大，从三层开始。
 
 ## 4. 等主人
 
-- 选 `NEXT.md` 里的提案；回答上面“到处找方块”要不要删。
-- 2026-12-19 起换了复盘办法：每天一次评估（只有它能关意见），每周两次探路（带回一个有实际用处的提案）。
-  两个定时任务都在主人原来那台电脑上，应用开着才会跑；手臂接在别的电脑上时，那边的抓取记录这里看不到。
+- 没有。打印和采购的事见 `hardware/xlerobot/`。
 
 ## 5. 不要做
 
@@ -62,19 +58,19 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-18 23:57:15（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-22 19:31:32（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 1；未提交改动：无
+- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M ISSUES.md;  M tools/llm/attempts.py;  M tools/llm/calib_top.py;  M tools/llm/cameras.json;  M tools/llm/cubes.py;  M tools/llm/stack.py;  M tools/llm/tool.py;  M tools/llm/vision.py
 - 最近提交：
-  - 9397efa 12-18 23:57 Iteration: a daily judge that alone closes findings, a scout that looks outside twice a week, proposals the owner picks in NEXT.md
-  - 402bc61 12-18 22:29 handoff: repository readied for another PC or agent
-  - 1dd176a 12-18 22:29 docs: a README that says what this is, how it works and how to set up a new PC; requirements.txt; old README becomes docs/assembly-log.md
-  - c04ee62 12-18 22:20 P18: record the return to efec91e (the code itself went back in 96a539e)
-  - 96a539e 12-18 22:20 handoff: back on efec91e, arm idle, waiting for the owner
-- 手臂：{"server": "up", "frozen": true, "event": "bus lost: Failed to sync read 'Present_Temperature' on ids=[1, 2, 3, 4, 5, 6] after 4 tries. [TxRxResult] Port is in use!", "temp": [32, 35, 33, 32, 35, 36], "tip_cm": [13.4, -2.5, -0.8]}
+  - ec298b7 12-22 18:31 New 3.9 cm cubes: six new colours, sizes from cameras.json, one palette file
+  - c7037f1 12-22 09:15 scout: nothing worth proposing
+  - 2692194 12-22 08:12 review: daily judge 2026-12-22
+  - f38075f 12-21 08:12 review: daily judge 2026-12-21
+  - e3b4937 12-20 22:45 handoff: merge Antigravity lessons into HANDOFF.md and remove separate supplement
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 38, 35, 31, 33, 40], "tip_cm": [13.4, -2.6, -0.7]}
 - 运行中：
   - none
-- 面板：{"now": "停着：叠塔代码已退回 Antigravity 最后那版", "next": ["等主人定下一步"], "needs": ["复盘：对 E1 回“做”，同时说清楚：E1 跑完之前，叠四层不再改代码。现在的 efec91e 叠四层只跑过 4 次、0 成，再调下去还是今晚这个结果", "复盘：定下叠四层接下来走哪条路，或者先放一放：一是 E4，每放一层让大模型看一眼再决定；二是 P2 侧着放；三是暂时只追三层（12-17 三层 20 次成 18 次）。这三条都不是调参数，只有您能定"]}
+- 面板：{"now": "整轮测试：全部放进碗，再全部拿出来", "next": ["用照片测六个都认对", "全放进碗、全拿出来各跑几次"], "needs": ["复盘：对 E1 回一个“做”。F49、F50 都卡在它上面：用 efec91e 不改代码，all_in、all_out 各连跑 5 次，大约 30–45 分钟手臂时间。跑完就知道哪一项能随时拍，F50 那 50 次“wrist not found”失败也能拿到冻结版本下的新照片。", "复盘：定一下叠四层下一步走哪条，还是先放着：分支 p18-one-descent（上方拍一张、一次下到底）一次都没上机。另一条是 P2 的侧放，人遥操作已经叠成过 6 层。如果 E1 之后不打算碰叠四层，就明说“搁置”，免得 agent 又回去调偏移。"]}
 - 没关掉的评估意见（2 条，`python tools\llm\review.py open`）：
   - F49 [open] 没有冻结的验收：每次运行之间都在改代码，成功率说不清
   - F50 [open] 腕部相机没认出方块时，抓取失败率是 42%

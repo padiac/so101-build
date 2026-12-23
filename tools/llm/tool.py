@@ -226,6 +226,20 @@ def trust_memory(cubes):
             del cubes[u]
 
 
+def beside_unseen(cubes, seen, src):
+    """Cubes of this side the new photo missed: keep where they were."""
+    return {k for k, p in cubes.items() if p.get("where") == src and k not in seen}
+
+
+def with_unseen(cubes, held):
+    """The scene plus cubes seen in the last hour but not now, where they last were: their places are not free."""
+    try:
+        last = json.loads(LAST.read_text())
+    except (OSError, ValueError):
+        last = {}
+    return {**{f"_{c}": dict(q) for c, q in last.items() if c != held and c not in cubes and time.time() - q.get("t", 0) < 3600}, **cubes}
+
+
 def remember(cubes):
     """Where every cube was last seen, and which unseen ones are covered: {colour: the cube on top}.
     Three times on 2026-12-16 the panel asked the owner to find a cube the arm itself had just buried
@@ -317,8 +331,8 @@ def _refresh_after_move(cubes, color, dest, placed=None):
     side = "table" if (dest == "bowl" or (placed and placed.get("where") == "bowl")) else "bowl"
     seen = C.look_top(side)
     for k, v in seen.items():
-        if k == color and placed is not None:
-            continue
+        if k == color and placed is not None and v["where"] == placed.get("where"):
+            continue                                       # else it is still where it came from: what is seen counts
         if after.get(k, {}).get("level") and (k in own_puts() or placed is None):
             continue
         after[k] = v
@@ -423,6 +437,16 @@ def move(color, dest):
             if ok or not str(log.get("why", "")).startswith("hover "):
                 break
     else:
+        if C.clearance(color, cubes) < C.NEED:             # no room for a finger: push once, look, then grab
+            board.step(f"{S.ZH.get(color, color)}两边太挤，先轻轻拨一下")
+            if C.nudge(color, cubes, log):
+                C.ready() if src == "bowl" else C.move(*C.ASIDE, must=False)
+                seen = C.look_top(src); log["looks"] = 1
+                cubes = {**{k: p for k, p in cubes.items() if p.get("where") != src or k in beside_unseen(cubes, seen, src)}, **seen}
+                if color not in cubes:
+                    return False, f"{color} not seen after nudging it", cubes
+                c = cubes[color]; log["nudge"]["clear_after"] = round(C.clearance(color, cubes), 2)
+            ledger.record("nudge", color=color, src=src, detail=log.get("nudge"))
         o = C.grasp_options(c, [p for k, p in cubes.items() if k != color and p["where"] == src])
         if not o:
             return False, f"no way to grip {color} without hitting a neighbour", cubes
@@ -448,16 +472,16 @@ def move(color, dest):
     elif dest == "aside":
         dest = "table"
         clear = lambda x, y: not good_grab(x, y, margin=-1.5) and not in_the_way(x, y, cubes, skip=(color,)) and \
-            all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k != color and not k.startswith("_"))
+            all(math.hypot(x - p["x"], y - p["y"]) >= 6.0 for k, p in cubes.items() if k != color and not k.startswith("_"))
         if C.free_spots("table", cubes, held=color, keep=clear)[0]:
             keep = clear
     elif dest == "table":
         good = lambda x, y: good_grab(x, y, margin=0.3) and not in_the_way(x, y, cubes, skip=(color,)) and \
-            all(math.hypot(x - p["x"], y - p["y"]) >= 5.0 for k, p in cubes.items() if k != color and not k.startswith("_"))
+            all(math.hypot(x - p["x"], y - p["y"]) >= 6.0 for k, p in cubes.items() if k != color and not k.startswith("_"))
         if C.free_spots("table", cubes, held=color, keep=good)[0]:
             keep = good
     t_place = time.time()
-    placed = C.place(dest, cubes, 90, log, held=color, keep=keep, at=at)
+    placed = C.place(dest, with_unseen(cubes, color), 90, log, held=color, keep=keep, at=at)
     placed["level"] = 0
     log.setdefault("phase_s", {})["place_s"] = round(time.time() - t_place, 2)
     log["phase_s"]["total_s"] = round(time.time() - t_move, 2)
@@ -596,7 +620,7 @@ def main():
             cubes = recent() or look(); moved, fails = 0, {}
             for _ in range(12):
                 want = sorted([c for c, p in cubes.items() if not c.startswith("_") and p.get("where") == src and fails.get(c, 0) < 2],
-                              key=lambda c: -cubes[c].get("level", 0))
+                              key=lambda c: (-cubes[c].get("level", 0), fails.get(c, 0), -C.clearance(c, cubes)))   # easiest first
                 if not want:
                     break
                 c_pick = want[0]
@@ -642,6 +666,9 @@ def main():
                     C.ready(); C.safe_home()
         except OSError:
             pass
+    if C.CAME_BACK:
+        ok = False; said += "; but a cube came back up in the fingers and was put on the table: not all of it was done"
+        ledger.record("event", what="came back in the fingers", cmd=" ".join(sys.argv[1:]), gripper=C.CAME_BACK[0])
     out = {"ok": ok, "said": said, "seconds": round(time.time() - t0), "scene": scene(cubes)}
     if layers is not None:
         out["layers"] = layers
