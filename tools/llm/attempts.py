@@ -46,7 +46,7 @@ def reason(why):
     if not why:
         return None
     w = re.split(r"[\[(:{]", why, maxsplit=1)[0].strip()
-    return re.sub(r"\b(red|yellow|green|blue|purple|pink)\b", "X", w)[:80]
+    return re.sub(r"\b(red|yellow|green|blue|purple|pink|brown|peach)\b", "X", w)[:80]
 
 
 def row(e, secs, clip=None):

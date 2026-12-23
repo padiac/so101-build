@@ -264,8 +264,8 @@ def remember(cubes):
     return covered
 
 
-SIDE_HUE = {"red": [(0, 7), (166, 180)], "yellow": [(15, 33)], "green": [(48, 95)], "blue": [(102, 115)],
-            "purple": [(116, 152)], "pink": [(160, 175)]}
+_W = [(0, 10), (168, 180)]                                 # red, brown and peach share it: a hint, no proof which
+SIDE_HUE = {"red": _W, "brown": _W, "peach": _W, "yellow": [(13, 33)], "green": [(48, 95)], "blue": [(100, 130)]}
 
 
 def seen_under(img, color, top):
@@ -478,7 +478,7 @@ TOWER_HOME = (23.5, 10.0)      # where the base stands; every layer is squared t
 def pick_easiest(n):
     """The n cubes cheapest to stack, chosen by the program, not guessed by the planner: the layers are the
     cubes nearest the middle of the stacking grip's area (no carrying in first), the base the one nearest its
-    place in the bowl. Pale pink last (the wrist misreads it). The owner, 2026-12-17: asked for any four, the
+    place in the bowl. The owner, 2026-12-17: asked for any four, the
     planner went for one in the far corner and the grab missed twice."""
     cubes = recent()
     try:
@@ -491,7 +491,7 @@ def pick_easiest(n):
     seen = [c for c, p in cubes.items() if not c.startswith("_") and p["where"] in ("table", "bowl")]
     # All n from the easy area, the base too: chosen apart, "nearest the bowl", the base was the cube half hidden
     # by the parked arm and was fetched first (22:31, the owner: "明明有近的好抓的，非要抓一个远的").
-    grab = lambda c: (c == "pink", 0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0))
+    grab = lambda c: 0 if cubes[c]["where"] == "bowl" else math.hypot(cubes[c]["x"] - 27.5, cubes[c]["y"] + 10.0)
     chosen = sorted(seen, key=grab)[:n]
     if not chosen:
         return []

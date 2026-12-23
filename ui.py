@@ -26,8 +26,8 @@ import board  # noqa: E402
 PY = sys.executable
 ARM = "http://127.0.0.1:8765"
 PORT = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--port=")), 8770))
-COLOURS = [("red", "红", "#e8453c"), ("yellow", "黄", "#e9b500"), ("green", "绿", "#2ea44f"),
-           ("blue", "蓝", "#3b78e7"), ("purple", "紫", "#8b5cf6"), ("pink", "粉", "#ec7fa9")]
+from palette import CUBES, ZH  # noqa: E402
+COLOURS = [(c, zh, css) for c, (zh, css, _) in CUBES.items()]
 
 
 def arm(path, body=None, timeout=5):
@@ -59,7 +59,6 @@ def start_arm():
     print("!! the arm server did not start: see logs/arm_server.log", flush=True)
 
 
-ZH = {"red": "红", "yellow": "黄", "green": "绿", "blue": "蓝", "purple": "紫", "pink": "粉"}
 
 
 def readable(line):
@@ -366,7 +365,7 @@ button:disabled:hover{background:var(--bg2);border-color:var(--line2)}
 <div class="say"><input id="text" placeholder="比如：把红色和蓝色的放进碗里" onkeydown="if(event.key==='Enter')say()"><button id="go" onclick="say()">执行</button></div>
 <div class="row chips">
 <button onclick="fill('把所有方块放进碗里')">把所有方块放进碗里</button><button onclick="fill('清空碗')">清空碗</button>
-<button onclick="fill('把红色的拿出来')">把红色的拿出来</button><button onclick="fill('把粉色放到蓝色上面')">把粉色放到蓝色上面（还不稳）</button></div></div>
+<button onclick="fill('把红色的拿出来')">把红色的拿出来</button><button onclick="fill('把肉色放到蓝色上面')">把肉色放到蓝色上面（还不稳）</button></div></div>
 <div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>
 <div class="card"><h2>常用</h2><div class="row acts">
 <button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>

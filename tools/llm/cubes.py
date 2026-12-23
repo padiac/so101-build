@@ -36,14 +36,15 @@ from so101_kinematics import RobotKinematics  # noqa: E402
 OUT = HERE.parents[1] / "figures" / "llm"
 kin = RobotKinematics()
 CAM = g.load()
-SIZE, TABLE_Z, BOWL_Z = CAM["size"], CAM["table_z"], CAM["bowl_z"]
+SIZE, TABLE_Z, BOWL_Z = CAM["size"], CAM["table_z"], CAM["bowl_z"]   # SIZE: the edge as the cameras fit it, 4 % small
+LAYER = CAM["cube"]                                        # the cube's real edge, cm: one layer of a tower
 BOWL = np.array([25.5, 7.8]); BOWL_R = 11.5                # centre and reach of the rim, cm
-RIM_CLEAR = BOWL_R + 3.8                                   # a table cube's centre at least this far from BOWL
-HOLD = 1.74                                                # cube centre to fixed finger surface when held
-GAP, GRIP_OPEN, HELD_MIN = 5.1, 28, 11                     # cm between fingers when open; gripper units
-LAYER = 3.42            # one cube's height on top of another
+RIM_CLEAR = BOWL_R + 2.1 + LAYER / 2                                   # a table cube's centre at least this far from BOWL
+HOLD = LAYER / 2 + 0.03                                                # cube centre to fixed finger surface when held
+GAP, GRIP_OPEN, HELD_MIN = 5.6, 31, 11                     # cm between fingers when open; gripper units
+ROOM = LAYER + 0.4                                         # least distance between the centres of two cubes put down
 DROP = {"bowl": 3.0, "table": 2.2}                         # let go this high: the moving finger dips as it opens
-DIAGONAL = 20.5         # a cube held by its faces reads 16-18, across the corners 24
+DIAGONAL = 24             # held by its faces a 3.9 cm cube reads about 20, across the corners about 28 (3.42 cm: 17, 24)
 SQUEEZE = 3             # held 3 units past contact: 18 % motor load. 5 trips the overload alarm (red light, limit 25 %)
 FAST, SLOW = 75, 32
 READY = (22, -4, 14, 90)
@@ -125,9 +126,8 @@ def look_top(only=None):
                     break
                 x, y = g.unproject(u, z0 + SIZE / 2, **cam)[0]
                 pose, score = v.fit_cube(im, c, (x, y, 20), lambda x, y, th, z=z0: g.project(g.cube_corners(x, y, th, SIZE, z), **cam))
-            ok = np.hypot(pose[0] - BOWL[0], pose[1] - BOWL[1]) < 13 if inside else (-22 < pose[1] < -2 and 9 < pose[0] < 42 and not (pose[0] < 17 and pose[1] > -9))
-            min_sc = 0.42 if c == "pink" else 0.55
-            if ok and score > min_sc:
+            ok = np.hypot(pose[0] - BOWL[0], pose[1] - BOWL[1]) < 13 if inside else (-23.5 < pose[1] < -2 and 9 < pose[0] < 42 and not (pose[0] < 17 and pose[1] > -9))
+            if ok and score > 0.55:
                 cands.append((score, dict(x=pose[0], y=pose[1], th=pose[2], where="bowl" if inside else "table", px=np.round(u).tolist(), score=round(float(score), 2))))
         if cands:
             found[c] = max(cands, key=lambda k: k[0])[1]
@@ -206,8 +206,8 @@ class Planner:
 
 def let_go(log):
     """Open past the width being held and check that it happened. A cube held
-    across its corners reads 24; open wide enough to clear corners and ? bumps."""
-    held = send("state")["gripper"]; r = cmd(f"grip pos={min(max(28, held + 8), 38):.1f}")
+    across its corners reads about 28; open wide enough to clear corners."""
+    held = send("state")["gripper"]; r = cmd(f"grip pos={min(max(GRIP_OPEN, held + 9), 40):.1f}")
     log["opened"] = [held, r["gripper"]]
     if r["gripper"] < held + 3:
         raise ArmError(f"gripper did not open: {held} -> {r['gripper']}")
@@ -223,9 +223,9 @@ def safe_home():
             except Exception:
                 # Fallback: lower gently over a safe table spot before releasing
                 move(22.0, -10.0, 2.0, 90, speed=30, must=False)
-                cmd("grip pos=34", must=False)
+                cmd("grip pos=37", must=False)
         else:
-            cmd("grip pos=34", must=False)
+            cmd("grip pos=37", must=False)
         if HELD_MIN < send("state").get("gripper", 0) < 25.5:
             ready(); place("table", look_top("table"), 90, {})
     cmd("home")
@@ -259,9 +259,9 @@ def pick(color, cubes, yaw, log, again=False):
         ready()                                            # bowl's rim (elbow stalled on it on 2026-12-15): lift first
     ps["ready_s"] = round(time.time() - t_r, 2)
     cmd(f"grip pos={GRIP_OPEN}")
-    # Conditional close look on first try (F25): yellow/pink, far table (x>28, y<-16), or towers.
+    # Conditional close look on first try (F25): far table (x>28, y<-16), or towers.
     back = 1.5
-    close = bool(again or c.get("level") or color in ("yellow", "pink") or c["x"] > 28 or c["x"] < 18 or c["y"] < -16)
+    close = bool(again or c.get("level") or c["x"] > 28 or c["x"] < 18 or c["y"] < -16)
     t = tip_for(c["x"], c["y"], yaw, 0.3); n = np.array([-unit(yaw)[1], unit(yaw)[0]]); hover = t + back * n * (-1 if n[0] > 0 else 1)
     hover_z = min(z0 + 10.0, max(17.8, z0 + 4.5))
     t_h = time.time()
@@ -316,7 +316,7 @@ def pick(color, cubes, yaw, log, again=False):
     t_g = time.time()
     r = cmd(f"grip soft={squeeze}")
     if r["gripper"] > DIAGONAL:                            # caught across the corners: turn 45 degrees and close again
-        log["diagonal"] = r["gripper"]; move(*t, z0 + 2.4, yaw, speed=SLOW, must=False); cmd("grip pos=31")
+        log["diagonal"] = r["gripper"]; move(*t, z0 + 2.4, yaw, speed=SLOW, must=False); cmd("grip pos=36")
         for turn in (45, -45):
             if wrist_ok(*tip_for(c["x"], c["y"], yaw + turn), yaw + turn) and \
                     move(*tip_for(c["x"], c["y"], yaw + turn, gap), z0 + 1.0, yaw + turn, speed=SLOW, trims=3, must=False)["result"] == "ok":
@@ -326,12 +326,15 @@ def pick(color, cubes, yaw, log, again=False):
     tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]
     lift_z = max(13.0, z0 + 4.5)
     t_l = time.time()
-    r = move(tip[0], tip[1], lift_z, yaw, speed=55, must=False)
+    for z in (lift_z, z0 + 9, z0 + 7):                     # by the table's far edge 13 cm is out of reach: lift less, not nothing
+        r = move(tip[0], tip[1], z, yaw, speed=55, must=False)
+        if r["result"] == "ok":
+            break
     ps["lift_s"] = round(time.time() - t_l, 2)
     log["grip"] = r["gripper"]
     ps["pick_s"] = round(time.time() - t_pick, 2)
     held_min = 3.5 if str(color).startswith("obj") else HELD_MIN
-    if held_min < r["gripper"] < 15.5 and not str(color).startswith("obj") and WRIST["ok"] and not still_held(color, tip, yaw, log):
+    if held_min < r["gripper"] < 18.5 and not str(color).startswith("obj") and WRIST["ok"] and not still_held(color, tip, yaw, log):
         move(tip[0], tip[1], z0 + 2.0, yaw, speed=SLOW, must=False); cmd(f"grip pos={GRIP_OPEN}")
         move(tip[0], tip[1], lift_z, yaw, must=False); return False
     if r["gripper"] > held_min:
@@ -355,6 +358,8 @@ def workspace():
         # and clear of the bowl's rim by half a cube and an open finger: cubes put down 2 cm from it were
         # grabbed with a finger on the rim (the owner saw it, 2026-12-17 19:15; blue at (26.3, -5.7) slipped)
         out["table"] = out["table"][np.hypot(out["table"][:, 0] - BOWL[0], out["table"][:, 1] - BOWL[1]) >= RIM_CLEAR]
+        # in the bowl: a 3.9 cm cube reaches 0.3 cm further to its corner than the 3.42 cm ones this was worked out for
+        out["bowl"] = out["bowl"][np.hypot(out["bowl"][:, 0] - BOWL[0], out["bowl"][:, 1] - BOWL[1]) <= 5.3]
         return out
     import arm_server as A
     out = {}
@@ -405,13 +410,13 @@ def free_spots(where, cubes, held=None, taken=(), keep=None):
         for rx, ry in ring:
             d_grid = np.linalg.norm(pts - np.array([rx, ry]), axis=1)
             j = int(np.argmin(d_grid))
-            if d_grid[j] < 1.5 and room[j] >= 3.8:
+            if d_grid[j] < 1.5 and room[j] >= ROOM:
                 good.append((room[j], tuple(pts[j])))
         if good:
             good.sort(key=lambda t: -t[0])
             return [p for _, p in good], np.array([r for r, _ in good])
-    if (room >= 3.8).any():
-        ok_idx = np.where(room >= 3.8)[0]
+    if (room >= ROOM).any():
+        ok_idx = np.where(room >= ROOM)[0]
         pts, edge, room = pts[ok_idx], edge[ok_idx], room[ok_idx]
     score = np.minimum(np.minimum(room, 8.0), 2 * edge + 1) - 0.04 * np.hypot(pts[:, 0] - 3.9, pts[:, 1])
     return [tuple(pts[i]) for i in np.argsort(-score)], room
@@ -445,7 +450,7 @@ def place(where, cubes, yaw, log, held=None, keep=None, at=None):
         let_go(log); move(*t, 13.0, yaw, speed=65, must=False)
         g_now = send("state")["gripper"]
         if HELD_MIN < g_now < 25.5:
-            cmd("grip pos=34", must=False)
+            cmd("grip pos=37", must=False)
             g_now = send("state")["gripper"]
             if HELD_MIN < g_now < 25.5:
                 raise ArmError(f"cube {held or ''} still stuck in gripper after release ({g_now:.1f})")

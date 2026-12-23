@@ -23,8 +23,7 @@ import ledger  # noqa: E402
 ROOT = HERE.parents[1]
 AGENDA = ROOT / "figures" / "llm" / "agenda.json"
 SEEN = ROOT / "figures" / "llm" / "seen.json"
-COLOURS = ["red", "yellow", "green", "blue", "purple", "pink"]
-ZH = {"red": "红", "yellow": "黄", "green": "绿", "blue": "蓝", "purple": "紫", "pink": "粉"}
+from palette import NAMES as COLOURS, ZH  # noqa: E402
 
 
 def agenda():
@@ -48,7 +47,7 @@ def step(text):
         pass
 
 
-ZHC = dict(red="红", yellow="黄", green="绿", blue="蓝", purple="紫", pink="粉")
+ZHC = ZH
 
 
 def say_cmd(cmd):

@@ -4,29 +4,53 @@ import numpy as np
 
 # hue ranges, min saturation, min value (OpenCV HSV)
 COLORS = {
-    "red": ([(0, 7), (166, 180)], 120, 60),
-    "yellow": ([(15, 33)], 75, 80),
+    "red": None, "brown": None, "peach": None,             # one hue, told apart cube by cube: see warm()
+    "yellow": ([(13, 33)], 75, 60),
     "green": ([(48, 95)], 50, 50),
-    "blue": ([(102, 121)], 130, 50),
-    "purple": ([(116, 152)], 28, 90),
-    "pink": None,                                          # see mask()
+    "blue": ([(100, 130)], 75, 45),
 }
 
 
+def warm(im):
+    """{"red", "brown", "peach": mask}. The orange-red, the brown and the pale cube have the same hue, and the
+    shaded side of one looks like the lit top of another (2026-12-22: red's side S145 V130, brown's top S133
+    V116). So take whole blobs and judge each by its brighter half, against how bright the table is."""
+    hsv = cv2.cvtColor(im, cv2.COLOR_BGR2HSV); h, s, v = (hsv[..., k].astype(int) for k in range(3))
+    table = v[(s < 25) & (v > 90)]; white = float(np.median(table)) if len(table) > 300 else None; w = white or 185.0
+    m = (((h <= 10) | (h >= 168)) & (s > 85) & (v > 45)) | ((h <= 13) & (s > 48) & (v > 0.62 * w))
+    m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    out = {c: np.zeros(m.shape, np.uint8) for c in ("red", "brown", "peach")}
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    for i in range(1, n):
+        if st[i, 4] < 60:
+            continue
+        x, y, bw, bh = st[i, :4]; at = np.s_[y:y + bh, x:x + bw]
+        blob = lab[at] == i; S, V = s[at], v[at]
+        pale = blob & (S < 103) & (V > 0.75 * w); vivid = blob & (S >= 135) & (V > 0.8 * w)
+        parts = {}                                         # touching cubes are one blob: a seed for each lit top in it
+        for c, q in (("peach", pale), ("red", vivid)):
+            q = cv2.morphologyEx(q.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+            if q.sum() > 0.2 * blob.sum():
+                parts[c] = q
+        if parts:                                          # more dark area than sides can make: brown is in there too
+            tops = np.any(list(parts.values()), 0); far = cv2.distanceTransform((~tops).astype(np.uint8), cv2.DIST_L2, 5)
+            size = np.sqrt(max(q.sum() for q in parts.values())); rest = blob & (far > 0.6 * size)
+            if rest.sum() > 0.35 * size ** 2:
+                parts["brown"] = rest
+        else:
+            hi = blob & (V >= np.median(V[blob])); a, b = np.median(S[hi]), np.median(V[hi])
+            red = (a - 150) / 15 + ((b / white - 0.8) / 0.15 if white else 0) > 0
+            parts["peach" if a < 95 and b > 0.7 * w else "red" if red else "brown"] = blob
+        names = list(parts)
+        d = np.stack([cv2.distanceTransform((~parts[c]).astype(np.uint8), cv2.DIST_L2, 5) for c in names]); near = d.argmin(0)
+        for k, c in enumerate(names):
+            out[c][at][blob & (near == k)] = 255
+    return out
+
+
 def mask(im, color):
-    if color == "pink":
-        # Nearly white under the lamp: only a little redder than the table, and how red the
-        # table itself looks differs per camera (a* 127 overhead, 129-132 on the wrist camera,
-        # where a fixed threshold took the whole table for pink). So: redder than this
-        # picture's own bright background by 3.5.
-        lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
-        bright = (lab[..., 0] > 160) & (np.abs(lab[..., 2].astype(int) - 128) < 10)
-        if not bright.any():
-            bright = lab[..., 0] > 120
-        base = float(np.median(lab[..., 1][bright])) if bright.any() else 128.0
-        m = cv2.inRange(lab, (110, int(round(base + 3.5)), 121), (255, 150, 138))
-        m[cv2.dilate(cv2.inRange(lab, (40, 156, 120), (255, 255, 200)), np.ones((5, 5), np.uint8)) > 0] = 0   # the pale rim of a red cube
-        return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    if color in COLORS and COLORS[color] is None:
+        return warm(im)[color]
     if color not in COLORS:
         lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
         return ((lab[..., 0] < 172) | (np.abs(lab[..., 1].astype(int) - 128) > 12)).astype(np.uint8) * 255
@@ -139,7 +163,7 @@ def fit_cube(im, color, pose, project, up=3):
     project(x, y, th) -> 8 corners px, lower four first. Returns pose, score."""
     from scipy.optimize import minimize
     P = project(*pose); x0, y0 = np.maximum(P.min(0).astype(int) - 8, 0); x1, y1 = P.max(0).astype(int) + 9
-    crop = im[y0:y1, x0:x1]; m = mask(crop, color); V = cv2.GaussianBlur(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 2], (3, 3), 0)
+    crop = im[y0:y1, x0:x1]; m = mask(im, color)[y0:y1, x0:x1]; V = cv2.GaussianBlur(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 2], (3, 3), 0)
     vals = V[m > 0]
     if len(vals) < 80:
         return pose, 0.0

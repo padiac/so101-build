@@ -1,6 +1,6 @@
 """Build a tower (four high by default) in the bowl again and again: how steady is it?
 
-    python tools/llm/tower_trials.py 5 green,purple,yellow,blue
+    python tools/llm/tower_trials.py 5 green,red,yellow,blue
 
 Each round runs `tool.py stack`, the same command the planner (robot.py) uses, so what is tested is what
 is shown: it takes the last tower down, puts the base at its place and stacks layer by layer. This script
@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "figures" / "llm" / "tower_trials.jsonl"
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 5
-COLS = (sys.argv[2] if len(sys.argv) > 2 else "green,purple,yellow,blue").split(",")
+COLS = (sys.argv[2] if len(sys.argv) > 2 else "green,red,yellow,blue").split(",")
 
 
 def bot(*a):
@@ -43,7 +43,7 @@ def board(*a):
     subprocess.run([sys.executable, "tools/llm/board.py", *a], cwd=ROOT, capture_output=True)
 
 
-ZH = dict(red="红", yellow="黄", green="绿", blue="蓝", purple="紫", pink="粉")
+from palette import ZH  # noqa: E402
 
 
 def step(text):
@@ -75,13 +75,13 @@ def cool_down(hot=45, ok=40, most=2700):
 def all_there():
     """Every cube of the tower somewhere (seen, or under another). A lost one (knocked off, leaning on a rim)
     is replaced by a spare seen on the table: the owner may be away, and a tower needs any len(COLS) cubes.
-    Pale pink is the last pick (the wrist misreads it, P8). False if too few are left."""
+    False if too few are left."""
     r = bot("look"); scene, covered = r.get("scene", {}), r.get("covered", {})
     missing = [c for c in COLS if c not in scene and c not in covered]
     if not missing:
         return True
     spare = sorted([c for c in scene if c not in COLS and c in ZH and scene[c]["where"] in ("table", "bowl")
-                    and not scene[c].get("level")], key=lambda c: (c == "pink", scene[c]["where"] != "table"))
+                    and not scene[c].get("level")], key=lambda c: scene[c]["where"] != "table")
     if len(spare) < len(missing):
         return False
     # Not seen is not lost when the wrist camera is down: it fills in the patch by the base the top camera

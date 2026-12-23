@@ -12,7 +12,7 @@ refuses a sentence it does not understand rather than guessing.
 import re
 import sys
 
-NAMES = {"red": "红|red", "yellow": "黄|yellow", "green": "绿|green", "blue": "蓝|blue", "purple": "紫|purple", "pink": "粉|pink"}
+NAMES = {"red": "红|red", "yellow": "黄|yellow", "green": "绿|green", "blue": "蓝|blue", "brown": "棕|brown", "peach": "肉|粉|peach"}
 OUT = r"拿出|取出|抓出|夹出|拿走|倒空|清空|出来|\bout\b|empty|remove"
 IN = r"放进|放入|放回|装进|拿进|进去|回去|\bin\b|\binto\b|\bback\b"
 EXCEPT = r"除了|除开|except|but not|不要|别"

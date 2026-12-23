@@ -29,8 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LEDGER = ROOT / "figures" / "ledger" / "events.jsonl"
 OUT = ROOT / "figures" / "llm" / "reflect"
-COLS = ["red", "yellow", "green", "blue", "purple", "pink"]
-ZH = dict(red="红", yellow="黄", green="绿", blue="蓝", purple="紫", pink="粉")
+from palette import NAMES as COLS, ZH  # noqa: E402
 BASE = (0.0, 0.0)          # the arm's base, in the arm's frame (cm)
 
 

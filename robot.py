@@ -21,10 +21,12 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools" / "llm"))
 import ledger  # noqa: E402
 import preflight  # noqa: E402
+from palette import CUBES  # noqa: E402
 LOG = ROOT / "figures" / "llm" / "brain"
 
 RULES = """You control a small robot arm (SO-101) on a desk, through one command: .\\bot.ps1 (PowerShell)
-There is a black bowl, the table to its right, and six cubes: red, yellow, green, blue, purple, pink.
+There is a black bowl, the table to its right, and six cubes (the names to use, and what they look like):
+""" + "\n".join(f"  {c}: {d[2]}" for c, d in CUBES.items()) + """
 
 .\\bot.ps1 look               what is where. JSON: each colour's place (bowl or table), x, y in cm, and
                             "level" if it sits on other cubes (1 = on one cube). Cubes hidden under
@@ -41,7 +43,7 @@ There is a black bowl, the table to its right, and six cubes: red, yellow, green
 .\\bot.ps1 spread                push the cubes in the bowl apart (helps when they are packed)
 .\\bot.ps1 home                  park the arm
 
-Every command prints JSON: {"ok": ..., "said": ..., "seconds": ..., "scene": {...}}, and "covered": {"green": "under purple"} for cubes not seen because one stands on them (they are there; do not report them lost). Each takes 20-120 s.
+Every command prints JSON: {"ok": ..., "said": ..., "seconds": ..., "scene": {...}}, and "covered": {"green": "under brown"} for cubes not seen because one stands on them (they are there; do not report them lost). Each takes 20-120 s.
 
 How to work:
 - Before your first command, write one line that starts with GOAL: and says the end state you will
@@ -56,7 +58,7 @@ How to work:
   to the table first.
 - If a command fails, read "said". Try once more, or another way (spread, or move a neighbour away).
   Do not repeat the same failing command more than twice.
-- If the instruction can be read more than one way (e.g. "put pink on blue red"), do the most likely
+- If the instruction can be read more than one way (e.g. "put peach on blue red"), do the most likely
   reading and say in your final paragraph how you understood it.
 - Use at most 20 commands. If the task cannot be done, stop and say why.
 - Do not use any other command or tool, except Read on figures/llm/look.jpg when you are unsure.

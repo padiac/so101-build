@@ -31,12 +31,12 @@ import vision as v
 from arm import send
 
 TOWER = np.array([25.0, 7.5]); BASE_X = 3.9
-LAYER = 3.42            # real height of a cube. The fitted SIZE (3.28) is a little small: at layer 3 the
+LAYER = C.LAYER         # real height of a cube. The fitted C.SIZE is a little small: used here, at layer 3 the
                         # cube touched early, the arm pressed on and sprang down 7 mm on release
 LEANS = (5, 10, 15, 20, 25, 30, 35, 40)
 
 
-HOLD_Z = 1.75           # finger tips this far above the cube's underside. At 0.7 the cube's weight sits above
+HOLD_Z = 0.51 * LAYER   # finger tips this far above the cube's underside. At 0.7 the cube's weight sits above
                         # the line the fingers hold it by, and with a light squeeze it tips over on the way;
                         # at 2.2 so little of it is held that it slips out
 
@@ -132,7 +132,7 @@ def grab(c, yaw, lean, log, color=None):
             joints = list(send("state")["joints"].values())
             T = C.kin.forward_kinematics(np.array(joints[:5]))
             p_cube = g.unproject_wrist((f["cx"], f["cy"]), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2]
-            p_mid = g.unproject_wrist((400, 345), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2]
+            p_mid = g.unproject_wrist((400, 345), C.TABLE_Z + C.SIZE / 2, C.CAM["wrist"], T)[:2] - (C.HOLD - 1.74) * C.unit(yaw)   # (400, 345): a 3.42 cm cube
             delta = p_cube - p_mid
             n_d = float(np.linalg.norm(delta))
             if 0.25 < n_d < 1.6:
@@ -225,7 +225,7 @@ def put(x, y, z, yaw, lean, travel, gap=0.25, need_touch=False, travel_lean=None
         f_rel = in_fingers(color)
         if f_rel.get("area", 0) < 5000 or f_rel.get("cy", 0) < 180:
             fell = True
-    C.cmd("grip pos=34", must=False)
+    C.cmd("grip pos=37", must=False)
     # P18: lift straight up BEFORE pulling radially back so open jaws never drag or clip an overhanging cube.
     tip_keep(*t, max(z + 3.0, travel), yaw, lean, 18); wframe("4_up")
     back = t - 5.5 * np.array([t[0] - BASE_X, t[1]]) / np.hypot(t[0] - BASE_X, t[1])
@@ -249,7 +249,8 @@ def face_px(x, y, level):
 
 # How far towards the base the top camera misreads a cube on each layer (cm, x and y),
 # measured on towers of known place. It is right at table height only.
-READ_SHORT = [(0, 0), (0.7, 0.1), (2.4, 0.1), (3.8, 1.2), (4.4, 1.2), (6.3, 2.0)]
+# Measured with 3.42 cm cubes; scaled by height for the ones in use.
+READ_SHORT = [(dx * LAYER / 3.42, dy * LAYER / 3.42) for dx, dy in ((0, 0), (0.7, 0.1), (2.4, 0.1), (3.8, 1.2), (4.4, 1.2), (6.3, 2.0))]
 
 
 def top_of(color, level, guess, shot=None):
@@ -315,7 +316,7 @@ def out_by(at, d):
     r = np.array([at[0] - BASE_X, at[1]], float); return tuple(np.array(at, float) + d * r / np.linalg.norm(r))
 
 
-ZH = dict(red="红", yellow="黄", green="绿", blue="蓝", purple="紫", pink="粉")
+from palette import ZH  # noqa: E402
 
 
 def place_on(color, c, at, z0, cubes, known=None):
