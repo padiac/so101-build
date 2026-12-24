@@ -7,3 +7,4 @@ opencv-python==4.13.0.92
 pyserial==3.5
 pygrabber==0.2
 pynput==1.8.2
+pyorbbecsdk2==2.1.4  # Orbbec Gemini 336 depth camera
