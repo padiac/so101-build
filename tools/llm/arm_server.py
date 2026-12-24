@@ -43,7 +43,10 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "kinematics")]
 from so101_kinematics import RobotKinematics  # noqa: E402
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
-LO = np.array([-68, -100, -95, 12, -165, 0.0])     # wrist_flex 14 and pan 68 used by the user on 2026-12-15
+SHUT = -6.0           # gripper: 0 is the calibrated minimum (August), but the fingers only touch at about -3 (measured by hand
+                      # 2026-12-24: 2035-2046 ticks, stored 2083). Thin things (cloth) need the rest, plus a little to squeeze.
+                      # The calibration file stays as it is: every dataset, model and threshold here is in its units.
+LO = np.array([-68, -100, -95, 12, -165, SHUT])     # wrist_flex 14 and pan 68 used by the user on 2026-12-15
 HI = np.array([68, 75, 96, 102, 60, 45.0])
 REST = np.array([20.0, -99.0, 93.8, 76.2, -86.9, 1.0])
 FLOOR = -0.6          # cm; lowest tip height in the recordings is -0.7
@@ -199,7 +202,16 @@ class Arm(threading.Thread):
         lerobot_patch.apply(verbose=False)
         from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
         self.dev = SO101Follower(SO101FollowerConfig(port=port, id="my_follower", max_relative_target=None))
+        self.dev.bus.connect(); b = self.dev.bus             # two follower arms share this board since 2026-12-24
+        wrong = [n for n in NAMES if int(b.read("Homing_Offset", n, normalize=False, num_retry=3)) != self.dev.calibration[n].homing_offset]
+        b.disconnect(disable_torque=False)
+        if wrong:
+            sys.exit(f"another arm is on {port}: {wrong} do not match my_follower's calibration. Nothing was moved.")
+        c = self.dev.calibration["gripper"]; self.g0, self.g1 = c.range_min, (c.range_max - c.range_min) / 100
         self.dev.connect(calibrate=False)
+        low = round(self.g0 + SHUT * self.g1)
+        if int(b.read("Min_Position_Limit", "gripper", normalize=False, num_retry=3)) != low:
+            b.write("Lock", "gripper", 0); b.write("Min_Position_Limit", "gripper", low, normalize=False); b.write("Lock", "gripper", 1)
         self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
         self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
         self.torque_on, self.cooling, self.last_cmd_t = True, False, time.time()
@@ -224,7 +236,10 @@ class Arm(threading.Thread):
 
     def read(self):
         o = self.dev.get_observation()
-        return np.array([o[n + ".pos"] for n in NAMES], float)
+        q = np.array([o[n + ".pos"] for n in NAMES], float)
+        if q[5] <= 0:                                       # LeRobot stops at 0; ask for the real position
+            q[5] = (int(self.dev.bus.read("Present_Position", "gripper", normalize=False, num_retry=3)) - self.g0) / self.g1
+        return q
 
     def gripper_effort(self):
         """(load %, alarm byte) of the gripper motor. Bit 5 of the alarm is overload,
@@ -259,7 +274,7 @@ class Arm(threading.Thread):
         if why.startswith("motor hot") and self.temp and self.temp[5] >= max(self.temp):
             # The gripper itself is the hot one: keep it closed (a cube may be up in the air) but stop squeezing.
             # Frozen at full squeeze on 2026-12-17 03:02, it kept pressing a cube on the table and warmed on.
-            self.cmd[5] = self.goal[5] = max(0.0, float(self.q[5]) - 0.5)
+            self.cmd[5] = self.goal[5] = max(SHUT, float(self.q[5]) - 0.5)
         print("[FREEZE]", why, flush=True)
 
     def run(self):
@@ -315,7 +330,10 @@ class Arm(threading.Thread):
                             self.freeze(f"{NAMES[i]} stalled: command {self.cmd[i]:.0f}, arm {self.q[i]:.0f}")
                     self.trace.append(np.r_[time.perf_counter(), self.cmd, self.q])
                     if self.torque_on:
-                        self.dev.send_action({n + ".pos": float(v) for n, v in zip(NAMES, self.cmd)})
+                        low = self.cmd[5] < 0
+                        self.dev.send_action({n + ".pos": float(v) for n, v in zip(NAMES[:5] if low else NAMES, self.cmd)})
+                        if low:
+                            self.dev.bus.write("Goal_Position", "gripper", round(self.g0 + self.cmd[5] * self.g1), normalize=False, num_retry=1)
                 misses = 0
             except Exception as e:
                 misses += 1; print("[bus]", e, flush=True)
