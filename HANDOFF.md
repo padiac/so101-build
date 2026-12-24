@@ -19,8 +19,10 @@
 2026-12-24 第二条从臂装好了（六个 C018，12 V）。
 - 编号 1–6 已写；标定存为 LeRobot id `my_follower_2`，电机里也写了。原来那条仍是 `my_follower`，没动。
 - 每个关节通电动了约 10 度再回来，都正常。
-- **它现在接在原来从臂那块板上（COM8）。** 手臂服务已关掉，因为它会按旧手臂的标定去动新手臂。
-  换回原来那条之前，不要开控制台或手臂服务。看电机的 `Homing_Offset` 能分清是哪条（底座：旧 -1437，新 -779）。
+- 主人已把原来那条接回 COM8，手臂服务开着。两条轮流用这块板；服务启动时会核对电机零点，不对就退出。
+  看电机的 `Homing_Offset` 能分清是哪条（底座：旧 -1437，新 -779）。
+- 原来那条的夹爪现在能合到底（P22，`grip pos=-6`）。主人想试叠衣服，建议从一块小毛巾开始，还没开工。
+- 主臂（白，COM9）电机里的校准和 8 月的文件对不上，谁写的不清楚；用之前要重新校。
 - 手臂举着时不要重启手臂服务，会掉下来。
 
 ## 3. 接下来
@@ -67,19 +69,19 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-24 10:32:05（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-24 11:00:03（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md
+- git：分支 master；未推送提交 1；未提交改动：M HANDOFF.md;  M ISSUES.md
 - 最近提交：
+  - fc3e7f1 12-24 11:00 P22: let the gripper close past the August minimum; refuse to start on the wrong arm
+  - 8574aff 12-24 10:32 handoff: second follower arm built, numbered and calibrated; E1 paused
   - 1b483ae 12-24 08:13 review: daily judge 2026-12-24
   - a20abaf 12-23 08:13 review: daily judge 2026-12-23
   - d2724a7 12-22 19:31 P9: plan a nudge before grabbing a hemmed-in cube; P21: three false successes; P6: top camera recalibrated
-  - ec298b7 12-22 18:31 New 3.9 cm cubes: six new colours, sizes from cameras.json, one palette file
-  - c7037f1 12-22 09:15 scout: nothing worth proposing
-- 手臂：{"server": "down (URLError)"}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [28, 30, 28, 28, 30, 30], "tip_cm": [12.8, -2.4, -1.7]}
 - 运行中：
   - none
-- 面板：{"now": "第二条手臂装好、标定好、小动测试通过。方块测试暂停中", "next": ["新控制板到了：装板子和手腕相机", "原来那条接回去后，继续方块验收"], "needs": ["复盘：手臂有时由另一台电脑驱动，那台的账本不在这里。如果 E1 在那边跑过，请把 figures/ledger/events.jsonl 同步过来，否则这里一直显示“没做”；如果没跑过，就请那台电脑空出 30–45 分钟，让 agent 在 d2724a7 上把 all_in 和 all_out 各连跑 5 次，中途不改代码。", "复盘：ec298b7 已经把方块换成 3.9 cm 的新方块，而 NEXT.md 里还写着“方块不换（12-16、12-17）”。请确认是不是你同意换的。如果是，请改写那一条，因为以前三层 18/20、四层 2/5 这些数据都是旧方块测出来的，不能再拿来比较。"]}
+- 面板：{"now": "原来那条夹爪已能合到底。方块验收暂停中", "next": ["新控制板到了：装板子和手腕相机", "原来那条接回去后，继续方块验收"], "needs": ["复盘：手臂有时由另一台电脑驱动，那台的账本不在这里。如果 E1 在那边跑过，请把 figures/ledger/events.jsonl 同步过来，否则这里一直显示“没做”；如果没跑过，就请那台电脑空出 30–45 分钟，让 agent 在 d2724a7 上把 all_in 和 all_out 各连跑 5 次，中途不改代码。", "复盘：ec298b7 已经把方块换成 3.9 cm 的新方块，而 NEXT.md 里还写着“方块不换（12-16、12-17）”。请确认是不是你同意换的。如果是，请改写那一条，因为以前三层 18/20、四层 2/5 这些数据都是旧方块测出来的，不能再拿来比较。"]}
 - 没关掉的评估意见（3 条，`python tools\llm\review.py open`）：
   - F49 [open] 没有冻结的验收：每次运行之间都在改代码，成功率说不清
   - F50 [open] 腕部相机没认出方块时，抓取失败率是 42%
