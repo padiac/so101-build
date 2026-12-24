@@ -13,18 +13,27 @@
 
 2026-12-22 手臂接回主人这台电脑，换了六个没有问号的 3.9 cm 方块（红、棕、黄、绿、蓝、肉）。主人说“你自己弄，不要来烦我”，可以自己动手臂、改代码。
 - 做完：新颜色和尺寸（`ec298b7`）；顶上相机重新校准（P6）；先拿容易的；拨一下（P9，还没证明有用）；三种假成功（P21）。
-- 正在做：E1 验收。代码冻结，`all_in`、`all_out` 各连跑 5 次，中途不改。
+- E1 验收（代码冻结在 `d2724a7`）**暂停**：主人 12-22 说“先暂停歇一会儿”，没说继续就不要动。已完成的三次都是 6/6，拍照核实过：
+  all_in 240 秒、all_out 204 秒、all_in 210 秒；第 2 轮 all_out 被暂停打断，不算，要补。
+
+2026-12-24 第二条从臂装好了（六个 C018，12 V）。
+- 编号 1–6 已写；标定存为 LeRobot id `my_follower_2`，电机里也写了。原来那条仍是 `my_follower`，没动。
+- 每个关节通电动了约 10 度再回来，都正常。
+- **它现在接在原来从臂那块板上（COM8）。** 手臂服务已关掉，因为它会按旧手臂的标定去动新手臂。
+  换回原来那条之前，不要开控制台或手臂服务。看电机的 `Homing_Offset` 能分清是哪条（底座：旧 -1437，新 -779）。
 - 手臂举着时不要重启手臂服务，会掉下来。
 
 ## 3. 接下来
 
+0. 新控制板到了：给第二条手臂装板子和手腕相机；程序要能分清两条手臂（现在只认 COM8 一条）。
 1. E1 跑完，结果写进 `NEXT.md` 和 `ISSUES.md`，修最常见的那种失败。
 2. P9：点名拿最挤的那块，做 10 次。
 3. 叠塔：新方块更大，从三层开始。
 
 ## 4. 等主人
 
-- 没有。打印和采购的事见 `hardware/xlerobot/`。
+- 新控制板还没到。两条从臂只能轮流用一块板；要测方块，先把原来那条接回去，再说“继续”。
+- 打印和采购的事见 `hardware/xlerobot/`。
 
 ## 5. 不要做
 
@@ -58,20 +67,21 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-22 19:31:32（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-24 10:32:05（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M ISSUES.md;  M tools/llm/attempts.py;  M tools/llm/calib_top.py;  M tools/llm/cameras.json;  M tools/llm/cubes.py;  M tools/llm/stack.py;  M tools/llm/tool.py;  M tools/llm/vision.py
+- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md
 - 最近提交：
+  - 1b483ae 12-24 08:13 review: daily judge 2026-12-24
+  - a20abaf 12-23 08:13 review: daily judge 2026-12-23
+  - d2724a7 12-22 19:31 P9: plan a nudge before grabbing a hemmed-in cube; P21: three false successes; P6: top camera recalibrated
   - ec298b7 12-22 18:31 New 3.9 cm cubes: six new colours, sizes from cameras.json, one palette file
   - c7037f1 12-22 09:15 scout: nothing worth proposing
-  - 2692194 12-22 08:12 review: daily judge 2026-12-22
-  - f38075f 12-21 08:12 review: daily judge 2026-12-21
-  - e3b4937 12-20 22:45 handoff: merge Antigravity lessons into HANDOFF.md and remove separate supplement
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 38, 35, 31, 33, 40], "tip_cm": [13.4, -2.6, -0.7]}
+- 手臂：{"server": "down (URLError)"}
 - 运行中：
   - none
-- 面板：{"now": "整轮测试：全部放进碗，再全部拿出来", "next": ["用照片测六个都认对", "全放进碗、全拿出来各跑几次"], "needs": ["复盘：对 E1 回一个“做”。F49、F50 都卡在它上面：用 efec91e 不改代码，all_in、all_out 各连跑 5 次，大约 30–45 分钟手臂时间。跑完就知道哪一项能随时拍，F50 那 50 次“wrist not found”失败也能拿到冻结版本下的新照片。", "复盘：定一下叠四层下一步走哪条，还是先放着：分支 p18-one-descent（上方拍一张、一次下到底）一次都没上机。另一条是 P2 的侧放，人遥操作已经叠成过 6 层。如果 E1 之后不打算碰叠四层，就明说“搁置”，免得 agent 又回去调偏移。"]}
-- 没关掉的评估意见（2 条，`python tools\llm\review.py open`）：
+- 面板：{"now": "第二条手臂装好、标定好、小动测试通过。方块测试暂停中", "next": ["新控制板到了：装板子和手腕相机", "原来那条接回去后，继续方块验收"], "needs": ["复盘：手臂有时由另一台电脑驱动，那台的账本不在这里。如果 E1 在那边跑过，请把 figures/ledger/events.jsonl 同步过来，否则这里一直显示“没做”；如果没跑过，就请那台电脑空出 30–45 分钟，让 agent 在 d2724a7 上把 all_in 和 all_out 各连跑 5 次，中途不改代码。", "复盘：ec298b7 已经把方块换成 3.9 cm 的新方块，而 NEXT.md 里还写着“方块不换（12-16、12-17）”。请确认是不是你同意换的。如果是，请改写那一条，因为以前三层 18/20、四层 2/5 这些数据都是旧方块测出来的，不能再拿来比较。"]}
+- 没关掉的评估意见（3 条，`python tools\llm\review.py open`）：
   - F49 [open] 没有冻结的验收：每次运行之间都在改代码，成功率说不清
   - F50 [open] 腕部相机没认出方块时，抓取失败率是 42%
+  - F51 [open] 冻结代码下每块 30–38 秒，放的时间和抓的一样长，demo 1 比 12-18 慢了约 1.5 倍
 <!-- state:end -->
