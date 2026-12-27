@@ -9,7 +9,7 @@ datasets/
 # Trained checkpoints -- 919 MB, 207 MB each
 policies/
 # Retired checkpoints, kept on disk in case one is needed again. See the
-# 当前状态 section of MODELS.md for what each one is and why it was retired.
+# 当前状态 section of imitation/MODELS.md for what each one is and why it was retired.
 policies_archive/
 
 # Run logs, may contain local paths

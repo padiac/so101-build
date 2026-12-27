@@ -80,7 +80,8 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
   - The ledger records what happened. `ISSUES.md` records what it means.
 - **Where things are:**
   - design: `docs/learning-loop/40-architecture.md`
-  - models and data history: `MODELS.md`
+  - the older method (record demonstrations, train, run a policy): `imitation/`, its models and data: `imitation/MODELS.md`.
+    The two methods do not import each other; what they share is at the repo root (`lerobot_patch.py`, `cams.py`, ...)
   - what this is, how it fits together, setting up a new PC: `README.md`
 - Commit and push finished work. Keep `datasets/`, `figures/`, `logs/` and `policies/` out of git.
   - Problems work like issues and commits reference them, as on GitHub but kept local (owner, 2026-12-17):

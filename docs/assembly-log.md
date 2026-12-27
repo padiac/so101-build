@@ -43,8 +43,8 @@ camera_map.json        当前哪个编号是头顶、哪个是手腕
 
 ```
 tools/llm/             不训练、直接控制：控制服务 arm_server.py、技能 tool.py、拿放 cubes.py、
-                       堆塔 stack.py、相机几何与标定。结论见 MODELS.md 12-15 两节
-tools/                 其余诊断和分析，按用途分类，见 tools/README.md
+                       堆塔 stack.py、相机几何与标定。结论见 imitation/MODELS.md 12-15 两节
+tools/                 其余诊断和分析，按用途分类，见 imitation/tools/README.md
 training/              在 WSL 里跑的训练：train_*.sh、裁剪 trim_dataset.py、检查点 job_check.sh、
                        夜训 launch_night.sh、多任务 build_multitask.py
 datasets/              采集的数据集，按任务分；rollouts/ 是上机评估录像
@@ -56,7 +56,7 @@ logs/                  运行日志
 deprecated/            已废弃但留作记录的脚本，附说明
 ```
 
-**模型清单见 [MODELS.md](../MODELS.md)** —— 每份数据当时在录什么、哪个能用、哪个不能用。
+**模型清单见 [MODELS.md](../imitation/MODELS.md)** —— 每份数据当时在录什么、哪个能用、哪个不能用。
 权威的参数表不要手抄，直接读 checkpoint：
 
 ```powershell
