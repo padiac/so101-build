@@ -34,7 +34,7 @@ BACKUP = Path(os.environ.get("SO101_BACKUP", r"D:\so101-backup\ledger"))
 ROBOT = "so101-a"
 # The code whose version matters for a result: the skills, the planner and the calibration.
 WATCHED = ["tools/llm/cubes.py", "tools/llm/stack.py", "tools/llm/tool.py", "tools/llm/vision.py",
-           "tools/llm/camgeom.py", "tools/llm/arm_server.py", "robot.py", "tools/llm/cameras.json"]
+           "tools/llm/camgeom.py", "tools/llm/arm_server.py", "devices/desk.py", "robots/desk.json", "robot.py", "tools/llm/cameras.json"]
 _VER = {}
 
 

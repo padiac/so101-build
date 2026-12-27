@@ -55,3 +55,6 @@ tools/llm/STOP
 
 # sliced plates, too big (rebuild from hardware/xlerobot/parts)
 hardware/xlerobot/plates/
+
+# written by the Orbbec depth camera SDK
+/Log/

@@ -30,6 +30,7 @@ import stack as S  # noqa: E402
 from arm import send  # noqa: E402
 import ledger  # noqa: E402
 import board  # noqa: E402
+import cart_skills  # noqa: E402
 import preflight  # noqa: E402
 from clip import Clip  # noqa: E402
 
@@ -592,6 +593,8 @@ def cool_down(label=""):
 
 
 def main():
+    if cart_skills.mine():                                 # the server runs the cart, not the arm on the desk
+        return cart_skills.main(sys.argv[1:] or ["look"])
     if LOCK.exists() and time.time() - LOCK.stat().st_mtime < 600:
         print(json.dumps({"ok": False, "said": "another command is running"})); return 1
     LOCK.write_text(json.dumps({"pid": os.getpid(), "cmd": " ".join(sys.argv[1:]) or "look", "t": time.time()}))   # read by the panel

@@ -1,6 +1,8 @@
 r"""One page to drive the arm: live cameras, buttons, a sentence box and a stop button.
 
     .venv-win\Scripts\python.exe ui.py          (or double-click 控制台.cmd)
+    ... --robot=cart                              the cart: head camera, driving buttons
+    ... --fake                                    simulated motors, to try things without a robot
 
 Starts tools/llm/arm_server.py if it is not running (working out which camera is
 which first), then opens http://127.0.0.1:8770 in the browser. Buttons run the
@@ -26,6 +28,8 @@ import board  # noqa: E402
 PY = sys.executable
 ARM = "http://127.0.0.1:8765"
 PORT = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--port=")), 8770))
+ROBOT = next((a.split("=")[1] for a in sys.argv if a.startswith("--robot=")), "desk")
+FAKE = "--fake" in sys.argv
 from palette import CUBES, ZH  # noqa: E402
 COLOURS = [(c, zh, css) for c, (zh, css, _) in CUBES.items()]
 
@@ -45,12 +49,15 @@ def arm_up():
 def start_arm():
     if arm_up():
         return
-    print("working out which camera is which ...", flush=True)
-    subprocess.run([PY, "cams.py", "resolve"], cwd=ROOT)
-    m = json.loads((ROOT / "camera_map.json").read_text())
+    more = ["--robot", ROBOT] + (["--fake"] if FAKE else [])
+    if ROBOT == "desk" and not FAKE:                       # the cart's cameras are in robots/cart.json
+        print("working out which camera is which ...", flush=True)
+        subprocess.run([PY, "cams.py", "resolve"], cwd=ROOT)
+        m = json.loads((ROOT / "camera_map.json").read_text())
+        more += ["--top", str(m["top"]), "--wrist", str(m["wrist"])]
     (ROOT / "logs").mkdir(exist_ok=True)
     log = open(ROOT / "logs" / "arm_server.log", "w")
-    subprocess.Popen([PY, "-u", "tools/llm/arm_server.py", "--port", "COM8", "--top", str(m["top"]), "--wrist", str(m["wrist"])],
+    subprocess.Popen([PY, "-u", "tools/llm/arm_server.py", *more],
                      cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
     for _ in range(120):
         if arm_up():
@@ -128,6 +135,7 @@ ACTIONS = {
     "all_in": ("全部放进碗里", bot("all_in")),
     "spread": ("把碗里的拨散", bot("spread")),
     "home": ("归位", bot("home")),
+    "around": ("左中右各看一眼", bot("around")),
 }
 
 
@@ -176,6 +184,11 @@ class H(BaseHTTPRequestHandler):
                 pass
             ledger.record("event", what="stop pressed", job=job.title if job.busy() else None)
             job.cancel(); return self.send(200, {"ok": True})
+        if self.path == "/hold":                           # a held driving button, repeated by the page
+            try:
+                return self.send(200, {"ok": not job.busy() and arm("/hold", b, timeout=2)["result"] == "ok"})
+            except Exception:
+                return self.send(200, {"ok": False})
         if self.path == "/resume":
             try:
                 arm("/resume")
@@ -193,6 +206,8 @@ class H(BaseHTTPRequestHandler):
                 c, dest = b["colour"], b["dest"]
                 name = dict((e, z) for e, z, _ in COLOURS)[c]
                 ok = job.run(f"{name}色 → {'桌上' if dest == 'table' else '碗里'}", bot("move", c, dest))
+            elif kind == "head":
+                ok = job.run("转头", bot("look", str(float(b["pan"])), str(float(b["tilt"]))))
             elif kind in ACTIONS:
                 title, cmd = ACTIONS[kind]; ok = job.run(title, cmd)
             else:
@@ -358,7 +373,7 @@ button:disabled:hover{background:var(--bg2);border-color:var(--line2)}
 <div class="eyebrow">控制</div>
 <main>
 <section><div class="card"><div class="cams">
-<figure class="cam"><img id="top" alt=""><figcaption>头顶相机</figcaption></figure><figure class="cam"><img id="wrist" alt=""><figcaption>手腕相机</figcaption></figure></div></div>
+%CAMS%</div></div>
 <div class="card"><h2>运行记录</h2><pre id="log">（还没有任务）</pre></div></section>
 <section>
 <div class="card"><h2>说一句话（Claude 来安排步骤，每条几分钟）</h2>
@@ -366,10 +381,9 @@ button:disabled:hover{background:var(--bg2);border-color:var(--line2)}
 <div class="row chips">
 <button onclick="fill('把所有方块放进碗里')">把所有方块放进碗里</button><button onclick="fill('清空碗')">清空碗</button>
 <button onclick="fill('把红色的拿出来')">把红色的拿出来</button><button onclick="fill('把肉色放到蓝色上面')">把肉色放到蓝色上面（还不稳）</button></div></div>
-<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>
+%CARD%
 <div class="card"><h2>常用</h2><div class="row acts">
-<button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>
-<button onclick="act('spread')">把碗里的拨散</button><button onclick="act('look')">看一眼</button><button onclick="act('home')">归位</button>
+%ACTS%<button onclick="act('look')">看一眼</button><button onclick="act('home')">归位</button>
 <button class="warn" onclick="resume()">停止后恢复</button></div>
 <div class="hint">同一时间只做一件事；运行中其他按钮会变灰。手别伸进工作区。</div></div>
 </section></main>
@@ -377,7 +391,7 @@ button:disabled:hover{background:var(--bg2);border-color:var(--line2)}
 <script>
 const C=%COLOURS%;
 const T=document.getElementById('cubes');
-C.forEach(([e,z,col])=>{T.insertAdjacentHTML('beforeend',`<tr><td><span class="dot" style="background:${col}"></span>${z}</td>
+if(T)C.forEach(([e,z,col])=>{T.insertAdjacentHTML('beforeend',`<tr><td><span class="dot" style="background:${col}"></span>${z}</td>
 <td><button class="b" onclick="mv('${e}','table')">拿到桌上</button> <button class="b" onclick="mv('${e}','bowl')">放进碗里</button></td></tr>`)});
 const post=(p,b)=>fetch(p,{method:'POST',body:JSON.stringify(b||{})}).then(r=>r.json());
 function say(){const t=document.getElementById('text').value;post('/run',{kind:'say',text:t}).then(r=>{if(!r.ok)alert(r.why)})}
@@ -386,7 +400,12 @@ function mv(c,d){post('/run',{kind:'move',colour:c,dest:d}).then(r=>{if(!r.ok)al
 function act(k){post('/run',{kind:k}).then(r=>{if(!r.ok)alert(r.why)})}
 function stopNow(){post('/stop')}
 function resume(){post('/resume')}
-let busy=false;
+let busy=false,held=null;
+function hold(x,t){letgo();const go=()=>post('/hold',{x:x,turn:t}).then(r=>{if(!r.ok)letgo()});go();held=setInterval(go,200)}
+function letgo(){if(held){clearInterval(held);held=null;post('/hold',{x:0,turn:0})}}
+document.querySelectorAll('[data-hold]').forEach(b=>{const [x,t]=b.dataset.hold.split(',').map(Number);b.onpointerdown=()=>hold(x,t)});
+['pointerup','pointercancel','blur'].forEach(e=>window.addEventListener(e,letgo));
+function head(p,t){post('/run',{kind:'head',pan:p,tilt:t}).then(r=>{if(!r.ok)alert(r.why)})}
 function tick(){fetch('/status').then(r=>r.json()).then(s=>{
  busy=s.busy;document.querySelectorAll('section button').forEach(b=>b.disabled=busy);
  const a=s.arm,st=document.getElementById('state'),bn=document.getElementById('banner');
@@ -398,7 +417,7 @@ function tick(){fetch('/status').then(r=>r.json()).then(s=>{
  const L=document.getElementById('log');const atEnd=L.scrollTop+L.clientHeight>=L.scrollHeight-20;
  L.textContent=s.lines.length?s.lines.join('\\n'):'（还没有任务）';if(atEnd)L.scrollTop=L.scrollHeight;
 }).catch(()=>{document.getElementById('state').textContent='页面后台没响应'})}
-function cams(){['top','wrist'].forEach(n=>{const i=new Image();i.onload=()=>document.getElementById(n).src=i.src;i.src='/frame/'+n+'?'+Date.now()})}
+function cams(){%CAMLIST%.forEach(n=>{const i=new Image();i.onload=()=>document.getElementById(n).src=i.src;i.src='/frame/'+n+'?'+Date.now()})}
 const pc=(k,n,lo,hi)=>n?`${k}/${n}（${Math.round(100*k/n)}%，区间 ${Math.round(100*lo)}–${Math.round(100*hi)}%）`:'还没有';
 const tile=(lab,k,n,lo,hi)=>{const p=n?Math.round(100*k/n):0;return `<div class="tile" title="${lab}：${pc(k,n,lo,hi)}"><div class="tl">${lab}</div>`+
  (n?`<div class="tv">${p}<small>%</small></div><div class="ts">${k}/${n} · 区间 ${Math.round(100*lo)}–${Math.round(100*hi)}%</div>`:`<div class="tv none">还没有</div><div class="ts">&nbsp;</div>`)+
@@ -424,7 +443,26 @@ function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
  document.getElementById('goal').textContent=b.goal?('目标顺序：'+b.goal):'';
 }).catch(()=>{})}
 setInterval(tick,1000);setInterval(cams,500);setInterval(brd,5000);tick();cams();brd();
-</script></body></html>""".replace("%COLOURS%", json.dumps(COLOURS, ensure_ascii=False))
+</script></body></html>"""
+CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head": "头部相机", "left_wrist": "左手腕", "right_wrist": "右手腕"}}[ROBOT]
+CUBE_CARD = '<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>'
+CUBE_ACTS = """<button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>
+<button onclick="act('spread')">把碗里的拨散</button>"""
+DRIVE_CARD = """<div class="card"><h2>开车（按住才走，松手就停）</h2><div class="row acts">
+<button data-hold="0,25">↶ 左转</button><button data-hold="0.1,0">↑ 前进</button><button data-hold="0,-25">↷ 右转</button>
+<span></span><button data-hold="-0.1,0">↓ 后退</button><span></span></div>
+<h2 style="margin-top:18px">头</h2><div class="row acts">
+<button onclick="head(60,20)">看左边</button><button onclick="head(0,0)">看正前</button><button onclick="head(-60,20)">看右边</button>
+<button onclick="head(0,45)">低头看地</button><button onclick="act('around')">左中右各看一眼</button></div></div>"""
+on_cart = ROBOT == "cart"
+for k, v in {"%COLOURS%": json.dumps(COLOURS, ensure_ascii=False), "%CAMLIST%": json.dumps(list(CAMS)),
+             "%CAMS%": "".join(f'<figure class="cam"><img id="{n}" alt=""><figcaption>{z}</figcaption></figure>' for n, z in CAMS.items()),
+             "%CARD%": DRIVE_CARD if on_cart else CUBE_CARD, "%ACTS%": "" if on_cart else CUBE_ACTS}.items():
+    PAGE = PAGE.replace(k, v)
+if on_cart:                                                # its sentences are about rooms, not cubes
+    a, b = PAGE.index('<div class="row chips">'), PAGE.index(DRIVE_CARD)
+    PAGE = PAGE[:a] + """<div class="row chips"><button onclick="fill('看看周围有什么')">看看周围有什么</button><button onclick="fill('开到冰箱前面')">开到冰箱前面</button></div></div>\n""" + PAGE[b:]
+    PAGE = PAGE.replace("比如：把红色和蓝色的放进碗里", "比如：开到桌子旁边")
 
 
 def main():

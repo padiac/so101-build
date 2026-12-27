@@ -1,0 +1,16 @@
+{
+  "about": "XLeRobot 0.4, two wheels. Board 1: left arm + head (7 pan, 8 tilt). Board 2: right arm + wheels (7 left, 8 right). Everything marked CHECK is a guess until it is measured on the built cart.",
+  "boards": {
+    "left":  {"serial": null, "port": null, "CHECK": "which board goes here; see python -m serial.tools.list_ports -v"},
+    "right": {"serial": null, "port": null}
+  },
+  "arms": {
+    "left":  {"calibration": "my_follower",   "gripper_shut": -6.0, "CHECK": "which arm is on which side"},
+    "right": {"calibration": "my_follower_2", "gripper_shut": 0.0}
+  },
+  "main_arm": "right",
+  "head": {"ids": [7, 8], "sign": [1, 1], "pan": [-90, 90], "tilt": [-30, 60], "speed": 60, "CHECK": "signs and limits: + pan = left, + tilt = down"},
+  "base": {"ids": [7, 8], "sign": 1, "wheel_radius_m": 0.05, "wheelbase_m": 0.25, "speed": 0.10, "turn_speed": 25,
+           "max_drive_m": 1.0, "CHECK": "radius and wheelbase are XLeRobot's defaults: drive 1 m and turn 360 degrees, measure, correct"},
+  "cameras": {"head": "orbbec", "left_wrist": null, "right_wrist": null}
+}

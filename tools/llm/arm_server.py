@@ -1,11 +1,15 @@
-r"""The only process that touches the follower while a language model drives it.
+r"""The only process that touches the motors while a language model drives them.
 
 A frontier model (Claude, GPT, Gemini) is slow (10-20 s per decision) and has no
 feel for the hardware, so it never talks to the motors. It looks at saved camera
 frames and sends targets such as "tip to x=24 y=9 z=10 cm" over HTTP; this
 process turns them into joint motion and refuses what would hurt the arm.
 
-    .venv-win\Scripts\python.exe tools\llm\arm_server.py --port COM8 --top 2 --wrist 1
+    .venv-win\Scripts\python.exe tools\llm\arm_server.py --top 2 --wrist 1     the arm on the desk
+    .venv-win\Scripts\python.exe tools\llm\arm_server.py --robot cart          two arms, head, wheels
+    ... --fake     simulated motors and pictures: try the console or a skill without a robot
+
+What a robot consists of is in robots/<name>.json, how to open it in devices/.
 
     GET  /state                      joints, tip position, last guard event
     GET  /snap   {top:1} or {wrist:1}  saves top.jpg, wrist.jpg into --out
@@ -25,6 +29,12 @@ process turns them into joint motion and refuses what would hurt the arm.
     POST /home                       fold up, then go to the rest pose
     POST /stop, /resume, /quit       freeze with torque on / clear / park and exit
 
+Only on the cart (tools/llm/cart_motion.py). Arm commands there take arm: "left" or "right".
+    POST /head  {pan, tilt}          degrees; + pan left, + tilt down; 0, 0 = straight ahead
+    POST /drive {m} or {deg}         forward by metres / turn left by degrees, measured by the wheels
+    POST /hold  {x, turn}            a speed (m/s, degrees/s) that ends after 0.5 s unless repeated
+    POST /point {u, v}               head camera pixel -> cm right, down, ahead of the camera
+
 Guards: joint range seen in the recordings, speed limit, tip never commanded
 below FLOOR, and a stall check that freezes the arm when a joint falls behind
 its command (on 2026-10-16 a stalled elbow tripped and killed the power supply).
@@ -41,12 +51,15 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "kinematics")]
 from so101_kinematics import RobotKinematics  # noqa: E402
+from cart_motion import CartMotion  # noqa: E402
+from devices import open_robot  # noqa: E402
+from devices.cameras import DepthCam, FakeCam  # noqa: E402
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
-SHUT = -6.0           # gripper: 0 is the calibrated minimum (August), but the fingers only touch at about -3 (measured by hand
-                      # 2026-12-24: 2035-2046 ticks, stored 2083). Thin things (cloth) need the rest, plus a little to squeeze.
+# gripper_shut in robots/*.json: 0 is the calibrated minimum (August), but the fingers only touch at about -3 (measured by hand
+                      # 2026-12-24 on my_follower: 2035-2046 ticks, stored 2083), so -6 there. Thin things (cloth) need the rest, plus a little to squeeze.
                       # The calibration file stays as it is: every dataset, model and threshold here is in its units.
-LO = np.array([-68, -100, -95, 12, -165, SHUT])     # wrist_flex 14 and pan 68 used by the user on 2026-12-15
+LO = np.array([-68, -100, -95, 12, -165, 0])     # wrist_flex 14 and pan 68 used by the user on 2026-12-15
 HI = np.array([68, 75, 96, 102, 60, 45.0])
 REST = np.array([20.0, -99.0, 93.8, 76.2, -86.9, 1.0])
 FLOOR = -0.6          # cm; lowest tip height in the recordings is -0.7
@@ -196,26 +209,19 @@ def finger_visible(f):
 
 
 class Arm(threading.Thread):
-    def __init__(self, port):
+    def __init__(self, part):
+        """part: a devices.ArmPort, already connected and checked to be the right arm."""
         super().__init__(daemon=True)
-        import lerobot_patch
-        lerobot_patch.apply(verbose=False)
-        from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
-        self.dev = SO101Follower(SO101FollowerConfig(port=port, id="my_follower", max_relative_target=None))
-        self.dev.bus.connect(); b = self.dev.bus             # two follower arms share this board since 2026-12-24
-        wrong = [n for n in NAMES if int(b.read("Homing_Offset", n, normalize=False, num_retry=3)) != self.dev.calibration[n].homing_offset]
-        b.disconnect(disable_torque=False)
-        if wrong:
-            sys.exit(f"another arm is on {port}: {wrong} do not match my_follower's calibration. Nothing was moved.")
+        self.dev, self.lock, self.shut = part.dev, part.lock, part.shut; b = self.dev.bus
+        self.lo = np.r_[LO[:5], self.shut]
         c = self.dev.calibration["gripper"]; self.g0, self.g1 = c.range_min, (c.range_max - c.range_min) / 100
-        self.dev.connect(calibrate=False)
-        low = round(self.g0 + SHUT * self.g1)
+        low = round(self.g0 + self.shut * self.g1)
         if int(b.read("Min_Position_Limit", "gripper", normalize=False, num_retry=3)) != low:
             b.write("Lock", "gripper", 0); b.write("Min_Position_Limit", "gripper", low, normalize=False); b.write("Lock", "gripper", 1)
         self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
         self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
         self.torque_on, self.cooling, self.last_cmd_t = True, False, time.time()
-        self.temp = []; self.trim = np.zeros(5); self.traj = None; self.trace = deque(maxlen=HZ * 20); self.late = np.zeros(6); self.lock = threading.Lock()
+        self.temp = []; self.trim = np.zeros(5); self.traj = None; self.trace = deque(maxlen=HZ * 20); self.late = np.zeros(6)
         self.start()
 
     def set_torque(self, on):
@@ -274,7 +280,7 @@ class Arm(threading.Thread):
         if why.startswith("motor hot") and self.temp and self.temp[5] >= max(self.temp):
             # The gripper itself is the hot one: keep it closed (a cube may be up in the air) but stop squeezing.
             # Frozen at full squeeze on 2026-12-17 03:02, it kept pressing a cube on the table and warmed on.
-            self.cmd[5] = self.goal[5] = max(SHUT, float(self.q[5]) - 0.5)
+            self.cmd[5] = self.goal[5] = max(self.shut, float(self.q[5]) - 0.5)
         print("[FREEZE]", why, flush=True)
 
     def run(self):
@@ -322,7 +328,7 @@ class Arm(threading.Thread):
                         # all joints arrive together, so the path stays the one planned
                         k = max(1.0, (np.abs(d[:5]) / lim[:5]).max())
                         step = np.r_[d[:5] / k, np.clip(d[5], -lim[5], lim[5])]
-                        self.cmd = np.clip(self.cmd + step, np.minimum(LO, self.q), np.maximum(HI, self.q))
+                        self.cmd = np.clip(self.cmd + step, np.minimum(self.lo, self.q), np.maximum(HI, self.q))
                         behind = np.abs(self.cmd - self.q)[:5] > STALL_DEG
                         self.late[:5] = np.where(behind, self.late[:5] + 1 / HZ, 0)
                         if self.late.max() > STALL_S:
@@ -425,15 +431,32 @@ class Arm(threading.Thread):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", default="COM8"); ap.add_argument("--top", type=int, default=2)
+    ap.add_argument("--robot", default="desk"); ap.add_argument("--fake", action="store_true")
+    ap.add_argument("--port", help="only for the desk arm; normally found by the board's serial number")
+    ap.add_argument("--top", type=int, default=2)
     ap.add_argument("--wrist", type=int, default=1); ap.add_argument("--http", type=int, default=8765)
     ap.add_argument("--out", default=str(ROOT / "figures" / "llm"))
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    cams = {"top": Cam(a.top), "wrist": Cam(a.wrist, finger_visible)}
-    arm = Arm(a.port)
+    parts = open_robot(a.robot, a.fake, a.port)
+    index = {**parts.cameras, **({"top": a.top, "wrist": a.wrist} if a.robot == "desk" else {})}
+    cams = {n: FakeCam(n) if a.fake else DepthCam() if i == "orbbec" else Cam(i, finger_visible if "wrist" in n else lambda f: True)
+            for n, i in index.items() if i is not None or a.fake}
+    arms = {n: Arm(p) for n, p in parts.arms.items()}
+    cart = CartMotion(parts.head, parts.base, STOPFILE) if parts.base else None
 
-    def state():
+    def state(arm=None):
+        """The desk's one arm, or the arm that was asked for; on the cart also the other arm, head and wheels."""
+        r = arm_state(arm or arms[parts.main])
+        if cart:
+            each = {n: arm_state(x) for n, x in arms.items()}; c = cart.state()
+            r.update(arms=each, cart=c, frozen=c["frozen"] or any(x["frozen"] for x in each.values()),
+                     event=" | ".join(x["event"] for x in [*each.values(), c] if x["event"]),
+                     temp=[t for x in each.values() for t in x["temp"]] + c["temp"],
+                     cooling=any(x["cooling"] for x in each.values()))
+        return {**r, "robot": parts.name, "motors": parts.motors, "fake": a.fake, "cameras": list(cams)}
+
+    def arm_state(arm):
         T = tip(arm.q)
         return {"joints": {n: round(float(v), 1) for n, v in zip(NAMES, arm.q)},
                 "tip_cm": [round(float(v) * 100, 1) for v in T[:3, 3]],
@@ -441,7 +464,7 @@ def main():
                 "gripper": round(float(arm.q[5]), 1), "temp": arm.temp, "frozen": arm.frozen, "event": arm.event,
                 "cooling": arm.cooling, "torque_on": arm.torque_on}
 
-    def home():
+    def home(arm):
         rest = REST.copy()
         if 10 < arm.q[5] < 25.5:   # holding or wedged cube: never close to REST[5]=1.0
             rest[5] = max(float(arm.cmd[5]), float(arm.q[5]))
@@ -458,10 +481,15 @@ def main():
 
     def handle(path, b):
         r = "ok"
+        if b.get("arm") and b["arm"] not in arms:
+            return {"result": f"refused: no arm called {b['arm']}, there are {list(arms)}", **state()}
+        arm = arms[b.get("arm") or parts.main]
+        if path in ("/head", "/drive", "/hold", "/point") and not cart:
+            return {"result": "refused: this robot has no head and no wheels", **state()}
         if path == "/snap":
             time.sleep(0.15)
             for n, c in cams.items():
-                if b.get("top") and n != "top" or b.get("wrist") and n != "wrist":
+                if any(b.get(k) for k in cams) and not b.get(n):
                     continue
                 end = time.time() + 15                      # long enough for a reopen
                 while time.time() < end and time.time() - c.t > 0.3:
@@ -481,8 +509,8 @@ def main():
             if b.get("soft"):
                 arm.close_soft(float(b["soft"]))
                 load, alarm = arm.gripper_effort()
-                return {"result": "ok" if not arm.frozen else "frozen: " + arm.event, "load": load, "alarm": alarm, **state()}
-            g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), LO[5], HI[5]); arm.go(g, wait=3)
+                return {"result": "ok" if not arm.frozen else "frozen: " + arm.event, "load": load, "alarm": alarm, **state(arm)}
+            g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), arm.lo[5], HI[5]); arm.go(g, wait=3)
             time.sleep(0.3)
         elif path == "/smooth":
             SMOOTH["on"] = bool(b.get("on", 1))
@@ -490,33 +518,55 @@ def main():
             np.save(out / "trace.npy", np.array(arm.trace))
         elif path == "/effort":
             load, alarm = arm.gripper_effort()
-            return {"result": "ok", "load": load, "alarm": alarm, "raw_load_current_limit": arm.raw, **state()}
+            return {"result": "ok", "load": load, "alarm": alarm, "raw_load_current_limit": arm.raw, **state(arm)}
         elif path == "/joints":
             g = arm.goal.copy()
             for k, v in b.items():
                 if k in NAMES:
-                    i = NAMES.index(k); g[i] = np.clip(float(v), LO[i], HI[i])
+                    i = NAMES.index(k); g[i] = np.clip(float(v), arm.lo[i], HI[i])
             if tip(g)[2, 3] * 100 < FLOOR and tip(g)[2, 3] < tip(arm.q)[2, 3]:
                 r = "refused: tip would go below the table"
             else:
                 arm.go(g, float(b.get("speed", 30)))
+        elif path == "/head":
+            r = cart.look(b.get("pan"), b.get("tilt"))
+        elif path == "/drive":
+            r = cart.drive(float(b.get("m", 0)), float(b.get("deg", 0)))
+        elif path == "/hold":
+            r = cart.hold(b.get("x", 0), b.get("turn", 0))
+        elif path == "/point":
+            at = cams["head"].point(b["u"], b["v"]) if "head" in cams else None
+            return {"result": "ok" if at else "no depth at that pixel", "cm": at, **state()}
         elif path == "/home":
-            home()
+            for x in ([arm] if b.get("arm") else arms.values()):
+                home(x)
         elif path == "/stop":
-            arm.freeze("stop command")
+            if cart:                                        # the wheels first: they are what can hit somebody
+                cart.freeze("stop command")
+            for x in arms.values():
+                x.freeze("stop command")
         elif path == "/resume":
-            STOPFILE.unlink(missing_ok=True); arm.set_torque(True); arm.goal = arm.cmd.copy(); arm.late[:] = 0
-            arm.frozen, arm.event = False, ""; arm.last_cmd_t = time.time()
+            STOPFILE.unlink(missing_ok=True)
+            for x in arms.values():
+                x.set_torque(True); x.goal = x.cmd.copy(); x.late[:] = 0
+                x.frozen, x.event = False, ""; x.last_cmd_t = time.time()
+            if cart:
+                cart.resume()
         elif path == "/quit":
-            home(); arm.alive = False; time.sleep(0.2)
+            for x in arms.values():
+                home(x); x.alive = False
+            if cart:
+                cart.alive = False
+            time.sleep(0.2)
             try:
-                arm.dev.disconnect()
+                parts.close()
             except Exception as e:                          # an overloaded gripper refuses the write
                 print("[quit]", e, flush=True); r = "parked, but a motor refused to switch off"
             threading.Thread(target=srv.shutdown).start()
         elif path != "/state":
             r = "unknown command"
-        return {"result": r if not arm.frozen or path == "/stop" else "frozen: " + arm.event, **state()}
+        stuck = arm.frozen and path not in ("/stop", "/head", "/drive", "/hold")
+        return {"result": "frozen: " + arm.event if stuck else r, **state(arm)}
 
     moving = threading.Lock()       # one motion at a time; looking, state and stop never wait for it
 
@@ -532,8 +582,9 @@ def main():
             n = int(self.headers.get("Content-Length") or 0)
             try:
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if self.path in ("/tip", "/grip", "/joints", "/home", "/quit"):
+                if self.path in ("/tip", "/grip", "/joints", "/home", "/quit", "/drive"):
                     with moving:
+                        arm = arms.get(body.get("arm") or parts.main, arms[parts.main])
                         if self.path in ("/tip", "/grip", "/joints"):
                             arm.last_cmd_t = time.time()
                             if not arm.frozen:
@@ -545,7 +596,7 @@ def main():
                     res = handle(self.path, body)
             except Exception as e:
                 res = {"result": f"error: {type(e).__name__}: {e}"}
-            if self.path not in ("/state", "/effort"):
+            if self.path not in ("/state", "/effort", "/hold", "/point"):
                 print(time.strftime("%H:%M:%S"), self.path, json.dumps(res), flush=True)
             body = json.dumps(res).encode()
             self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
@@ -555,7 +606,7 @@ def main():
         def log_message(self, *x):
             pass
 
-    def idle_park():
+    def idle_park(arm):
         while arm.alive:
             time.sleep(10)
             if arm.torque_on and not arm.frozen and (time.time() - arm.last_cmd_t) > 60:
@@ -563,16 +614,23 @@ def main():
                     try:
                         if arm.torque_on and not arm.frozen and (time.time() - arm.last_cmd_t) > 60 and not (10 < arm.q[5] < 25.5):
                             print("[idle] auto-parking after 60 s idle to cool motors", flush=True)
-                            home()
+                            home(arm)
                     except Exception as e:
                         print("[idle]", e, flush=True)
                     finally:
                         moving.release()
 
-    threading.Thread(target=idle_park, daemon=True).start()
+    for x in arms.values():
+        threading.Thread(target=idle_park, args=(x,), daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", a.http), H)
     print("ready", json.dumps(state()), flush=True)
-    srv.serve_forever()
+    try:
+        srv.serve_forever()
+    finally:
+        if cart:
+            cart.alive = False; time.sleep(0.1)
+            if parts.cart.is_connected:
+                parts.base.stop()
     sys.stdout.flush(); os._exit(0)                         # camera threads would keep the process and the port
 
 

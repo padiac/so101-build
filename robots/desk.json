@@ -1,0 +1,6 @@
+{
+  "about": "One follower arm on the desk, one camera above it, one on the wrist.",
+  "boards": {"arm": {"serial": "5B3E090575", "port": "COM8"}},
+  "arms": {"arm": {"calibration": "my_follower", "gripper_shut": -6.0}},
+  "cameras": {"top": 2, "wrist": 1}
+}

@@ -5,7 +5,7 @@ r"""Tell the arm what to do in plain words; a language model works out the steps
     .venv-win\Scripts\python.exe robot.py --model claude-sonnet-5-5 把所有方块放进碗里
 
 The model (Claude, through the `claude` command line, already logged in) gets
-only the skills in tools/llm/tool.py, called as ./bot. It looks, acts one skill at
+only the skills in tools/llm/tool.py (tools/llm/cart_skills.py when the server runs the cart), called as ./bot. It looks, acts one skill at
 a time, reads what each one reports, and retries or works around failures.
 tools/llm/arm_server.py must be running. Each run is logged in figures/llm/brain/.
 """
@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools" / "llm"))
 import ledger  # noqa: E402
 import preflight  # noqa: E402
+import cart_skills  # noqa: E402
 from palette import CUBES  # noqa: E402
 LOG = ROOT / "figures" / "llm" / "brain"
 
@@ -75,6 +76,8 @@ def main():
     if not task:
         sys.exit(__doc__)
     pf = preflight.check()
+    if pf.get("fake"):                                    # simulated runs are not experience
+        ledger.record = lambda *a, **k: None
     ledger.record("task_start", source="sentence", task=task, model=model, preflight=pf)
     if not pf["ok"]:
         print("hardware problem, not starting:\n  " + "\n  ".join(pf["problems"]), flush=True)
@@ -82,11 +85,13 @@ def main():
         return 2
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ANTHROPIC_BASE_URL")}
     env["SO101_RUN"] = ledger.run_id()                    # the skills it calls log under this task
-    rules = LOG / "rules.txt"; LOG.mkdir(parents=True, exist_ok=True); rules.write_text(RULES, encoding="utf-8")
+    rules = LOG / "rules.txt"; LOG.mkdir(parents=True, exist_ok=True); on_cart = pf.get("robot") == "cart"
+    rules.write_text(cart_skills.RULES if on_cart else RULES, encoding="utf-8")
     # A list of arguments goes through cmd.exe on Windows (claude is a .cmd): a line break in one
     # of them cut the rest off, so the rules travel in a file.
     cmd = [shutil.which("claude") or "claude", "-p", task, "--model", model, "--system-prompt-file", str(rules),
-           "--tools", "PowerShell,Read", "--allowedTools", "PowerShell(.\\bot.ps1:*)", "Read(figures/llm/look.jpg)",
+           "--tools", "PowerShell,Read", "--allowedTools", "PowerShell(.\\bot.ps1:*)",
+           *(["Read(figures/llm/head.jpg)", "Read(figures/llm/around.jpg)"] if on_cart else ["Read(figures/llm/look.jpg)"]),
            "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
            "--output-format", "stream-json", "--verbose"]
     LOG.mkdir(parents=True, exist_ok=True); stamp = time.strftime("%m%d_%H%M%S"); t0 = time.time(); calls = []

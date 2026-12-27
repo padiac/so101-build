@@ -2,7 +2,7 @@
 
 | folder | what |
 |---|---|
-| `llm/` | the current system: skills (`tool.py`), the arm server, vision, the ledger, reviews |
+| `llm/` | the current system: skills (`tool.py`, `cart_skills.py`), the arm server (`arm_server.py`, `cart_motion.py`), vision, the ledger, reviews |
 | `bringup/` | hardware, mostly one-time: motor IDs, torque and range diagnostics, USB watching, lens focusing. `setup_motors.py` must run **before** mechanical assembly: IDs live in servo EEPROM and the motors are unreachable once built in |
 | `kinematics/` | joint angles to gripper position, and back (below) |
 | `handoff.py` | taking over and handing over between agents, see `docs/handoff-protocol.md` |

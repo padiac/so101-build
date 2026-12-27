@@ -20,7 +20,7 @@
 | | 现在用的：大模型指挥 | 以前的：示范学习 |
 |---|---|---|
 | 做法 | 说一句话，大模型安排步骤，调用写好的技能 | 人带着主臂录示范，训练模型，模型自己动 |
-| 代码 | `tools/llm/` | [imitation/](imitation/README.md) |
+| 代码 | `devices/`（硬件）、`tools/llm/`（其余） | [imitation/](imitation/README.md) |
 | 入口 | `控制台.cmd`（`ui.py`）、`robot.py`、`bot.ps1` | `imitation\robot.ps1` |
 | 状态 | 主线 | 停着，能用；以后要学叠衣服这类软东西时再拿出来 |
 
@@ -60,6 +60,26 @@
 
 坐标单位是厘米，以手臂底座为原点，x 朝前，y 朝左。碗心约在 (25.5, 7.8)。
 
+## 分几层，加新东西改哪里
+
+| 层 | 在哪 | 管什么 | 什么时候改 |
+|---|---|---|---|
+| 配置 | `robots/desk.json`、`robots/cart.json` | 这台机器人有几条手臂、哪块板、电机编号、相机、轮子尺寸 | 换板子、量出实际尺寸 |
+| 硬件 | `devices/` | 怎么跟电机和相机说话。`devices/xlerobot/` 是 XLeRobot 的原文件，不改；我们的不同写在 `cart.py` | 加一种新硬件 |
+| 控制 | `tools/llm/arm_server.py`（手臂）、`cart_motion.py`（头和轮子） | 限速、限位、堵转、过热、急停。只有它碰电机 | 加保护 |
+| 技能 | `tools/llm/tool.py`（方块）、`cart_skills.py`（小车） | 大模型能用的每个动作 | 教它做新事 |
+| 安排步骤 | `robot.py` | 把一句话交给大模型 | 很少 |
+
+一条手臂、小车、示范学习都在同一个分支里：区别只在配置，不要用分支区分。
+
+**没有机器人也能试：** 加 `--fake`，电机和画面都是模拟的，不记进账本。
+
+```powershell
+.\.venv-win\Scripts\python.exe ui.py --robot=cart --fake
+```
+
+自动测试（约 1 分钟）：`.\.venv-win\Scripts\python.exe tests\test_cart.py`。改了 `devices/` 或 `arm_server.py` 就跑一遍。
+
 ## 会弄坏东西的几件事
 
 - **主臂电源 5 V，从臂 12 V，插头一模一样。** 主臂插上 12 V，六个舵机当场烧毁。
@@ -76,7 +96,7 @@
    不训练就不需要显卡版 torch。`robot.py` 还需要装好 `claude` 命令行，★ 并由主人登录。
 2. ★ **接线。** 从臂 12 V 电源、从臂 USB（要用数据线）、两个相机。平时不需要主臂。
 3. **找串口。** 从臂驱动板的序列号是 `5B3E090575`（`python -m serial.tools.list_ports -v` 能看到）。
-   代码里写死了 `COM8`；编号不同就改 [ui.py](ui.py) 的 `start_arm` 和 `arm_server.py` 的 `--port` 默认值。
+   程序按序列号找板子；换了板子就改 [robots/desk.json](robots/desk.json) 里的 `serial`。
 4. **恢复电机校准。** 运行 `tools\bringup\restore_calibration.py`，它只读舵机里存的值，写到 LeRobot 的校准目录。
    备份在 [hardware/calibration](hardware/calibration)。如果报告 `DIFFERS`，先停下来查，不要用 `--force`。
 5. ★ **认相机。** `cams.py list` 把每个编号的画面拼在 `logs/cams_contact_sheet.jpg` 里，用眼睛看哪个是头顶、哪个是腕部，再
