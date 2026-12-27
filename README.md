@@ -43,7 +43,7 @@
 控制台.cmd → ui.py（网页 :8770）─┐
                                  ├→ robot.py "一句话"     先体检，再让 claude -p 安排步骤
 命令行 ──────────────────────────┘        ↓ 只能调用
-                                   bot.ps1 → tools/llm/tool.py    技能：look、move、stack、all_in、all_out、spread、home
+                                   bot.ps1 → tools/llm/tool.py    技能：look、move、grab、stack、all_in、all_out、spread、home
                                              ↓
                   cubes.py 夹和放 · stack.py 叠塔 · vision.py 认方块 · camgeom.py + cameras.json 像素换算成厘米
                                              ↓ HTTP :8765

@@ -66,36 +66,6 @@ def mask(im, color):
     return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 
 
-def unknown_objects(im, known_px=(), region=None, min_area=400):
-    """Find non-cube foreground objects on the white table (e.g. a stone, eraser, cap).
-    Masks out the white background, known cube positions, and small black tape marks."""
-    lab = cv2.cvtColor(cv2.GaussianBlur(im, (3, 3), 0), cv2.COLOR_BGR2LAB)
-    bright = lab[..., 0] > 180
-    bg_l = float(np.median(lab[..., 0][bright])) if bright.any() else 210.0
-    # Foreground = clearly darker than white table (excluding black arm L<=50) OR clearly coloured
-    fg = (((lab[..., 0] > 50) & (lab[..., 0] < min(175, bg_l - 25))) | (np.abs(lab[..., 1].astype(int) - 128) > 12) |
-          (np.abs(lab[..., 2].astype(int) - 128) > 14)).astype(np.uint8) * 255
-    if region is not None:
-        fg &= region
-    for c in COLORS:
-        fg[cv2.dilate(mask(im, c), np.ones((15, 15), np.uint8)) > 0] = 0
-    for px in known_px:
-        cv2.circle(fg, (int(px[0]), int(px[1])), 36, 0, -1)
-    fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
-    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
-    cs, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    out = []
-    for c in cs:
-        area = cv2.contourArea(c)
-        if area < min_area:
-            continue
-        (cx, cy), (w, h), ang = cv2.minAreaRect(c.astype(np.float32))
-        # Gripper closes along yaw: align across the narrower dimension of the object
-        th = ang if w <= h else ang + 90
-        out.append({"px": [float(cx), float(cy)], "area": int(area), "th": float(th % 180)})
-    return sorted(out, key=lambda o: -o["area"])
-
-
 def hulls(im, color, min_area=250, region=None):
     """Convex hulls of that colour, largest first. The white ? marks split a
     face into pieces, so nearby pieces are joined before taking the hull."""

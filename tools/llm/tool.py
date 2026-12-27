@@ -5,6 +5,8 @@ r"""The arm's skills, one command each, for a language model to call.
     bot move red bowl            put red into the bowl
     bot move red at:25.5,9.5     put red down at that point (cm), in the bowl or on the table
     bot move red on:blue         put red on top of blue (blue may itself be on a stack); towers are built in the bowl, so a blue on the table is carried there first
+    bot grab pen 512 300 580 341 1 bowl   anything that is not a cube: the pixels of its two ends in look.jpg and its
+                                 width in cm; to the bowl, the table or at:x,y; its height in cm may follow
     bot stack blue,red,green     build a tower in the bowl from table cubes, bottom first
     bot spread                   push the cubes in the bowl apart
     bot home                     park the arm
@@ -208,9 +210,8 @@ def look():
         except Exception as e:                             # a check that fails must not cost the look
             covered[c] = {"under": o, "seen": None, "error": str(e)[:80]}
     annotate(img, cubes); C.safe_home()
-    objs = C.look_objects(cubes)
     keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items() if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in cubes.items()}
-    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep, "covered": covered, "objects": objs}))
+    SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()), "cubes": keep, "covered": covered}))
     return cubes
 
 
@@ -341,41 +342,39 @@ def _refresh_after_move(cubes, color, dest, placed=None):
     covered = {c: {"under": o, "seen": None} for c, o in under.items()}
     keep = {c: {k: (float(v) if isinstance(v, (np.floating,)) else v) for k, v in p.items()
                 if k in ("x", "y", "th", "where", "level", "px", "score")} for c, p in after.items()}
-    objs = recent_objects()
     SEEN.write_text(json.dumps({"t": time.time(), "joints": list(send("state")["joints"].values()),
-                                "cubes": keep, "covered": covered, "objects": objs}))
+                                "cubes": keep, "covered": covered}))
     return after
 
 
-def recent_objects():
-    try:
-        d = json.loads(SEEN.read_text())
-        return d.get("objects") or {}
-    except (OSError, ValueError):
-        return {}
+def grab(name, points, width, dest, height=None):
+    """Pick up a thing that is not a cube, across the middle between its two ends in look.jpg, and put it down."""
+    t0 = time.time(); cubes = recent(); log = {}
+    p, why = C.plan_grab(points[:2], points[2:], width, cubes, height)
+    if p is None:
+        return False, why, cubes
+    log.update(points=points, aim=[round(p["x"], 2), round(p["y"], 2), round(p["yaw"])], width_cm=width)
+    to = tuple(float(v) for v in dest[3:].split(",")) if dest.startswith("at:") else dest
+    side = to if isinstance(to, str) else "bowl" if math.hypot(to[0] - C.BOWL[0], to[1] - C.BOWL[1]) < C.BOWL_R else "table"
+    board.step(f"夹{name}，放到{'碗里' if side == 'bowl' else '桌上'}")
+    ok = C.grab(p, log); log["phase_s"] = {"pick_s": round(time.time() - t0, 2)}
+    if ok:
+        spot = C.put(to, p, cubes, log); ok = log["grip_down"] > max(C.EMPTY, log["grip"] - 3)
+        if not ok:
+            log["why"] = "it was lost on the way"
+    elif side == "table":
+        C.ready()                                          # clear the camera's view of the bowl
+    log["phase_s"]["total_s"] = round(time.time() - t0, 2)
+    after = _refresh_after_move(cubes, name, side); annotate(cv2.imread(str(C.OUT / "top.jpg")), after)
+    ledger.record("grasp", skill="grab", color=name, src=p["where"], dest=dest, ok=ok, why=log.get("why"), detail=log, looks=0,
+                  phase_s=log["phase_s"], side_effects=side_effects(cubes, after, name, side))
+    return ok, f"{name} ({log['held_cm']} cm between the fingers) let go at {spot}, {side}; look.jpg was taken as it was let go" if ok else \
+        f"{name}: {log['why']}", after
 
 
 def move(color, dest):
     t_move = time.time(); cubes = recent(); log = {}
     if color not in cubes:
-        objs = recent_objects()
-        if color in objs or color in ("object", "obj", "stone", "obj1"):
-            if color not in objs and "obj1" not in objs:
-                C.move(*C.ASIDE, must=False); C.cmd("snap top=1")
-                objs = C.look_objects(cubes)
-            if color in objs or ("obj1" in objs and color in ("object", "obj", "stone")):
-                key = color if color in objs else "obj1"
-                obj = objs[key]
-                o = C.grasp_options(obj, [p for p in cubes.values() if p["where"] == "table"])
-                yaw = o[0]["yaw"] if o else obj["th"]
-                if not C.pick(key, {key: obj}, yaw, log):
-                    return False, f"could not pick up {key}: {log}", cubes
-                C.place(dest, cubes, 90, log, held=key)
-                after = _refresh_after_move(cubes, key, dest, placed=None)
-                rem = C.look_objects(after)
-                still = any(math.hypot(v["x"] - obj["x"], v["y"] - obj["y"]) < 3.0 for v in rem.values())
-                ok = (dest != "bowl") or not still
-                return ok, f"{key} moved to the {dest}" if ok else f"{key} slipped and is still on the table", after
         return False, f"{color} not seen", cubes
     c = cubes[color]
     if dest == c["where"] and not c.get("level"):
@@ -599,11 +598,13 @@ def main():
         print(json.dumps({"ok": False, "said": "another command is running"})); return 1
     LOCK.write_text(json.dumps({"pid": os.getpid(), "cmd": " ".join(sys.argv[1:]) or "look", "t": time.time()}))   # read by the panel
     t0 = time.time(); cmd = sys.argv[1] if len(sys.argv) > 1 else "look"; layers = None
+    if send("state").get("fake"):                          # simulated runs are not experience
+        ledger.record = preflight.ledger.record = lambda *q, **k: None
     own = "SO101_RUN" not in os.environ                    # run by hand or by a button, not inside a sentence
     if own:
         ledger.record("task_start", source="command", task=" ".join(sys.argv[1:]))
     pf = preflight.check() if cmd not in ("state", "home") else {"ok": True}
-    rec = Clip(" ".join(sys.argv[1:])) if pf["ok"] and cmd in ("move", "stack", "spread") else None
+    rec = Clip(" ".join(sys.argv[1:])) if pf["ok"] and cmd in ("move", "grab", "stack", "spread") else None
     if rec:
         rec.__enter__()
     try:
@@ -618,6 +619,17 @@ def main():
                 ok, said, cubes = False, "usage: tool.py move COLOR DEST", {}
             else:
                 ok, said, cubes = move(sys.argv[2], ",".join(sys.argv[3:]))
+        elif cmd == "grab":
+            a = sys.argv[2:]
+            try:
+                *points, width = (float(v) for v in a[1:6]); height = float(a[7]) if len(a) > 7 else None
+                dest = a[6] if a[6] in ("bowl", "table") or re.fullmatch(r"at:-?[\d.]+,-?[\d.]+", a[6]) else None
+            except (IndexError, ValueError):
+                dest = None
+            if dest is None:
+                ok, said, cubes = False, "usage: grab NAME U1 V1 U2 V2 WIDTH_CM bowl|table|at:X,Y [HEIGHT_CM]", {}
+            else:
+                ok, said, cubes = grab(a[0], points, width, dest, height)
         elif cmd in ("all_in", "all_out"):
             src, dst = ("table", "bowl") if cmd == "all_in" else ("bowl", "table")
             cubes = recent() or look(); moved, fails = 0, {}
@@ -680,8 +692,6 @@ def main():
         if d["t"] >= t0 and d.get("covered"):
             out["covered"] = {c: f"under {v['under']}, " + ("its edge seen below it" if (v.get("seen") or 0) >= SEEN_UNDER
                                   else "remembered, not seen") for c, v in d["covered"].items()}
-        if d.get("objects"):
-            out["objects"] = {k: {"where": v["where"], "x": round(v["x"], 1), "y": round(v["y"], 1)} for k, v in d["objects"].items()}
     except (OSError, ValueError, KeyError):
         pass
     # covered: so that a look back (reflect.py) can tell a buried cube from one that was not seen

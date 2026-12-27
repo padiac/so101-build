@@ -33,7 +33,13 @@ There is a black bowl, the table to its right, and six cubes (the names to use, 
                             "level" if it sits on other cubes (1 = on one cube). Cubes hidden under
                             others are not listed. Also writes figures/llm/look.jpg.
 .\\bot.ps1 move COLOUR table     onto the table (from the bowl, or off the top of a stack)
-.\\bot.ps1 move COLOUR bowl      into the bowl (also works for any non-cube item listed in "objects", e.g. move obj1 bowl)
+.\\bot.ps1 move COLOUR bowl      into the bowl
+.\\bot.ps1 grab NAME U1 V1 U2 V2 WIDTH bowl|table|at:X,Y [HEIGHT]
+                            pick up a thing that is not a cube. The program does not know what it is: you look at
+                            figures/llm/look.jpg (640 x 480 pixels) and give the pixels of the two ends of its long
+                            side's middle line (for a pen: tip and tail) and its WIDTH in cm across that line, at most
+                            6 (the cubes are 3.9 cm wide). The fingers close across it, half way between the two pixels.
+                            HEIGHT in cm only if it is much flatter or taller than it is wide (a ruler lying flat: 0.3).
 .\\bot.ps1 move COLOUR on:OTHER  on top of OTHER. COLOUR must be on the table first. Towers are built in the bowl: if OTHER is on the table it is carried into the bowl first.
 .\\bot.ps1 move COLOUR at:X,Y    onto that spot (cm); in the bowl it is squared to the arm
 .\\bot.ps1 stack A,B,C,D         a tower in the bowl, A at the bottom, the tested way (clears the bowl,
@@ -62,7 +68,9 @@ How to work:
 - If the instruction can be read more than one way (e.g. "put peach on blue red"), do the most likely
   reading and say in your final paragraph how you understood it.
 - Use at most 20 commands. If the task cannot be done, stop and say why.
-- Do not use any other command or tool, except Read on figures/llm/look.jpg when you are unsure.
+- "look" lists only the cubes. For anything else, Read figures/llm/look.jpg after a look. A grab
+  renews that picture by itself: Read it again to see whether the thing left its place; do not run look just to check.
+- Do not use any other command or tool, except Read on figures/llm/look.jpg.
 - Finish with one short paragraph in the user's language: what you did, whether it worked, and what
   is where now."""
 

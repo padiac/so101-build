@@ -23,6 +23,7 @@ What a robot consists of is in robots/<name>.json, how to open it in devices/.
                                      point, opposite to yaw
     POST /grip  {pos}                0 closed .. 40 open
     POST /grip  {soft: 3}            close until contact, then hold 3 units tighter
+    POST /grip  {soft: 3, to: -6}    the same for thin things: go on past 0 until the fingers touch
     GET  /effort                     gripper load (%) and alarm byte
     GET  /frame/top, /frame/wrist    the newest camera frame as JPEG (for the web page, ui.py)
     POST /joints {shoulder_pan:..}   named joints, degrees
@@ -260,18 +261,18 @@ class Arm(threading.Thread):
                 alarm = -1
         return round(abs(load) / 10, 1), alarm                # already decoded to a signed number
 
-    def close_soft(self, squeeze):
+    def close_soft(self, squeeze, to=0.0):
         """Close until something stops the fingers, then hold with a light squeeze."""
-        stuck = 0
-        while not self.frozen and self.goal[5] > 0.5:
-            g = self.goal.copy(); g[5] = max(0.0, g[5] - 30 / HZ); self.goal = g
+        stuck = 0; to = max(float(to), self.shut)
+        while not self.frozen and self.goal[5] > to + 0.5:
+            g = self.goal.copy(); g[5] = max(to, g[5] - 30 / HZ); self.goal = g
             time.sleep(1 / HZ)
             stuck = stuck + 1 if self.q[5] - self.cmd[5] > 4 else 0
             if stuck >= 0.13 * HZ:
                 break
         time.sleep(0.15); g = self.goal.copy()
-        if self.q[5] > 3 and not self.frozen:
-            g[5] = max(0.0, self.q[5] - squeeze); self.goal = g; time.sleep(0.2)
+        if self.q[5] > to + 3 and not self.frozen:
+            g[5] = max(to, self.q[5] - squeeze); self.goal = g; time.sleep(0.2)
 
     def freeze(self, why):
         self.traj = None
@@ -507,7 +508,7 @@ def main():
                          keep=bool(b.get("keep")))
         elif path == "/grip":
             if b.get("soft"):
-                arm.close_soft(float(b["soft"]))
+                arm.close_soft(float(b["soft"]), float(b.get("to", 0)))
                 load, alarm = arm.gripper_effort()
                 return {"result": "ok" if not arm.frozen else "frozen: " + arm.event, "load": load, "alarm": alarm, **state(arm)}
             g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), arm.lo[5], HI[5]); arm.go(g, wait=3)

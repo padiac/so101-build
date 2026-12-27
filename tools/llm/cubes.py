@@ -147,26 +147,6 @@ def look_top(only=None):
     return found if only is None else {c: p for c, p in found.items() if p["where"] == only}
 
 
-def look_objects(known):
-    """Non-cube foreground objects on the reachable right table (e.g. a stone, eraser)."""
-    im = cv2.imread(str(OUT / "top.jpg"))
-    if im is None:
-        return {}
-    reg = np.full(im.shape[:2], 255, np.uint8); reg[:75] = 0; reg[:, :130] = 0; reg[360:, 450:] = 0
-    cv2.fillPoly(reg, [BOWL_PX.astype(np.int32)], 0)
-    if send("state")["tip_cm"][1] < -12:                   # the arm itself is over this side (SIDE)
-        cv2.fillPoly(reg, [np.array([[440, 380], [640, 225], [640, 480], [440, 480]])], 0)
-    known_px = [p["px"] for p in known.values() if p.get("px") is not None and p.get("score", 1) > 0.5]
-    out = {}
-    for o in v.unknown_objects(im, known_px, reg):
-        if not 450 <= o["area"] <= 4500:
-            continue
-        x, y = g.unproject(np.array([o["px"]]), TABLE_Z + 0.3, **CAM["top"])[0]
-        if 17 < x < 38 and -21 < y < -2:
-            out[f"obj{len(out) + 1}"] = {"x": float(x), "y": float(y), "th": float(o["th"]), "where": "table", "area": o["area"], "px": o["px"]}
-    return out
-
-
 BOWL_PX = np.array([[207, 190], [268, 128], [360, 119], [436, 164], [457, 250], [403, 332], [292, 348], [213, 283]], np.float32)
 
 
@@ -393,10 +373,9 @@ def pick(color, cubes, yaw, log, again=False):
         log["why"] = "wrist not found; refused blind close"
         log.setdefault("phase_s", {})["pick_s"] = round(time.time() - t_pick, 2)
         return False
-    gap = -0.7 if str(color).startswith("obj") else (GAP - SIZE) / 2; t = tip_for(c["x"], c["y"], yaw, gap - 0.1)
+    gap = (GAP - SIZE) / 2; t = tip_for(c["x"], c["y"], yaw, gap - 0.1)
     log["aim"] = [round(float(c["x"]), 2), round(float(c["y"]), 2), round(float(yaw))]
-    z_grip = z0 + (0.2 if str(color).startswith("obj") else 1.0)
-    squeeze = 3.5 if str(color).startswith("obj") else SQUEEZE
+    z_grip = z0 + 1.0
     t_d = time.time()
     for z, s in ((z0 + 5.2, FAST), (z_grip, SLOW)):
         r = move(*t, z, yaw, speed=s, trims=3 if z == z_grip else 1, must=False)
@@ -404,7 +383,7 @@ def pick(color, cubes, yaw, log, again=False):
             log["why"] = r["result"]; ps["descend_s"] = round(time.time() - t_d, 2); ps["pick_s"] = round(time.time() - t_pick, 2); return False
     ps["descend_s"] = round(time.time() - t_d, 2)
     t_g = time.time()
-    r = close_on(squeeze)
+    r = close_on()
     if r["gripper"] > DIAGONAL:                            # caught across the corners: turn 45 degrees and close again
         log["diagonal"] = r["gripper"]; move(*t, z0 + 2.4, yaw, speed=SLOW, must=False); cmd("grip pos=36")
         for turn in (45, -45):
@@ -413,7 +392,7 @@ def pick(color, cubes, yaw, log, again=False):
                 yaw += turn; break
         r = close_on()
     ps["grip_s"] = round(time.time() - t_g, 2)
-    tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]; held = r["load"] >= HOLDS or str(color).startswith("obj")
+    tip = r["tip_cm"]; log["load"], log["alarm"] = r["load"], r["alarm"]; held = r["load"] >= HOLDS
     lift_z = max(13.0, z0 + 4.5)
     t_l = time.time()
     for z in (lift_z, z0 + 9, z0 + 7):                     # by the table's far edge 13 cm is out of reach: lift less, not nothing
@@ -423,16 +402,101 @@ def pick(color, cubes, yaw, log, again=False):
     ps["lift_s"] = round(time.time() - t_l, 2)
     log["grip"] = r["gripper"]
     ps["pick_s"] = round(time.time() - t_pick, 2)
-    held_min = 3.5 if str(color).startswith("obj") else HELD_MIN
-    if held and held_min < r["gripper"] < 18.5 and not str(color).startswith("obj") and WRIST["ok"] and not still_held(color, tip, yaw, log):
+    if held and HELD_MIN < r["gripper"] < 18.5 and WRIST["ok"] and not still_held(color, tip, yaw, log):
         move(tip[0], tip[1], z0 + 2.0, yaw, speed=SLOW, must=False); cmd(f"grip pos={GRIP_OPEN}")
         move(tip[0], tip[1], lift_z, yaw, must=False); return False
-    if held and r["gripper"] > held_min:
+    if held and r["gripper"] > HELD_MIN:
         return True
-    if not close and not again and not str(color).startswith("obj") and WRIST["ok"] and r["result"] == "ok":
+    if not close and not again and WRIST["ok"] and r["result"] == "ok":
         log["missed_first"] = {k: log.pop(k) for k in ("load", "alarm", "grip") if k in log}
         return pick(color, cubes, yaw, log, again=True)
     return False
+
+
+# Anything that is not a cube: the caller points at its two ends in the top camera's picture and says how wide it is;
+# the fingers close across it, half way. Nothing here knows what the thing is. (Asked instead for the two sides the
+# fingers should touch, the model was 10 degrees off, once 56: on a pen they are 10 pixels apart. By the ends: 1 degree
+# on pens and rulers, 5 to 12 on a short eraser, 0.1 cm off in place. 9 drawn things, 2026-12-27.)
+SHUT, EMPTY = -6, -1.5                                     # gripper units: fingers pressed together; less than this, nothing in them
+WIDEST = 6.0                                               # cm, the widest thing to try
+width_at = lambda grip: 0.5 + 0.17 * grip                  # cm between the fingers (3.42 cm reads 17, 3.9 reads 20, touching -3)
+
+
+def plan_grab(p1, p2, w, cubes, height=None):
+    """(plan, None) or (None, why not). p1, p2: pixels of the top camera on the two ends of the thing; w: its width, cm."""
+    import arm_server as A
+    mid = (np.array(p1, float) + p2) / 2
+    where = "bowl" if cv2.pointPolygonTest(BOWL_PX, (float(mid[0]), float(mid[1])), False) >= 0 else "table"
+    z0 = BOWL_Z if where == "bowl" else TABLE_Z
+    if not 0 < w <= WIDEST:
+        return None, f"{w} cm wide: the fingers take up to {WIDEST:.0f} cm; hold it by a narrower part"
+    height = min(w, 3.0) if height is None else height     # as high as wide, like a pen
+    a, b = g.unproject(np.array([p1, p2], float), z0 + height / 2, **CAM["top"]); ctr = (a + b) / 2
+    if np.linalg.norm(b - a) < 1:
+        return None, "the two points are less than 1 cm apart: give the two ends of the thing"
+    opened = min(max(GRIP_OPEN, (w + 1.2 - 0.5) / 0.17), 40); room = min((width_at(opened) - w) / 2, 0.7)   # to the fixed finger
+    z = z0 + float(np.clip(height / 2, 0.2, 1.0)); best, bad = None, "out of reach"
+    yaw0 = math.degrees(math.atan2(*(b - a)[::-1])) + 90
+    for yaw in (yaw0 % 360, (yaw0 + 180) % 360):           # the fixed finger on one side or the other
+        t = ctr + (w / 2 + 0.03 + room) * unit(yaw); far = width_at(opened) - w - room
+        if not wrist_ok(*t, yaw) or any(A.ik_fast(*t, q, yaw, (0, 6, 12, 20, 28))[0] is None for q in (z0 + 5.2, z)):
+            continue
+        fingers = box(ctr, yaw, w / 2 + room - 0.3, w / 2 + room + 1.0, -1, 1), box(ctr, yaw, -w / 2 - far - 1.4, -w / 2 - far, -1, 1)
+        near = [(separation(f, footprint(c)), k) for k, c in cubes.items() if not k.startswith("_") and c.get("where") == where for f in fingers]
+        clear, k = min(near, default=(5.0, None))
+        if clear < NEED:
+            bad = f"no room for the fingers beside {k}"; continue
+        if best is None or clear > best["clear"]:
+            best = dict(t=t, yaw=yaw, z=z, z0=z0, opened=opened, width=w, where=where, x=float(ctr[0]), y=float(ctr[1]), clear=clear)
+    return (best, None) if best else (None, f"cannot grab at ({ctr[0]:.1f}, {ctr[1]:.1f}): {bad}")
+
+
+def grab(p, log):
+    """Go to the plan and close. True if something is between the fingers after lifting."""
+    if send("state")["tip_cm"][2] < 9:
+        ready()
+    cmd(f"grip pos={p['opened']:.1f}")
+    for z, s, k in ((p["z0"] + 5.2, FAST, 1), (p["z"], SLOW, 3)):
+        r = move(*p["t"], z, p["yaw"], speed=s, trims=k, must=False)
+        if r["result"] != "ok":
+            log["why"] = r["result"]; break
+    else:
+        r = cmd(f"grip soft={SQUEEZE} to={SHUT}"); log.update(load=r["load"], grip=r["gripper"], held_cm=round(width_at(r["gripper"]), 1))
+        if r["load"] >= HOLDS and r["gripper"] > EMPTY:
+            for z in (13.0, p["z0"] + 7):
+                r = move(*p["t"], z, p["yaw"], speed=55, must=False)
+                if r["result"] == "ok":
+                    break
+            log["grip_up"] = r["gripper"]
+            if r["gripper"] > max(EMPTY, log["grip"] - 3):
+                return True
+            log["why"] = "it slipped out while lifting"
+        else:
+            log["why"] = "the fingers closed on nothing"
+    tip = send("state")["tip_cm"]; move(tip[0], tip[1], max(tip[2], p["z0"] + 7), p["yaw"], must=False)
+    cmd(f"grip pos={GRIP_OPEN}")                           # left half open it would be taken for holding a cube
+    return False
+
+
+def put(dest, p, cubes, log):
+    """Lower what is held until it touches or is as low as it was picked, and let go. dest: bowl, table or (x, y)."""
+    spots = [tuple(BOWL)] if dest == "bowl" else free_spots("table", cubes)[0][:5] if dest == "table" else [dest]
+    for x, y in spots:
+        z0 = BOWL_Z if math.hypot(x - BOWL[0], y - BOWL[1]) < BOWL_R else TABLE_Z; w = 90 + math.degrees(math.atan2(y, x - 3.9))
+        for yaw in (90, w, w - 90, w + 90, 0, 180):
+            t = np.array([x, y]) + (p["width"] / 2) * unit(yaw)
+            if wrist_ok(*t, yaw) and move(*t, 13.5, yaw, speed=65, must=False)["result"] == "ok":
+                break
+        else:
+            continue
+        end = z0 + p["z"] - p["z0"] + 0.3; z = end + 4; move(*t, z, yaw, speed=40, trims=2, must=False)
+        while z > end:                                     # 1 cm at a time: a long thing may meet the bowl's wall early
+            z = max(z - 1, end); r = settle(*t, z, yaw)
+            if r["result"] != "ok" or r["tip_cm"][2] - z > 0.6:
+                log["touched_at"] = r["tip_cm"][2]; break
+        log["grip_down"] = send("state")["gripper"]; let_go(log); move(*t, 13.0, yaw, speed=65, must=False)
+        return [round(float(x), 1), round(float(y), 1)]
+    raise ArmError(f"cannot reach {dest}")
 
 
 def workspace():

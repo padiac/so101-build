@@ -42,6 +42,7 @@
   XLeRobot 和 RoboCrew 两家代码对左轮要不要反转说法相反，所以 (3) 不能省。程序死了轮子不会自己停：电源开关要够得着。
 - 一条手臂那边也改了 `arm_server.py`（硬件部分挪到 `devices/`，动作代码没动；按序列号找板子）。模拟测试通过，**接回真手臂后先 `look`、`home` 再干别的**；
   E1 之前的三次是旧代码上跑的，恢复时要写明。
+- **夹任意东西的动作 `grab` 12-27 写好（P23）**，模拟和离线测试过，真机没试。手臂和相机接回来后：先 `look`、`home`，再说“把笔放进碗里”。
 - 小车上用什么电脑还没定。5 个 USB：两个手腕相机、深度相机、两块控制板。
 
 ## 3. 接下来
@@ -88,21 +89,22 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-24 14:15:21（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-27 02:08:35（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M requirements.txt
+- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M ISSUES.md;  M README.md;  M robot.py;  M tools/llm/arm_server.py;  M tools/llm/cubes.py;  M tools/llm/tool.py;  M tools/llm/vision.py
 - 最近提交：
-  - d2f0368 12-24 13:43 xlerobot: fill the cut-through lettering in the head camera mount
-  - 04d2490 12-24 13:12 xlerobot: head camera mount for the Gemini 336 (plate 13), neck reprint noted
-  - 8c9d3ef 12-24 11:04 xlerobot: how the arm base and the head go together
-  - 784fc14 12-24 11:00 P22: record the gripper fix; handoff
-  - fc3e7f1 12-24 11:00 P22: let the gripper close past the August minimum; refuse to start on the wrong arm
+  - 6161789 12-27 01:04 Layers: devices/, robots/*.json; the cart (two arms, head, wheels) in the same arm server, tested on simulated motors
+  - 7af122c 12-27 00:51 Split the repo into its two methods: imitation/ (record, train, run a policy) and tools/llm (language model)
+  - a5f579a 12-26 13:06 xlerobot: point the arm label at the turntable
+  - f3a9c84 12-26 13:05 xlerobot: correct which side of the arm base is the front, with a picture
+  - 9679515 12-26 08:12 review: daily judge 2026-12-26
 - 手臂：{"server": "down (URLError)"}
 - 运行中：
-  - none
-- 面板：{"now": "装小车：等脖子重打、头部电机编号", "next": ["新控制板到了：装板子和手腕相机", "原来那条接回去后，继续方块验收"], "needs": ["复盘：手臂有时由另一台电脑驱动，那台的账本不在这里。如果 E1 在那边跑过，请把 figures/ledger/events.jsonl 同步过来，否则这里一直显示“没做”；如果没跑过，就请那台电脑空出 30–45 分钟，让 agent 在 d2724a7 上把 all_in 和 all_out 各连跑 5 次，中途不改代码。", "复盘：ec298b7 已经把方块换成 3.9 cm 的新方块，而 NEXT.md 里还写着“方块不换（12-16、12-17）”。请确认是不是你同意换的。如果是，请改写那一条，因为以前三层 18/20、四层 2/5 这些数据都是旧方块测出来的，不能再拿来比较。"]}
-- 没关掉的评估意见（3 条，`python tools\llm\review.py open`）：
+  - arm command running: {"pid": 141096, "cmd": "look", "t": 1798366084.830863}
+- 面板：{"now": "装小车：电机座打好了；下一步把头 7、头 8 转到中间，再装圆盘", "next": ["头在桌上装好、试转（不用等货）", "12-27 轮子、手腕相机、控制板到：桌上试轮子、第二条手臂装相机", "12-31 长线到：全部装上小车走线"], "needs": ["复盘：定一下 E1 什么时候跑：现在把原来那条 SO-101（my_follower）接回去，在当前 HEAD 上打标签，连跑 10 次（约 45–50 分钟）；或者明说 E1 让位给 XLeRobot，那 F49、F50、F51、F52 全部先挂起，不再每天复盘。", "复盘：对 E5（电池分拣站）回一句做或不做。它依据弱，还要接线、打印，又依赖 E2 那种取物能力。我的建议是等 E1 有结果再说，眼下先不做。"]}
+- 没关掉的评估意见（4 条，`python tools\llm\review.py open`）：
   - F49 [open] 没有冻结的验收：每次运行之间都在改代码，成功率说不清
   - F50 [open] 腕部相机没认出方块时，抓取失败率是 42%
   - F51 [open] 冻结代码下每块 30–38 秒，放的时间和抓的一样长，demo 1 比 12-18 慢了约 1.5 倍
+  - F52 [open] E1 的冻结被 `fc3e7f1` 打破，剩下的 7 次没法和前 3 次合起来算
 <!-- state:end -->
