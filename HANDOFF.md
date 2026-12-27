@@ -89,18 +89,18 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-27 02:08:35（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-27 02:10:07（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M ISSUES.md;  M README.md;  M robot.py;  M tools/llm/arm_server.py;  M tools/llm/cubes.py;  M tools/llm/tool.py;  M tools/llm/vision.py
+- git：分支 master；未推送提交 1；未提交改动：M ISSUES.md
 - 最近提交：
+  - 036af78 12-27 02:10 P23: grab anything the model can point at (two ends and a width), old obj1 path removed
   - 6161789 12-27 01:04 Layers: devices/, robots/*.json; the cart (two arms, head, wheels) in the same arm server, tested on simulated motors
   - 7af122c 12-27 00:51 Split the repo into its two methods: imitation/ (record, train, run a policy) and tools/llm (language model)
   - a5f579a 12-26 13:06 xlerobot: point the arm label at the turntable
   - f3a9c84 12-26 13:05 xlerobot: correct which side of the arm base is the front, with a picture
-  - 9679515 12-26 08:12 review: daily judge 2026-12-26
 - 手臂：{"server": "down (URLError)"}
 - 运行中：
-  - arm command running: {"pid": 141096, "cmd": "look", "t": 1798366084.830863}
+  - none
 - 面板：{"now": "装小车：电机座打好了；下一步把头 7、头 8 转到中间，再装圆盘", "next": ["头在桌上装好、试转（不用等货）", "12-27 轮子、手腕相机、控制板到：桌上试轮子、第二条手臂装相机", "12-31 长线到：全部装上小车走线"], "needs": ["复盘：定一下 E1 什么时候跑：现在把原来那条 SO-101（my_follower）接回去，在当前 HEAD 上打标签，连跑 10 次（约 45–50 分钟）；或者明说 E1 让位给 XLeRobot，那 F49、F50、F51、F52 全部先挂起，不再每天复盘。", "复盘：对 E5（电池分拣站）回一句做或不做。它依据弱，还要接线、打印，又依赖 E2 那种取物能力。我的建议是等 E1 有结果再说，眼下先不做。"]}
 - 没关掉的评估意见（4 条，`python tools\llm\review.py open`）：
   - F49 [open] 没有冻结的验收：每次运行之间都在改代码，成功率说不清
