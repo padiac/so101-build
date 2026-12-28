@@ -2,7 +2,7 @@
 
 来源：[Vector-Wangel/XLeRobot](https://github.com/Vector-Wangel/XLeRobot)（Apache 2.0）的 `XLeRobot_0_4_0_extra.stl`，
 第二条手臂来自 [SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100) 的 `Ender_Follower_SO101.stl`（Apache 2.0）。
-只拆开、摆正，没改尺寸；**例外是 14 盘的脖子顶电机座和 18 盘的内侧轮子圆盘**（见表下说明）。控制板底板和手腕相机支架用本仓库自己的版本。
+只拆开、摆正，没改尺寸；**例外是 14 盘的脖子顶电机座、18 盘的内侧轮子圆盘和 19 盘的轮子支架 B**（见表下说明）。控制板底板和手腕相机支架用本仓库自己的版本。
 
 `parts/` 是单个零件；`plates/` 是给 Bambu X2D（0.4 喷嘴、0.20 mm、PLA、自动树形支撑）切好的盘，太大，不进 git。
 "加强" = 4 圈墙、40% 填充；其余 2 圈墙、15%。时间和重量是 2026-12-20 用 Bambu Studio 切出来的。
@@ -28,6 +28,8 @@
 
 18 盘（`18_wheel_hub_motor_side_bearing_fit.3mf`，零件 `parts/wheel_hub_motor_side_29_8.stl`）：内侧轮子圆盘 ×2，**代替 02 盘里的那两个**，要装车。
 原件套轴承的圆柱是 30.4 mm，12-28 实物套不进 30 mm 的轴承；改成 29.8，其余不动。加强，1:47、49 g。还没实物套过。
+
+19 盘（`19_wheel_bracket_B_bearing_fit.3mf`，零件 `parts/wheel_bracket_B_37_3.stl`）：轮子支架 B ×1，**代替 03 盘里的 B**。轴承坑原来正好 37.0（轴承外径 37，没有余量），改成 37.3，其余不动。支架 A 的坑是 37.7，不用改。加强，3:19、118 g。还没实物试过。
 
 没包括：第二条手臂的夹爪两个件（`Moving_Jaw`、`Wrist_Roll_Follower`，挪用主臂上那两个）。
 10 盘重打用 `10_neck_v2_supports.3mf`：第一次宽端两个角塌了，新文件在那里画了支撑、加了 8 mm 裙边。12-25 打完：一边好，另一边还是翘边、支撑被带起来，但螺丝孔完好，主人决定就用这个。
