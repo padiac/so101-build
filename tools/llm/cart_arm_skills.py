@@ -4,6 +4,7 @@ r"""Skills of one arm on the cart, one command each. tool.py passes every comman
     bot look      photo of the head camera: figures/llm/head.jpg
     bot take_out  pick the cube out of the bowl and put it on the free table beside it
     bot put_in    pick up the cube on the table and put it into the bowl
+    bot stack     put all cubes on the table on top of one another
     bot home      fold the arm
 
 The motion runs on the Raspberry Pi (this same file, with --here): over Wi-Fi only the command and the answer travel,
@@ -27,6 +28,7 @@ PICS = OUT / "cart_arm"
 LOOK = "x={} y={} z=17 yaw=90 lean=28"      # look_out: the bowl in the middle of the picture; look_in: the bowl and the free table
 #                                            beside it (a cube at the picture's edge came out 2 cm off, 2026-12-28)
 OPEN, HOLD, GAP = 31, 1.98, .4             # gripper; cube centre to fixed finger when held; room beside the finger going down
+LIFT = 3.5                                  # carried over a tower: with 2 a leaning cube swept the top one off (2026-12-29)
 GRAB, OVER, DROP = 2.7, 11.0, 5.0         # fingertip height above the table, cm: gripping, carrying, letting go
 
 
@@ -45,8 +47,8 @@ def cmd(text, must=True):
     return r
 
 
-def see(name, in_bowl=None):
-    """One picture of the wrist camera and what stands where in it. The arm has just stopped."""
+def see(name, in_bowl=None, near=None):
+    """One picture of the wrist camera and what stands where in it (near: all cubes about there instead). The arm has just stopped."""
     import cv2
     import numpy as np
     import table
@@ -57,6 +59,8 @@ def see(name, in_bowl=None):
     # out 2.5 cm away (2026-12-29), so that one posture may have its own camera numbers
     T = RobotKinematics().forward_kinematics(np.array(q)); cam = table.M["wrist"]; table.M["wrist"] = table.M.get("wrist_look", cam) if name == "1_look" else cam
     try:
+        if near:
+            return table.cubes(cv2.imdecode(np.frombuffer(jpg, np.uint8), 1), T, near)
         return table.find(cv2.imdecode(np.frombuffer(jpg, np.uint8), 1), T, in_bowl)
     finally:
         table.M["wrist"] = cam
@@ -157,13 +161,89 @@ def carry(log, want_in, first=None, free=None):
     return "the cube was let go " + ("over the bowl" if want_in else "on the table")
 
 
+def clear(c, u, others):
+    """Room (cm) around the two open fingers at cube c, jaw direction u, to the nearest other cube."""
+    best = 9.
+    for d in [2 + .4 * k for k in range(5)] + [-2 - .5 * k for k in range(10)]:
+        p = c[0] + d * u[0], c[1] + d * u[1]
+        for o in others:
+            v = unit(o[2]); dx, dy = p[0] - o[0], p[1] - o[1]
+            best = min(best, math.hypot(max(abs(dx * v[0] + dy * v[1]) - 1.95, 0), max(abs(dy * v[0] - dx * v[1]) - 1.95, 0)) - .9)
+    return best
+
+
+def stack(log):
+    """Every cube on the table onto one of them. The head camera says where they stand; one look from above corrects each grab.
+    The most hemmed-in one stays where it is, as the lowest; the others are taken from the outside in, by two sides that are free
+    (the owner's rule: never go for the one squeezed in between others)."""
+    import table
+    import head
+    robot = send("state")["robot"]; table.use(robot); cs = head.towers(robot, head.snap(robot)); log["head"] = cs; log["steps"] = []
+    tall = max((c for c in cs if c[3] > 5), key=lambda c: c[3], default=None); cs = [c for c in cs if c[3] < 5]
+    if len(cs) < (1 if tall else 2):
+        raise Stop(f"the head camera sees {len(cs)} cube(s) on the table")
+    if 10 < send("state")["gripper"] < 25.5:
+        raise Stop("there is still something in the hand: take it out first")
+    gap = lambda a, b: math.dist(a[:2], b[:2]); n = len(cs)
+    crowd = lambda c: sum(max(0, 9 - gap(c, o)) for o in cs if o is not c)
+    base = tall or max(cs, key=crowd); H = 3.9; have = round(base[3] / H)              # a tower that stands already is built on
+    todo = sorted((c for c in cs if c is not base), key=lambda c: gap(c, base)); top = base; n = have + len(todo); cs = [*todo, base]
+    log["order"] = [[round(v, 1) for v in c[:2]] for c in [base, *todo]]
+
+    def up_to(layer, h):                                   # fingertip height for a held cube whose bottom is h above layer cubes
+        return layer * H + GRAB + h
+    cmd("joints shoulder_lift=-60 elbow_flex=60 wrist_flex=80 speed=50"); cmd(f"grip pos={OPEN}")
+    for i, c in enumerate(todo, have):                     # i: cubes under the place it goes to
+        others = [o for o in cs if o is not c and o not in todo[:i - have + 1]]; ways = []
+        for y in (c[2] + 90 * k for k in range(-2, 4)):
+            u = unit(y); roll = (y - math.degrees(math.atan2(c[1], c[0] - 3.9)) - 178 + 180) % 360 - 180
+            turn = (top[2] - y + 45) % 90 - 45; w = unit(y + turn)
+            if -150 < roll < 50 and reach(top, w, up_to(i, .3)) and reach(top, w, up_to(i, LIFT + .7)) and reach(c, u, up_to(i, LIFT + .7)) and reach(c, u, GRAB):
+                ways.append((min(clear(c, u, others), 1.5) - abs(turn) / 200, y))
+        room, yaw = max(ways, default=(0, 0))
+        if room < .2:
+            raise Stop(f"cube {i}: no way to grab it without touching another, or out of reach")
+        u = unit(yaw)
+
+        def tip(p, off, u, yaw, up, speed, more="", must=True):
+            x, y = p[0] + off * u[0], p[1] + off * u[1]; z = table.on_table([[p[0], p[1], up]])[0][2]
+            return cmd(f"tip x={x:.2f} y={y:.2f} z={max(z, -3):.2f} yaw={yaw:.1f} speed={speed} {more}", must)
+        tip(c, HOLD + GAP, u, yaw, max(9.6, up_to(i - 1, 5)) if i > 1 else 9.6, 60, "trims=2")
+        if i > 1:
+            tip(c, HOLD + GAP, u, yaw, 9.6, 50, "trims=1")
+        got = see(f"{i}_above", near=[o[:2] for o in cs]); log["steps"].append({"head": c, "near": got})
+        me = min(got, key=lambda g: gap(g, c), default=None)
+        if not me or gap(me, c) > 2:
+            raise Stop(f"cube {i} is not where the head camera put it")
+        if i == 1 and gap(c, base) < 6:                    # both in one picture: their distance is exact
+            b = min((g for g in got if g is not me), key=lambda g: gap(g, base), default=None)
+            if b and gap(b, base) < 2:
+                top = b
+        turn = (me[2] - yaw + 45) % 90 - 45; yaw += turn if abs(turn) < 12 else 0; u = unit(yaw)
+        if gap(me, c) > .7:
+            tip(me, HOLD + GAP, u, yaw, 7, 40, "trims=0 keep=1")
+        tip(me, HOLD + GAP, u, yaw, GRAB, 20, "trims=1 keep=1"); g = cmd("grip soft=3"); log["steps"][-1]["grip"] = g["gripper"], g.get("load")
+        low = min(max(g["tip_cm"][2] - max(table.on_table([[me[0], me[1], GRAB]])[0][2], -3), 0), .7)    # the hand stops short going down: held that much lower
+        tip(me, HOLD + GAP, u, yaw, up_to(i, LIFT + low), 40, "trims=1")
+        if send("state")["gripper"] < 11:
+            raise Stop(f"cube {i}: the fingers closed on nothing")
+        yaw += (top[2] - yaw + 45) % 90 - 45; u = unit(yaw)
+        tip(top, HOLD, u, yaw, up_to(i, LIFT + low), 40, "trims=2"); r = tip(top, HOLD, u, yaw, up_to(i, .3), 15, "trims=2 keep=1", False)
+        (PICS / f"{i}_put.jpg").write_bytes(frame("wrist")); log["steps"][-1]["put"] = r["tip_cm"]
+        cmd(f"grip pos={OPEN}"); tip(top, HOLD + .4, u, yaw, up_to(i, .3), 15, "trims=0 keep=1", False); tip(top, HOLD + .4, u, yaw, up_to(i, 4), 40, "trims=0", False)
+    send("home"); seen = [c for c in head.towers(robot, head.snap(robot)) if gap(c, base) < 2.5]; log["end"] = seen
+    if not seen or abs(max(c[3] for c in seen) - n * H) > 1.2:
+        raise Stop(f"it is not {n} high: the head camera sees the top at {[round(c[3], 1) for c in seen]} cm")
+    return f"{n} cubes on top of one another"
+
+
 def here(name):
     """On the Pi, next to the motors."""
     t0 = time.time(); log = {}; PICS.mkdir(parents=True, exist_ok=True)
     for p in PICS.glob("*.jpg"):
         p.unlink()
     try:
-        ok, said = True, carry(log, name == "put_in", head_look(send("state")["robot"]))
+        ok, said = True, stack(log) if name == "stack" else carry(log, name == "put_in", head_look(send("state")["robot"]))
     except Stop as x:
         ok, said = False, str(x)
     if not send("state").get("frozen"):
@@ -181,8 +261,8 @@ def main(args):
         print(json.dumps({"ok": send("home")["result"] == "ok", "said": "folded"})); return 0
     if args[0] == "look":
         (OUT / "head.jpg").write_bytes(frame("head")); print(json.dumps({"ok": True, "said": "see figures/llm/head.jpg"})); return 0
-    if args[0] not in ("put_in", "take_out"):
-        print(json.dumps({"ok": False, "said": f"no command {args[0]} for the arm on the cart: look, take_out, put_in, home"})); return 1
+    if args[0] not in ("put_in", "take_out", "stack"):
+        print(json.dumps({"ok": False, "said": f"no command {args[0]} for the arm on the cart: look, take_out, put_in, stack, home"})); return 1
     pf = preflight.check()
     if not pf["ok"]:
         print(json.dumps({"ok": False, "said": "hardware problem: " + "; ".join(pf["problems"])})); return 1

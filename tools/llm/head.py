@@ -47,18 +47,25 @@ def table(z):
     return P @ N + up, np.dstack([P @ x, P @ y]), up, float(np.degrees(np.arcsin(-N[2])))
 
 
-def scene(z):
-    """{"cubes": [(x, y, angle, height of the top)], "bowl": (x, y, angle, corners) or None, "up", "tilt"}, head numbers."""
-    h, q, up, tilt = table(z); hn = np.nan_to_num(h); cubes = []; bowl = None
-    n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(((hn > 3.6) & (hn < 5)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7), np.uint8)))
+def tops(hn, q, lo, hi):
+    """Flat tops of cubes between two heights: [(x, y, angle, height)], head numbers."""
+    cubes = []; n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(((hn > lo) & (hn < hi)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7), np.uint8)))
     for i in range(1, n):
         m = lab == i
         if st[i, 4] < 1500:
             continue
         top = np.median(hn[m]); m &= np.abs(hn - top) < .25; m = cv2.erode(m.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         (x, y), (a, b), t = cv2.minAreaRect(q[m].astype(np.float32))
-        if 3 < min(a, b) and max(a, b) < 5.2 and m.sum() > 1000:
-            cubes.append((float(x), float(y), float(t % 90), float(top)))
+        k = max(1, round(max(a, b) / 4.2)); w = np.radians(t if a > b else t + 90)         # cubes side by side are one blob, k long
+        if 3 < min(a, b) < 5.2 and max(a, b) < 4.6 * k + .6 and m.sum() > 1000 * k:
+            for i in range(k):
+                d = (i - (k - 1) / 2) * 3.9; cubes.append((float(x + d * np.cos(w)), float(y + d * np.sin(w)), float(t % 90), float(top)))
+    return cubes
+
+
+def scene(z):
+    """{"cubes": [(x, y, angle, height of the top)], "bowl": (x, y, angle, corners) or None, "up", "tilt"}, head numbers."""
+    h, q, up, tilt = table(z); hn = np.nan_to_num(h); cubes = tops(hn, q, 3.6, 5); bowl = None
     n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(((hn > .8) & (hn < 4.4)).astype(np.uint8), np.ones((5, 5), np.uint8)))
     for i in range(1, n):
         m = (lab == i) & (hn > 2.9) & (hn < 4.3)
@@ -75,6 +82,16 @@ def to_arm(p, c):
     joint angles say, by the same "short" everywhere on the table (P24), so in its numbers everything is that much nearer."""
     a = np.radians(c["turn"]); x = c["at"][0] + np.cos(a) * p[0] - np.sin(a) * p[1] - 3.9; y = c["at"][1] + np.sin(a) * p[0] + np.cos(a) * p[1]
     k = 1 - c["short"] / np.hypot(x, y); return float(3.9 + x * k), float(y * k)
+
+
+def towers(robot, z):
+    """Every flat 4 x 4 cm top, in the arm's numbers: (x, y, angle, height of the top)."""
+    c = json.loads((ROOT / "robots" / f"{robot}.json").read_text(encoding="utf-8"))["head_to_arm"]; h, q, up, tilt = table(z); hn = np.nan_to_num(h); out = []
+    if abs(up - c["up"]) > .7 or abs(tilt - c["tilt"]) > 1:
+        raise RuntimeError("the head was moved: match it to the arm again")
+    for n in (1, 2, 3, 4):                                 # tops at 3.9, 7.8, ..
+        out += [(*to_arm(k, c), (k[2] + c["turn"]) % 90, k[3]) for k in tops(hn, q, 3.9 * n - .35 - .1 * n, 3.9 * n + 1.1)]
+    return out
 
 
 def find(robot, z=None):

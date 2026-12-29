@@ -77,9 +77,12 @@ def outlines(im):
     return out, b
 
 
-def fit(shape, o, T, starts):
-    """Least squares of a projected shape against an outline; sides cut off by the picture's edge do not count."""
+def fit(shape, o, T, starts, hidden=None):
+    """Least squares of a projected shape against an outline; sides cut off by the picture's edge do not count,
+    nor those where another cube stands in front (hidden: a mask)."""
     p = o[np.argmax(o @ g.DIRS.T, 0)]; ok = (p[:, 0] > 5) & (p[:, 0] < 634) & (p[:, 1] > 5) & (p[:, 1] < 474)
+    if hidden is not None:
+        ok &= hidden[p[:, 1].astype(int).clip(0, 479), p[:, 0].astype(int).clip(0, 639)] == 0
     if ok.sum() < 6:
         return None, 99.
     err = lambda q: (g.support(project(shape(*q), T)) - g.support(o))[ok]; best = None
@@ -88,6 +91,30 @@ def fit(shape, o, T, starts):
         if best is None or r.cost < best.cost:
             best = r
     return best.x, float(np.sqrt(np.mean(err(best.x) ** 2)))
+
+
+HUES = {"brown": (170, 12), "yellow": (18, 35), "green": (50, 92), "blue": (98, 128), "purple": (129, 160)}
+
+
+def cubes(im, T, near):
+    """Cubes on the table in a close picture, told apart by colour, so cubes that touch are fine: [(x, y, angle, misfit px, colour)].
+    near: rough places [(x, y)], from the head camera; anything farther than 3 cm from all of them is something else."""
+    h, s, v = cv2.split(cv2.cvtColor(white(cv2.GaussianBlur(im, (5, 5), 0)), cv2.COLOR_BGR2HSV)); out = []; masks = {}
+    for name, (a, b) in HUES.items():
+        m = ((h >= a) & (h <= b) if a < b else (h >= a) | (h <= b)) & (s > 75) & (v > 35)
+        masks[name] = cv2.morphologyEx(m.astype(np.uint8) * 255, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+    for name, m in masks.items():
+        others = cv2.dilate(np.max([w for n, w in masks.items() if n != name], 0), np.ones((25, 25), np.uint8))
+        for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
+            o = cv2.convexHull(c)[:, 0].astype(float); k = cv2.contourArea(o.astype(np.float32))
+            if k < 4000 or cv2.contourArea(c) / k < .85:
+                continue
+            x, y = g.unproject_wrist(o.mean(0), M["z"] + 2, M["wrist"], T); starts = [(x, y, t) for t in (0, 30, 60)]; q, e = fit(cube, o, T, starts)
+            if q is None or e > 4:                         # partly behind another cube: leave out the sides that touch it
+                q, e = fit(cube, o, T, starts, others)
+            if q is not None and e < 15 and min(np.hypot(q[0] - p[0], q[1] - p[1]) for p in near) < 3:
+                out.append((float(q[0]), float(q[1]), float(q[2] % 90), e, name))
+    return out
 
 
 def find(im, T, in_bowl=None):
