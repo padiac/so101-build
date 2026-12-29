@@ -5,7 +5,8 @@ r"""Check a follower arm's zeros with one sweep by hand, after a motor or horn w
     python tools/bringup/sweep_calibration.py rezero PORT OLD.json JOINT DEG    motor and file, for a joint whose zero moved
 
 Only the joints that really moved are changed, so old recordings and policies stay valid. The files keep 60 counts (5.3 deg)
-clear of each stop (shrink_range.py), so a full sweep shows about 10 deg more travel. The wrist roll has no stops: not checked.
+clear of each stop (shrink_range.py), so a full sweep shows about 10 deg more travel. The wrist roll has printed
+stops too, about 336 deg apart, zero in the middle, though its range in the file is the full turn.
 """
 import json
 import sys
