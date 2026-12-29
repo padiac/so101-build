@@ -48,8 +48,10 @@
   相机按 USB 口认，别按编号：`…xhci-hcd.0-usb-0:2` = 这条手臂的手腕相机；`…xhci-hcd.1-usb-0:2` = 另一条的。
   麦轮小车的程序开机自启（`raspberrycar.service`），占着 `/dev/video0`（这条手臂的手腕相机）和 8000 端口；关不关要问主人。
   树莓派上已装好本仓库（`~/so101/repo`）和舵机库（`~/so101/venv`）。启动手臂服务：`cd ~/so101/repo; ../venv/bin/python tools/llm/arm_server.py --robot cart_arm`；
-  电脑上开隧道 `ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 pi`，控制台 `python ui.py --robot=cart_arm`（三个相机的小图和停止按钮；抓取命令锁着）。
-- **12-28 晚：小车上的手臂抓起一个方块放进框里，成了 1 次**（第 3 次才成；前两次见 ISSUES 的 P24）。用的是临时脚本，没有正式动作。
+  电脑上开隧道 `ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 pi`，控制台 `python ui.py --robot=cart_arm`（三个相机的小图、停止、“把方块拿出来”和“把方块放进碗里”两个按钮；说一句话还没接）。
+- **12-28 晚：小车上的手臂抓起一个方块放进框里，成了 1 次**（第 3 次才成；前两次见 ISSUES 的 P24）。用的是临时脚本。
+  后来换成黄色浅碗，写成正式动作 `bot take_out`、`bot put_in`（`tools/llm/cart_arm_skills.py`，在树莓派上跑，约 33 秒）：各成 1 次。
+  改了这两个文件或 `table.py`、`cart_arm.json`，要 scp 到树莓派的 `~/so101/repo`。
   Wi-Fi 丢包约 15 %，所以整套动作要在树莓派上跑，电脑只发一句命令。
 
 ## 3. 接下来

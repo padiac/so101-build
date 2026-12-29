@@ -136,6 +136,8 @@ ACTIONS = {
     "spread": ("把碗里的拨散", bot("spread")),
     "home": ("归位", bot("home")),
     "around": ("左中右各看一眼", bot("around")),
+    "put_in": ("把桌上的方块放进碗里", bot("put_in")),
+    "take_out": ("把碗里的方块拿出来", bot("take_out")),
 }
 
 
@@ -199,8 +201,8 @@ class H(BaseHTTPRequestHandler):
             ok = job.run("恢复并归位", bot("home")); return self.send(200, {"ok": ok})
         if self.path == "/run":
             kind = b.get("kind")
-            if ROBOT == "cart_arm":                        # the skills are measured for the desk: here they would hit things
-                return self.send(200, {"ok": False, "why": "小车上还不能从这里下命令：抓取动作是按原来那张桌子量的，会撞"})
+            if ROBOT == "cart_arm" and kind not in ("look", "home", "put_in", "take_out"):   # the others are measured for the desk
+                return self.send(200, {"ok": False, "why": "小车上还不会这个，现在只能用“拿出来”和“放进碗里”两个按钮"})
             if kind == "say":
                 text = (b.get("text") or "").strip()
                 if not text:
@@ -454,6 +456,7 @@ CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head
 CUBE_CARD = '<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>'
 CUBE_ACTS = """<button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>
 <button onclick="act('spread')">把碗里的拨散</button>"""
+CART_ARM_ACTS = """<button onclick="act('take_out')">把方块拿出来</button><button onclick="act('put_in')">把方块放进碗里</button>"""
 DRIVE_CARD = """<div class="card"><h2>开车（按住才走，松手就停）</h2><div class="row acts">
 <button data-hold="0,25">↶ 左转</button><button data-hold="0.1,0">↑ 前进</button><button data-hold="0,-25">↷ 右转</button>
 <span></span><button data-hold="-0.1,0">↓ 后退</button><span></span></div>
@@ -463,7 +466,7 @@ DRIVE_CARD = """<div class="card"><h2>开车（按住才走，松手就停）</h
 on_cart = ROBOT == "cart"
 for k, v in {"%COLOURS%": json.dumps(COLOURS, ensure_ascii=False), "%CAMLIST%": json.dumps(list(CAMS)),
              "%CAMS%": "".join(f'<figure class="cam"><img id="{n}" alt=""><figcaption>{z}</figcaption></figure>' for n, z in CAMS.items()),
-             "%CARD%": DRIVE_CARD if on_cart else CUBE_CARD if ROBOT == "desk" else "", "%ACTS%": CUBE_ACTS if ROBOT == "desk" else ""}.items():
+             "%CARD%": DRIVE_CARD if on_cart else CUBE_CARD if ROBOT == "desk" else "", "%ACTS%": CUBE_ACTS if ROBOT == "desk" else "" if on_cart else CART_ARM_ACTS}.items():
     PAGE = PAGE.replace(k, v)
 if on_cart:                                                # its sentences are about rooms, not cubes
     a, b = PAGE.index('<div class="row chips">'), PAGE.index(DRIVE_CARD)
