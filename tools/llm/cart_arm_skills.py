@@ -93,7 +93,28 @@ def reach(p, u, down):
     import table
     from arm_server import ik_fast                         # not ik: that one searches 3 s before it says no
     yaw = math.degrees(math.atan2(u[1], u[0])); x, y = p[0] + HOLD * u[0], p[1] + HOLD * u[1]
-    return all(ik_fast(x, y, max(table.on_table([[p[0], p[1], h]])[0][2], -3), yaw, (0, 6, 12, 20, 28))[0] is not None for h in (OVER, down))
+    return all(ik_fast(x, y, max(table.on_table([[p[0], p[1], h]])[0][2], -3), yaw, (20, 12, 28, 6, 0))[0] is not None for h in (OVER, down))   # any lean will do; upright first takes seconds where it cannot
+
+
+def level(c, u, off, top, w, up, leans=(0, 3, 6, 9, 12, 16, 20)):
+    """The owner's rule: a cube is picked up lying flat and must be let go lying flat. (degrees its bottom is off level, lean) for the best lean
+    of the hand, the same at both ends. Equal leans alone are not enough: a leaning hand that turns its wrist tilts the cube as well."""
+    import table
+    from arm_server import ik_fast, tip as pose
+    best = (99, None)
+    for lean in leans:
+        R = []
+        for p, v, o, h in ((c, u, off, GRAB), (top, w, HOLD, up)):
+            z = max(table.on_table([[p[0], p[1], h]])[0][2], -3)
+            q = ik_fast(p[0] + o * v[0], p[1] + o * v[1], z, math.degrees(math.atan2(v[1], v[0])), (lean,))[0]
+            if q is None:
+                break
+            R.append(pose([*q[:5], 20])[:3, :3])
+        if len(R) == 2:
+            best = min(best, (math.degrees(math.acos(min((R[1] @ R[0].T)[2, 2], 1))), lean))
+        if best[0] < 1:
+            break
+    return best
 
 
 def head_look(robot):
@@ -199,11 +220,12 @@ def stack(log):
             u = unit(y); roll = (y - math.degrees(math.atan2(c[1], c[0] - 3.9)) - 178 + 180) % 360 - 180
             turn = (top[2] - y + 45) % 90 - 45; w = unit(y + turn)
             if -150 < roll < 50 and reach(top, w, up_to(i, .3)) and reach(top, w, up_to(i, LIFT + .7)) and reach(c, u, up_to(i, LIFT + .7)) and reach(c, u, GRAB):
-                ways.append((min(clear(c, u, others), 1.5) - abs(turn) / 200, y))
-        room, yaw = max(ways, default=(0, 0))
-        if room < .2:
-            raise Stop(f"cube {i}: no way to grab it without touching another, or out of reach")
-        u = unit(yaw)
+                off, lean = level(c, u, HOLD + GAP, top, w, up_to(i, .3)); room = clear(c, u, others)
+                if room > .2 and off < 5:
+                    ways.append((min(room, 1.5) - abs(turn) / 200 - off / 5, y, lean, off))
+        if not ways:
+            raise Stop(f"cube {i}: no way to grab it and set it down flat without touching another, or out of reach")
+        _, yaw, lean, off = max(ways); u = unit(yaw)
 
         def tip(p, off, u, yaw, up, speed, more="", must=True):
             x, y = p[0] + off * u[0], p[1] + off * u[1]; z = table.on_table([[p[0], p[1], up]])[0][2]
@@ -211,7 +233,7 @@ def stack(log):
         tip(c, HOLD + GAP, u, yaw, max(9.6, up_to(i - 1, 5)) if i > 1 else 9.6, 60, "trims=2")
         if i > 1:
             tip(c, HOLD + GAP, u, yaw, 9.6, 50, "trims=1")
-        got = see(f"{i}_above", near=[o[:2] for o in cs]); log["steps"].append({"head": c, "near": got})
+        got = see(f"{i}_above", near=[o[:2] for o in cs]); log["steps"].append({"head": c, "near": got, "lean": lean, "off_level": round(off, 1)})
         me = min(got, key=lambda g: gap(g, c), default=None)
         if not me or gap(me, c) > 2:
             raise Stop(f"cube {i} is not where the head camera put it")
@@ -222,15 +244,17 @@ def stack(log):
         turn = (me[2] - yaw + 45) % 90 - 45; yaw += turn if abs(turn) < 12 else 0; u = unit(yaw)
         if gap(me, c) > .7:
             tip(me, HOLD + GAP, u, yaw, 7, 40, "trims=0 keep=1")
-        tip(me, HOLD + GAP, u, yaw, GRAB, 20, "trims=1 keep=1"); g = cmd("grip soft=3"); log["steps"][-1]["grip"] = g["gripper"], g.get("load")
+        tip(me, HOLD + GAP, u, yaw, GRAB, 20, f"trims=1 keep=1 lean={lean}"); g = cmd("grip soft=3"); log["steps"][-1]["grip"] = g["gripper"], g.get("load")
         low = min(max(g["tip_cm"][2] - max(table.on_table([[me[0], me[1], GRAB]])[0][2], -3), 0), .7)    # the hand stops short going down: held that much lower
         tip(me, HOLD + GAP, u, yaw, up_to(i, LIFT + low), 40, "trims=1")
         if send("state")["gripper"] < 11:
             raise Stop(f"cube {i}: the fingers closed on nothing")
         yaw += (top[2] - yaw + 45) % 90 - 45; u = unit(yaw)
-        tip(top, HOLD, u, yaw, up_to(i, LIFT + low), 40, "trims=2"); r = tip(top, HOLD, u, yaw, up_to(i, .3), 15, "trims=2 keep=1", False)
+        tip(top, HOLD, u, yaw, up_to(i, LIFT + low), 40, "trims=2"); r = tip(top, HOLD, u, yaw, up_to(i, .3), 15, f"trims=2 keep=1 lean={lean}", False)
+        if r["result"] != "ok":                            # it holds the cube: better a little tilted than standing there
+            log["steps"][-1]["lean"] = "other"; r = tip(top, HOLD, u, yaw, up_to(i, .3), 15, "trims=2 keep=1", False)
         (PICS / f"{i}_put.jpg").write_bytes(frame("wrist")); log["steps"][-1]["put"] = r["tip_cm"]
-        cmd(f"grip pos={OPEN}"); tip(top, HOLD + .4, u, yaw, up_to(i, .3), 15, "trims=0 keep=1", False); tip(top, HOLD + .4, u, yaw, up_to(i, 4), 40, "trims=0", False)
+        cmd(f"grip pos={OPEN}"); tip(top, HOLD + .4, u, yaw, up_to(i, .3), 15, f"trims=0 keep=1 lean={lean}", False); tip(top, HOLD + .4, u, yaw, up_to(i, 4), 40, "trims=0", False)
     send("home"); seen = [c for c in head.towers(robot, head.snap(robot)) if gap(c, base) < 2.5]; log["end"] = seen
     if not seen or abs(max(c[3] for c in seen) - n * H) > 1.2:
         raise Stop(f"it is not {n} high: the head camera sees the top at {[round(c[3], 1) for c in seen]} cm")

@@ -19,6 +19,8 @@ gripper, cubes put against the bowl's rim, and a demo on an untested code path).
      while the arm is over the bowl: find the next cube while placing this one). Never stop the arm just to look.
   7. Do not fly the wrist camera close to a cube just to look at it. The top camera sees everything; the wrist
      camera only uses what it sees on the way down to grab.
+  8. A cube is picked up lying flat, so let it go lying flat: same tilt of the hand at both ends, not put on askew (2026-12-29).
+  9. Of cubes that touch, take an outer one by two free parallel sides, never the one squeezed in between.
   Before adding any step to a skill, it must show from the attempts database that it pays for its time.
 - **An independent reviewer judges the work, not you.** `python tools\llm\review.py` (rules: `tools/llm/reviewer.md`) runs
   daily: what did the time buy the owner, what should stop. It, not you, closes findings. You only
