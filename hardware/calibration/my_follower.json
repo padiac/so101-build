@@ -9,7 +9,7 @@
     "shoulder_lift": {
         "id": 2,
         "drive_mode": 0,
-        "homing_offset": -1664,
+        "homing_offset": -1754,
         "range_min": 901,
         "range_max": 3172
     },
