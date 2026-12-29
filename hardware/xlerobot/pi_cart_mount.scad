@@ -7,8 +7,10 @@ part = "plate";                    // "plate" (turned face down for printing), "
 clip = "";
 
 // joint, measured on the box
-wall_t = 6; shelf = 20;            // the clip's arm wraps this much wall, its lip sits right below
-win_h = 20.2; win_w = 55.2;        // lip 19.8 x 54.8 x 5. The box has a blind pocket; open right through needs no support
+wall_t = 6;           // the clip's arm wraps this much wall, its lip sits right below
+win_w = 55;                        // lip and pocket are the same hexagon, point up: the plate hangs on its two slopes and centres itself
+win = [[-27.5,-40],[27.5,-40],[27.5,-30],[7.5,-20],[-7.5,-20],[-27.5,-30]];   // the box's pocket (lip 0.1 smaller all round)
+win_play = .1;                     // extra, for the squashed first layer. The box has a blind pocket; open right through needs no support
 bar = 2.5; bar_y = 30; bar_h = 6;  // the bar that sits under the rolled rim; left and right of the window
 // Raspberry Pi in its metal case. The case's own four screws hold it: they come from behind, through this plate, into the
 // case. Heads sink in, as on openscad-models/l298n_to_pi_adapter: only 1.5 mm of screw is lost.
@@ -25,7 +27,7 @@ module rr(x0, y0, x1, y1, t, r) translate([x0,y0,0]) linear_extrude(t) offset(r)
 module plate() {                                         // back at z = 0, front at z = wall_t
   difference() {
     rr(-w/2, -h, w/2, 0, wall_t, r);
-    translate([-win_w/2, -shelf-win_h, -1]) cube([win_w, win_h, wall_t+2]);
+    translate([0,0,-1]) linear_extrude(wall_t+2) offset(delta=win_play) polygon(win);
     translate([-w/2-1,0,0]) rotate([90,0,90]) linear_extrude(w+2) polygon([[-2.6,wall_t+.01],[.01,wall_t-2.6],[1,wall_t-2.6],[1,wall_t+1],[-2.6,wall_t+1]]);   // room for the clip's inner corner
     for (p = holes) translate([pi0.x+p.x, pi0.y+p.y, 0]) { translate([0,0,-1]) cylinder(d=screw, h=20); translate([0,0,-1]) cylinder(d=head_d, h=wall_t-floor_h+1); }
     for (x = [10, 25.5, 41, 67]) translate([pi0.x+x, pi0.y+10, -1]) rr(0, 0, 11, 36, 20, 3);                // air, and cable ties
