@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -65,13 +66,13 @@ def unit(yaw):
     return math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
 
 
-def yaw_for(c, b):
-    """Jaw direction along the cube's sides that the wrist can turn to, with the most room for the fingers."""
+def yaw_for(c, b, to, down):
+    """Jaw direction along the cube's sides that the wrist can turn to, here and where the cube goes, with the most room for the fingers."""
     import table
     good = []
     for y in (c[2] + 90 * k for k in range(-2, 4)):
         u = unit(y); v = (-u[0], -u[1]); roll = (y - math.degrees(math.atan2(c[1], c[0] - 3.9)) - 178 + 180) % 360 - 180
-        if not -150 < roll < 50:
+        if not -150 < roll < 50 or not reach(to, u, down):
             continue
         if c[4]:                                           # in the bowl: both fingers go down between cube and side
             good.append((min(table.room(c, u, b), table.room(c, v, b) - 1.5), y))
@@ -79,27 +80,58 @@ def yaw_for(c, b):
             good.append((min(math.dist((c[0] - 6 * u[0], c[1] - 6 * u[1]), b[:2]) - 7, 5) - abs(roll + 25) / 100, y))
     best = max(good, default=(0, 0))
     if best[0] < (3.6 if c[4] else 1):
-        raise Stop("no room for the fingers: the cube is too close to the side of the bowl")
+        raise Stop("no way to turn the hand: too little room for the fingers, or it cannot put the cube down at the other end")
     return best[1]
 
 
-def carry(log, want_in):
-    """Look, pick up the cube, let it go in the bowl or on the free table beside it."""
+def reach(p, u, down):
+    """Can a held cube be carried over p and let down there?"""
     import table
-    place = table.use(send("state")["robot"]); free = place["free"]
-    cmd("joints shoulder_lift=-60 elbow_flex=60 wrist_flex=80 speed=50"); cmd(f"grip pos={OPEN}"); cmd(f"tip {LOOK.format(*place["look_in" if want_in else "look_out"])} speed=70 trims=0")
-    s = see("1_look"); c, b = s["cube"], s["bowl"]; log["look"] = s
+    from arm_server import ik_fast                         # not ik: that one searches 3 s before it says no
+    yaw = math.degrees(math.atan2(u[1], u[0])); x, y = p[0] + HOLD * u[0], p[1] + HOLD * u[1]
+    return all(ik_fast(x, y, max(table.on_table([[p[0], p[1], h]])[0][2], -3), yaw, (0, 6, 12, 20, 28))[0] is not None for h in (OVER, down))
+
+
+def head_look(robot):
+    """Take the head camera's picture now; the answer comes from a thread, while the arm already lifts its hand: call .result().
+    Where cube and bowl stand, or None: then the wrist camera has the first look."""
+    import head
+    z = head.snap(robot)
+
+    def work():
+        try:
+            s = head.find(robot, z)
+        except (KeyError, RuntimeError) as x:              # not matched to this arm, or the head was turned
+            print("head camera:", x, file=sys.stderr); return None
+        return s if s["cube"] and s["bowl"] else None
+    return ThreadPoolExecutor(1).submit(work)
+
+
+def carry(log, want_in, first=None, free=None):
+    """Look, pick up the cube, let it go in the bowl or on the free table beside it.
+    first: where they stand, from head_look(); without it the arm flies over for a first look with the wrist camera.
+    free: put it down there instead, wherever it is now."""
+    import table
+    place = table.use(send("state")["robot"]); move = free is not None; free = free if move else place["free"]
+    if 10 < send("state")["gripper"] < 25.5:               # opening it would drop the cube wherever the arm is (2026-12-29: off the table)
+        raise Stop("there is still something in the hand: take it out first")
+    cmd("joints shoulder_lift=-60 elbow_flex=60 wrist_flex=80 speed=50"); cmd(f"grip pos={OPEN}");
+    first = first and first.result(); log["by_head"] = bool(first)
+    if not first:
+        cmd(f"tip {LOOK.format(*place["look_in" if want_in else "look_out"])} speed=70 trims=0"); first = see("1_look")
+    s = first; c, b = s["cube"], s["bowl"]; log["look"] = s
     if not c or not b:
         raise Stop("not seen on the table: " + " and ".join(n for n in ("cube", "bowl") if not s[n]))
-    if c[4] == want_in:
+    if c[4] == want_in and not move:
         raise Stop("the cube is already " + ("in the bowl" if want_in else "on the table"))
     if math.hypot(c[0], c[1]) > 33.5 or c[0] < 17:
         raise Stop(f"the cube is out of reach (x {c[0]:.0f}, y {c[1]:.0f} cm)")
-    yaw = yaw_for(c, b); u = unit(yaw); floor = table.M["bowl"]["floor"] if c[4] else 0; log["yaw"] = yaw
     r = math.hypot(b[0], b[1]); near = (b[0] * (1 - 1.5 / r), b[1] * (1 - 1.5 / r))       # the middle is at the edge of the reach
     to, down = (near, DROP) if want_in else (free, GRAB + .3)
     if not want_in and math.dist(free, b[:2]) < 12:
         raise Stop("the bowl stands where the cube is to be put down")
+
+    yaw = yaw_for(c, b, to, down); u = unit(yaw); floor = table.M["bowl"]["floor"] if c[4] else 0; log["yaw"] = yaw
 
     def tip(p, off, up, speed, more="", must=True):
         x, y = p[0] + off * u[0], p[1] + off * u[1]; z = table.on_table([[p[0], p[1], up]])[0][2]
@@ -131,7 +163,7 @@ def here(name):
     for p in PICS.glob("*.jpg"):
         p.unlink()
     try:
-        ok, said = True, carry(log, name == "put_in")
+        ok, said = True, carry(log, name == "put_in", head_look(send("state")["robot"]))
     except Stop as x:
         ok, said = False, str(x)
     if not send("state").get("frozen"):
