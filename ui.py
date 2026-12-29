@@ -156,7 +156,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, PAGE, "text/html; charset=utf-8")
         if self.path.startswith("/frame/"):
             try:
-                data = urllib.request.urlopen(ARM + self.path.split("?")[0], timeout=3).read()
+                data = urllib.request.urlopen(ARM + self.path.split("?")[0] + "?small", timeout=3).read()
                 return self.send(200, data, "image/jpeg")
             except Exception:
                 return self.send(404, b"", "image/jpeg")
@@ -421,7 +421,8 @@ function tick(){fetch('/status').then(r=>r.json()).then(s=>{
  const L=document.getElementById('log');const atEnd=L.scrollTop+L.clientHeight>=L.scrollHeight-20;
  L.textContent=s.lines.length?s.lines.join('\\n'):'（还没有任务）';if(atEnd)L.scrollTop=L.scrollHeight;
 }).catch(()=>{document.getElementById('state').textContent='页面后台没响应'})}
-function cams(){%CAMLIST%.forEach(n=>{const i=new Image();i.onload=()=>document.getElementById(n).src=i.src;i.src='/frame/'+n+'?'+Date.now()})}
+const fetching={};
+function cams(){if(document.hidden)return;%CAMLIST%.forEach(n=>{if(fetching[n])return;fetching[n]=1;const i=new Image();i.onerror=()=>fetching[n]=0;i.onload=()=>{fetching[n]=0;document.getElementById(n).src=i.src};i.src='/frame/'+n+'?'+Date.now()})}
 const pc=(k,n,lo,hi)=>n?`${k}/${n}（${Math.round(100*k/n)}%，区间 ${Math.round(100*lo)}–${Math.round(100*hi)}%）`:'还没有';
 const tile=(lab,k,n,lo,hi)=>{const p=n?Math.round(100*k/n):0;return `<div class="tile" title="${lab}：${pc(k,n,lo,hi)}"><div class="tl">${lab}</div>`+
  (n?`<div class="tv">${p}<small>%</small></div><div class="ts">${k}/${n} · 区间 ${Math.round(100*lo)}–${Math.round(100*hi)}%</div>`:`<div class="tv none">还没有</div><div class="ts">&nbsp;</div>`)+
@@ -449,7 +450,7 @@ function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
 setInterval(tick,1000);setInterval(cams,500);setInterval(brd,5000);tick();cams();brd();
 </script></body></html>"""
 CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head": "头部相机", "left_wrist": "左手腕", "right_wrist": "右手腕"},
-        "cart_arm": {"head": "头部相机", "wrist": "手腕相机"}}[ROBOT]
+        "cart_arm": {"head": "头部相机", "wrist": "手腕相机（在用的手臂）", "other_wrist": "手腕相机（还没接电机的手臂）"}}[ROBOT]
 CUBE_CARD = '<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>'
 CUBE_ACTS = """<button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>
 <button onclick="act('spread')">把碗里的拨散</button>"""

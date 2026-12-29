@@ -26,7 +26,7 @@ What a robot consists of is in robots/<name>.json, how to open it in devices/.
     POST /grip  {soft: 3}            close until contact, then hold 3 units tighter
     POST /grip  {soft: 3, to: -6}    the same for thin things: go on past 0 until the fingers touch
     GET  /effort                     gripper load (%) and alarm byte
-    GET  /frame/top, /frame/wrist    the newest camera frame as JPEG (for the web page, ui.py)
+    GET  /frame/top, /frame/wrist    the newest camera frame as JPEG; ?small = 640 wide, for the web page (ui.py)
     POST /joints {shoulder_pan:..}   named joints, degrees
     POST /home                       fold up, then go to the rest pose
     POST /stop, /resume, /quit       freeze with torque on / clear / park and exit
@@ -582,7 +582,10 @@ def main():
         def do(self):
             if self.path.startswith("/frame/"):           # a live JPEG for the web page
                 c = cams.get(self.path.split("/")[2].split("?")[0])
-                ok, buf = cv2.imencode(".jpg", c.f) if c is not None and c.f is not None else (False, None)
+                f = c.f if c is not None else None; q = 95
+                if f is not None and "?small" in self.path:   # for people to watch over Wi-Fi; the skills take the full picture
+                    f = cv2.resize(f, (640, f.shape[0] * 640 // f.shape[1]), interpolation=cv2.INTER_AREA); q = 70
+                ok, buf = cv2.imencode(".jpg", f, [cv2.IMWRITE_JPEG_QUALITY, q]) if f is not None else (False, None)
                 body = buf.tobytes() if ok else b""
                 self.send_response(200 if ok else 404); self.send_header("Content-Type", "image/jpeg")
                 self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body))); self.end_headers()

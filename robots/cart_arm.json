@@ -1,9 +1,10 @@
 {
-  "about": "The cart while only the old arm is wired (2026-12-28): that arm, its wrist camera and the head camera, all on the Raspberry Pi. Head turned by hand, second arm and wheels not connected.",
+  "about": "The cart while only the old arm is wired (2026-12-28): that arm, its wrist camera and the head camera, all on the Raspberry Pi. Head turned by hand, second arm and wheels not connected (its wrist camera is: other_wrist).",
   "boards": {"arm": {"serial": "5B3E090575", "port": null}},
   "arms": {"arm": {"calibration": "my_follower", "gripper_shut": -6.0}},
   "floor_cm": -3.1,
   "CHECK": "floor_cm: lowest tip height allowed, in the arm's own frame. The white table is somewhere between -1.3 and -3.9 (14 wrist pictures of one cube, 2026-12-28); a cube was gripped with the tip at -0.6. Another table or another cart height: 6 again, and measure",
   "cameras": {"head": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:1:1.4-video-index0",
-              "wrist": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:2:1.0-video-index0"}
+              "wrist": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:2:1.0-video-index0",
+              "other_wrist": "/dev/v4l/by-path/platform-xhci-hcd.1-usb-0:2:1.0-video-index0"}
 }
