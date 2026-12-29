@@ -594,6 +594,8 @@ def cool_down(label=""):
 def main():
     if cart_skills.mine():                                 # the server runs the cart, not the arm on the desk
         return cart_skills.main(sys.argv[1:] or ["look"])
+    if cart_skills.robot() == "cart_arm":         # table height and top camera here are the desk's: it would hit things
+        print(json.dumps({"ok": False, "said": "the desk skills are not calibrated for the arm on the cart"})); return 1
     if LOCK.exists() and time.time() - LOCK.stat().st_mtime < 600:
         print(json.dumps({"ok": False, "said": "another command is running"})); return 1
     LOCK.write_text(json.dumps({"pid": os.getpid(), "cmd": " ".join(sys.argv[1:]) or "look", "t": time.time()}))   # read by the panel

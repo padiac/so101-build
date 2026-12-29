@@ -21,7 +21,7 @@ TICKS = 4096
 
 def make_cart(c, fake=False):
     import lerobot_patch
-    lerobot_patch.apply(verbose=False)
+    lerobot_patch.apply(verbose=False, recording=False)
     from lerobot.motors import Motor, MotorCalibration
     from lerobot.motors.feetech import FeetechMotorsBus
     from lerobot.utils.constants import HF_LEROBOT_CALIBRATION, ROBOTS

@@ -37,7 +37,7 @@ LeRobot 健壮性补丁。
 DEFAULT_RETRY = 5
 
 
-def apply(num_retry: int = DEFAULT_RETRY, verbose: bool = True) -> None:
+def apply(num_retry: int = DEFAULT_RETRY, verbose: bool = True, recording: bool = True) -> None:
     from lerobot.motors.feetech.feetech import FeetechMotorsBus
 
     if getattr(FeetechMotorsBus, "_retry_patched", False):
@@ -63,7 +63,8 @@ def apply(num_retry: int = DEFAULT_RETRY, verbose: bool = True) -> None:
     if verbose:
         print("[lerobot_patch] enable_torque / disable_torque num_retry -> {}".format(num_retry))
 
-    apply_exit_early_guard(verbose=verbose)
+    if recording:                                          # needs lerobot[dataset]; the Raspberry Pi only drives motors
+        apply_exit_early_guard(verbose=verbose)
 
 
 def apply_exit_early_guard(verbose: bool = True) -> None:

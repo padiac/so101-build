@@ -194,9 +194,13 @@ class H(BaseHTTPRequestHandler):
                 arm("/resume")
             except Exception:
                 pass
+            if ROBOT == "cart_arm":
+                threading.Thread(target=lambda: arm("/home", timeout=60), daemon=True).start(); return self.send(200, {"ok": True})
             ok = job.run("恢复并归位", bot("home")); return self.send(200, {"ok": ok})
         if self.path == "/run":
             kind = b.get("kind")
+            if ROBOT == "cart_arm":                        # the skills are measured for the desk: here they would hit things
+                return self.send(200, {"ok": False, "why": "小车上还不能从这里下命令：抓取动作是按原来那张桌子量的，会撞"})
             if kind == "say":
                 text = (b.get("text") or "").strip()
                 if not text:
@@ -444,7 +448,8 @@ function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
 }).catch(()=>{})}
 setInterval(tick,1000);setInterval(cams,500);setInterval(brd,5000);tick();cams();brd();
 </script></body></html>"""
-CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head": "头部相机", "left_wrist": "左手腕", "right_wrist": "右手腕"}}[ROBOT]
+CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head": "头部相机", "left_wrist": "左手腕", "right_wrist": "右手腕"},
+        "cart_arm": {"head": "头部相机", "wrist": "手腕相机"}}[ROBOT]
 CUBE_CARD = '<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>'
 CUBE_ACTS = """<button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>
 <button onclick="act('spread')">把碗里的拨散</button>"""
@@ -457,7 +462,7 @@ DRIVE_CARD = """<div class="card"><h2>开车（按住才走，松手就停）</h
 on_cart = ROBOT == "cart"
 for k, v in {"%COLOURS%": json.dumps(COLOURS, ensure_ascii=False), "%CAMLIST%": json.dumps(list(CAMS)),
              "%CAMS%": "".join(f'<figure class="cam"><img id="{n}" alt=""><figcaption>{z}</figcaption></figure>' for n, z in CAMS.items()),
-             "%CARD%": DRIVE_CARD if on_cart else CUBE_CARD, "%ACTS%": "" if on_cart else CUBE_ACTS}.items():
+             "%CARD%": DRIVE_CARD if on_cart else CUBE_CARD if ROBOT == "desk" else "", "%ACTS%": CUBE_ACTS if ROBOT == "desk" else ""}.items():
     PAGE = PAGE.replace(k, v)
 if on_cart:                                                # its sentences are about rooms, not cubes
     a, b = PAGE.index('<div class="row chips">'), PAGE.index(DRIVE_CARD)

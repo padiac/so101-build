@@ -11,7 +11,7 @@ def wrong_arm(bus, calibration, names=JOINTS):
 
 def open_desk(name, c, fake=False, port=None):
     import lerobot_patch
-    lerobot_patch.apply(verbose=False)
+    lerobot_patch.apply(verbose=False, recording=False)
     from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
     (arm, a), = c["arms"].items()
     port = "FAKE" if fake else port or find_port(c["boards"][arm])

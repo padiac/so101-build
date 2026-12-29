@@ -46,6 +46,13 @@ def mine():
         return False
 
 
+def robot():
+    try:
+        return send("state").get("robot")
+    except OSError:
+        return None
+
+
 def frame():
     b = urllib.request.urlopen(f"{URL}/frame/head", timeout=5).read()
     return cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_COLOR)

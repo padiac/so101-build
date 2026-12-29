@@ -7,6 +7,7 @@ process turns them into joint motion and refuses what would hurt the arm.
 
     .venv-win\Scripts\python.exe tools\llm\arm_server.py --top 2 --wrist 1     the arm on the desk
     .venv-win\Scripts\python.exe tools\llm\arm_server.py --robot cart          two arms, head, wheels
+    .venv-win\Scripts\python.exe tools\llm\arm_server.py --robot cart_arm      on the cart's Pi: the old arm only
     ... --fake     simulated motors and pictures: try the console or a skill without a robot
 
 What a robot consists of is in robots/<name>.json, how to open it in devices/.
@@ -53,7 +54,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "kinematics")]
 from so101_kinematics import RobotKinematics  # noqa: E402
 from cart_motion import CartMotion  # noqa: E402
-from devices import open_robot  # noqa: E402
+from devices import config, open_robot  # noqa: E402
 from devices.cameras import DepthCam, FakeCam  # noqa: E402
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
@@ -174,15 +175,19 @@ class Cam(threading.Thread):
     """Keeps the newest frame. The wrist camera's stream sometimes drops when the
     wrist turns; the device stays listed, so reopening it is enough."""
 
-    def __init__(self, i, intact=lambda f: True):
-        super().__init__(daemon=True)
+    def __init__(self, i, intact=lambda f: True, size=(640, 480)):
+        super().__init__(daemon=True); self.size = size
         self.i, self.f, self.t, self.drops, self.seen, self.good = i, None, 0.0, 0, 0, 0
         self.raw, self.traw = None, 0.0
         self.intact = intact
         self.open(); self.start()
 
     def open(self):
-        self.c = cv2.VideoCapture(self.i, cv2.CAP_MSMF); self.c.set(3, 640); self.c.set(4, 480)
+        if isinstance(self.i, str):                         # Linux: a path under /dev/v4l/by-path, the same after replugging
+            self.c = cv2.VideoCapture(os.path.realpath(self.i), cv2.CAP_V4L2); self.c.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        else:
+            self.c = cv2.VideoCapture(self.i, cv2.CAP_MSMF)
+        self.c.set(3, self.size[0]); self.c.set(4, self.size[1])
 
     def run(self):
         bad = 0
@@ -440,8 +445,10 @@ def main():
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     parts = open_robot(a.robot, a.fake, a.port)
+    global FLOOR
+    FLOOR = config(a.robot).get("floor_cm", FLOOR)          # the desk's, unless the robot stands at another height
     index = {**parts.cameras, **({"top": a.top, "wrist": a.wrist} if a.robot == "desk" else {})}
-    cams = {n: FakeCam(n) if a.fake else DepthCam() if i == "orbbec" else Cam(i, finger_visible if "wrist" in n else lambda f: True)
+    cams = {n: FakeCam(n) if a.fake else DepthCam() if i == "orbbec" else Cam(i, finger_visible if "wrist" in n else lambda f: True, (1280, 720) if n == "head" else (640, 480))
             for n, i in index.items() if i is not None or a.fake}
     arms = {n: Arm(p) for n, p in parts.arms.items()}
     cart = CartMotion(parts.head, parts.base, STOPFILE) if parts.base else None
