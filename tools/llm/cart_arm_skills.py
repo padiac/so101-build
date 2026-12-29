@@ -1,7 +1,8 @@
-r"""Skills of the one arm on the cart, one command each. tool.py passes every command here when the arm server runs cart_arm.
+r"""Skills of one arm on the cart, one command each. tool.py passes every command here when the arm server runs cart_arm
+(the old arm) or cart_arm_2 (the second one). Where each looks and puts a cube down: "skill" in robots/<name>.json.
 
     bot look      photo of the head camera: figures/llm/head.jpg
-    bot take_out  pick the cube out of the bowl and put it on the table to the left
+    bot take_out  pick the cube out of the bowl and put it on the free table beside it
     bot put_in    pick up the cube on the table and put it into the bowl
     bot home      fold the arm
 
@@ -22,9 +23,8 @@ from arm import send  # noqa: E402
 
 OUT = HERE.parents[1] / "figures" / "llm"
 PICS = OUT / "cart_arm"
-LOOK = "x=22 y={} z=17 yaw=90 lean=28"      # y -4: the bowl in the middle of the picture; y 0: the bowl and the table to the left
-#                                            of it (a cube at the picture's edge came out 2 cm off, 2026-12-28)
-FREE = (26., 4.)                           # where a cube is put down on the table
+LOOK = "x={} y={} z=17 yaw=90 lean=28"      # look_out: the bowl in the middle of the picture; look_in: the bowl and the free table
+#                                            beside it (a cube at the picture's edge came out 2 cm off, 2026-12-28)
 OPEN, HOLD, GAP = 31, 1.98, .4             # gripper; cube centre to fixed finger when held; room beside the finger going down
 GRAB, OVER, DROP = 2.7, 11.0, 5.0         # fingertip height above the table, cm: gripping, carrying, letting go
 
@@ -52,7 +52,13 @@ def see(name, in_bowl=None):
     from so101_kinematics import RobotKinematics
     time.sleep(.3); q = list(send("state")["joints"].values())[:5]; jpg = frame("wrist")
     (PICS / f"{name}.jpg").write_bytes(jpg)
-    return table.find(cv2.imdecode(np.frombuffer(jpg, np.uint8), 1), RobotKinematics().forward_kinematics(np.array(q)), in_bowl)
+    # the first look is from high up with the hand leaning 28 degrees: there the angles are off a little and the cube came
+    # out 2.5 cm away (2026-12-29), so that one posture may have its own camera numbers
+    T = RobotKinematics().forward_kinematics(np.array(q)); cam = table.M["wrist"]; table.M["wrist"] = table.M.get("wrist_look", cam) if name == "1_look" else cam
+    try:
+        return table.find(cv2.imdecode(np.frombuffer(jpg, np.uint8), 1), T, in_bowl)
+    finally:
+        table.M["wrist"] = cam
 
 
 def unit(yaw):
@@ -78,9 +84,10 @@ def yaw_for(c, b):
 
 
 def carry(log, want_in):
-    """Look, pick up the cube, let it go in the bowl or on the free table to the left of it."""
+    """Look, pick up the cube, let it go in the bowl or on the free table beside it."""
     import table
-    cmd("joints shoulder_lift=-60 elbow_flex=60 wrist_flex=80 speed=50"); cmd(f"grip pos={OPEN}"); cmd(f"tip {LOOK.format(0 if want_in else -4)} speed=70 trims=0")
+    place = table.use(send("state")["robot"]); free = place["free"]
+    cmd("joints shoulder_lift=-60 elbow_flex=60 wrist_flex=80 speed=50"); cmd(f"grip pos={OPEN}"); cmd(f"tip {LOOK.format(*place["look_in" if want_in else "look_out"])} speed=70 trims=0")
     s = see("1_look"); c, b = s["cube"], s["bowl"]; log["look"] = s
     if not c or not b:
         raise Stop("not seen on the table: " + " and ".join(n for n in ("cube", "bowl") if not s[n]))
@@ -90,9 +97,9 @@ def carry(log, want_in):
         raise Stop(f"the cube is out of reach (x {c[0]:.0f}, y {c[1]:.0f} cm)")
     yaw = yaw_for(c, b); u = unit(yaw); floor = table.M["bowl"]["floor"] if c[4] else 0; log["yaw"] = yaw
     r = math.hypot(b[0], b[1]); near = (b[0] * (1 - 1.5 / r), b[1] * (1 - 1.5 / r))       # the middle is at the edge of the reach
-    to, down = (near, DROP) if want_in else (FREE, GRAB + .3)
-    if not want_in and math.dist(FREE, b[:2]) < 12:
-        raise Stop("no free table to the left of the bowl")
+    to, down = (near, DROP) if want_in else (free, GRAB + .3)
+    if not want_in and math.dist(free, b[:2]) < 12:
+        raise Stop("the bowl stands where the cube is to be put down")
 
     def tip(p, off, up, speed, more="", must=True):
         x, y = p[0] + off * u[0], p[1] + off * u[1]; z = table.on_table([[p[0], p[1], up]])[0][2]
@@ -102,8 +109,8 @@ def carry(log, want_in):
     off = math.dist(d[:2], c[:2]) if d else 0
     if d and off < 2.5:
         c = d; turn = (d[2] - yaw + 45) % 90 - 45; yaw += turn if abs(turn) < 12 else 0; u = unit(yaw)
-    elif d:
-        raise Stop(f"two pictures disagree about the cube by {off:.1f} cm")
+    else:                                                  # never go down on the first picture alone (2026-12-29: 4 cm off)
+        raise Stop(f"two pictures disagree about the cube by {off:.1f} cm" if d else "the cube is not where the first picture put it")
     if off > .7:                                           # over the right place first, or the finger lands on the cube
         tip(c, HOLD + GAP, 7, 40, "trims=0 keep=1")
     tip(c, HOLD + GAP, GRAB + floor, 20, "trims=1 keep=1"); g = cmd("grip soft=3"); log["grip"] = g["gripper"], g.get("load")

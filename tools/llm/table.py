@@ -1,6 +1,6 @@
 """Where the cube and the bowl stand, from one picture of the wrist camera of the arm on the cart.
 
-The numbers in robots/cart_arm.json ("table") come from 14 wrist pictures of one cube (P24): the camera's place on the
+The numbers in robots/cart_arm*.json ("table") come from 14 wrist pictures of one cube (P24): the camera's place on the
 gripper, the table's height and tilt in the arm's frame, the bowl's size. They hold for this table and this cart
 height; where the cart stands along the table does not matter.
 """
@@ -13,7 +13,13 @@ from scipy.optimize import least_squares
 
 import camgeom as g
 
-M = json.loads((Path(__file__).resolve().parents[2] / "robots" / "cart_arm.json").read_text(encoding="utf-8")).get("table")
+M = {}
+
+
+def use(robot):
+    """Take the table as measured from this arm: robots/<robot>.json. Returns that arm's places ("skill")."""
+    c = json.loads((Path(__file__).resolve().parents[2] / "robots" / f"{robot}.json").read_text(encoding="utf-8"))
+    M.clear(); M.update(c["table"]); return c["skill"]
 
 
 def on_table(p):
@@ -27,10 +33,11 @@ def cube(x, y, th, up=0.):
 
 
 def bowl(x, y, th):
-    """The shallow yellow bowl, a box in effect: x, y of its middle, th the direction of its long side."""
-    b = M["bowl"]; c, s = np.cos(np.radians(th)), np.sin(np.radians(th))
-    p = np.array([[i * b["long"] / 2, j * b["wide"] / 2] for i in (-1, 1) for j in (-1, 1)]) @ [[c, s], [-s, c]] + [x, y]
-    return on_table(np.c_[p, np.full(4, b["rim_h"])])
+    """The rim of the shallow yellow bowl, a box with round corners: x, y of its middle, th the direction of its long side."""
+    b = M["bowl"]; r = b["corner"]; c, s = np.cos(np.radians(th)), np.sin(np.radians(th)); a = np.radians(np.arange(0, 360, 15))
+    p = np.array([[i * (b["long"] / 2 - r), j * (b["wide"] / 2 - r)] for i in (-1, 1) for j in (-1, 1)])
+    p = (p[:, None] + r * np.c_[np.cos(a), np.sin(a)]).reshape(-1, 2) @ [[c, s], [-s, c]] + [x, y]
+    return on_table(np.c_[p, np.full(len(p), b["rim_h"])])
 
 
 def room(p, d, b):
@@ -47,9 +54,18 @@ def project(P, T):
     return u * (1 + w["k1"] * r2) * w["f"] + (320, 240)
 
 
+def white(im):
+    """Make the white table white. Close over the yellow bowl the camera's own white balance turns everything blue:
+    the brown cube came out pink, a black part blue, and the part was taken for the cube (2026-12-29)."""
+    p = im.reshape(-1, 3).astype(np.float32); lo, hi = p.min(1), p.max(1); t = p[(hi > 150) & (hi < 250) & (hi - lo < .33 * hi) & (p[:, 0] > .85 * p[:, 2])]
+    if len(t) < 5000:
+        return im
+    m = np.median(t, 0); return np.clip(im * (m.mean() / m), 0, 255).astype(np.uint8)
+
+
 def outlines(im):
     """(cube outlines, bowl outline or None), convex, in pixels."""
-    h, s, v = cv2.split(cv2.cvtColor(cv2.GaussianBlur(im, (5, 5), 0), cv2.COLOR_BGR2HSV)); k = np.ones((5, 5), np.uint8)
+    h, s, v = cv2.split(cv2.cvtColor(white(cv2.GaussianBlur(im, (5, 5), 0)), cv2.COLOR_BGR2HSV)); k = np.ones((5, 5), np.uint8)
     find = lambda m: cv2.findContours(cv2.morphologyEx(m.astype(np.uint8) * 255, cv2.MORPH_OPEN, k), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
     H = lambda c: cv2.convexHull(c)[:, 0].astype(float)
     cs = [c for c in find((h > 17) & (h < 35) & (s > 70) & (v > 90)) if cv2.contourArea(H(c).astype(np.float32)) > 9000]

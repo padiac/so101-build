@@ -594,7 +594,7 @@ def cool_down(label=""):
 def main():
     if cart_skills.mine():                                 # the server runs the cart, not the arm on the desk
         return cart_skills.main(sys.argv[1:] or ["look"])
-    if cart_skills.robot() == "cart_arm":                  # table height and top camera here are the desk's: it would hit things
+    if (cart_skills.robot() or "").startswith("cart_arm"):                  # table height and top camera here are the desk's: it would hit things
         import cart_arm_skills
         return cart_arm_skills.main(sys.argv[1:] or ["look"])
     if LOCK.exists() and time.time() - LOCK.stat().st_mtime < 600:
