@@ -55,6 +55,8 @@
   电脑上开隧道 `ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 pi`，控制台 `python ui.py --robot=cart_arm`（三个相机的小图、停止、“把方块拿出来”和“把方块放进碗里”两个按钮；说一句话还没接）。
 - **12-29：新臂用新零位上力，拿出、放回各成 2 次**（见 ISSUES 的 P24）。启动：`arm_server.py --robot cart_arm_2`；命令同样是 `tool.py take_out`、`put_in`。控制台还没加 `cart_arm_2`。
   头部相机换了 USB 口，`cart_arm.json` 已跟着改。老臂（第二节改过零位以后）同一天也试了：拿出、放回各成 2 次，桌面和相机参数没重新量。
+- 树莓派上不装奥比中光的包也能读深度：`v4l2-ctl -d /dev/v4l/by-path/<头部相机>:1.0-video-index0 --set-fmt-video=width=1280,height=800,pixelformat="Z16 " --stream-mmap ...`，单位毫米。
+  相机 USB 口一重插就会变（12-29 又变了一次）：两个 `cart_arm*.json` 里的 `cameras` 要跟着改；张一下夹爪，哪个画面变了就是哪条臂的。
 - **12-28 晚：小车上的手臂抓起一个方块放进框里，成了 1 次**（第 3 次才成；前两次见 ISSUES 的 P24）。用的是临时脚本。
   后来换成黄色浅碗，写成正式动作 `bot take_out`、`bot put_in`（`tools/llm/cart_arm_skills.py`，在树莓派上跑，约 33 秒）：各成 1 次。
   改了这两个文件或 `table.py`、`cart_arm.json`，要 scp 到树莓派的 `~/so101/repo`。
