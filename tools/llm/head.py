@@ -84,11 +84,19 @@ def to_arm(p, c):
     k = 1 - c["short"] / np.hypot(x, y); return float(3.9 + x * k), float(y * k)
 
 
-def towers(robot, z):
-    """Every flat 4 x 4 cm top, in the arm's numbers: (x, y, angle, height of the top)."""
-    c = json.loads((ROOT / "robots" / f"{robot}.json").read_text(encoding="utf-8"))["head_to_arm"]; h, q, up, tilt = table(z); hn = np.nan_to_num(h); out = []
+def match(robot):
+    return json.loads((ROOT / "robots" / f"{robot}.json").read_text(encoding="utf-8"))["head_to_arm"]
+
+
+def same(c, up, tilt):
     if abs(up - c["up"]) > .7 or abs(tilt - c["tilt"]) > 1:
         raise RuntimeError("the head was moved: match it to the arm again")
+
+
+def towers(robot, z):
+    """Every flat 4 x 4 cm top, in the arm's numbers: (x, y, angle, height of the top)."""
+    c = match(robot); h, q, up, tilt = table(z); hn = np.nan_to_num(h); out = []
+    same(c, up, tilt)
     for n in (1, 2, 3, 4):                                 # tops at 3.9, 7.8, ..
         out += [(*to_arm(k, c), (k[2] + c["turn"]) % 90, k[3]) for k in tops(hn, q, 3.9 * n - .35 - .1 * n, 3.9 * n + 1.1)]
     return out
@@ -96,9 +104,8 @@ def towers(robot, z):
 
 def find(robot, z=None):
     """The same answer as table.find: {"cube": (x, y, angle, 0, in the bowl?), "bowl": (x, y, angle, 0)} in the arm's numbers."""
-    c = json.loads((ROOT / "robots" / f"{robot}.json").read_text(encoding="utf-8"))["head_to_arm"]; s = scene(snap(robot) if z is None else z)
-    if abs(s["up"] - c["up"]) > .7 or abs(s["tilt"] - c["tilt"]) > 1:
-        raise RuntimeError("the head was moved: match it to the arm again")
+    c = match(robot); s = scene(snap(robot) if z is None else z)
+    same(c, s["up"], s["tilt"])
     b = s["bowl"]; out = {"cube": None, "bowl": b and (*to_arm(b, c), (b[2] + c["turn"]) % 180, 0.)}
     if s["cubes"]:
         k = min(s["cubes"], key=lambda k: abs(k[3] - 4.1)); out["cube"] = (*to_arm(k, c), (k[2] + c["turn"]) % 90, 0., bool(b and np.hypot(k[0] - b[0], k[1] - b[1]) < 6))

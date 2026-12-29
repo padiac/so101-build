@@ -28,6 +28,11 @@ def on_table(p):
     return (np.asarray(p, float) - [*M["at"], 0]) @ R.T + o
 
 
+def flat(p):
+    """The other way round: the arm's frame -> x, y and height above the table."""
+    R = cv2.Rodrigues(np.array([*M["tilt"], 0.]))[0]; return (np.asarray(p, float) - [*M["at"], M["z"]]) @ R + [*M["at"], 0]
+
+
 def cube(x, y, th, up=0.):
     return on_table(g.cube_corners(x, y, th, M["cube"], up))
 
