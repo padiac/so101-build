@@ -170,13 +170,13 @@ def pick(thing, p, u, yaw, wide, lean=0, ground=0.):
 
     def look(far):
         im, T = shot(f"{thing.name}_look{n[0]}", .3 if not n[0] else .1); n[0] += 1; q, share, clear = thing.find(im, T, p, far, ground); q = np.array(q); d = float(np.hypot(*(q - p))); seen["looks"].append([round(float(v), 2) for v in (d, share, clear)])
-        if share < .33 or clear < (.08 if far > 1 else .03):
+        if share < .33 or clear < (.08 if far > 1 and share < .65 else .03):
             back("the wrist camera does not find it")
         p[:] = q; goal[:] = p + off * np.array(u); return d
     cmd(f"grip pos={wide}"); tip(p, off, u, yaw, ground + thing.above() + 1, 60, "trims=1"); up = thing.above()
     if go(up, 40) > up + 1.1:
         back("a finger stands on something high")
-    look(2.6); go(up, 30)
+    look(1.8); go(up, 30)
     for _ in range(2):                                     # sideways only, until the hand is over it
         if (d := look(1.5)) < .3:
             break
@@ -187,7 +187,7 @@ def pick(thing, p, u, yaw, wide, lean=0, ground=0.):
     while up > end:                                        # nothing is to be touched on the way: the fingers stay clear of its foot and of the table
         fast = up > beside + .4; up = max(up - (.8 if fast else .4), end); h = go(up, 20 if fast else 15); seen["felt"].append(round(float(h), 1))
         if feel(up, h) and not fast:
-            if h < thing.height + FINGER - .8:             # far enough down its sides already: that is its own foot; a little up, and close
+            if h < thing.height + FINGER - .5:             # far enough down its sides already: that is its own foot; a little up, and close
                 h = go(h + .3, 15); end = h; break
             back(f"a finger touched something {h:.1f} cm up")
         if up > beside and look(.9) > .6:                  # once it is between the fingers there is nothing left to correct, and their shadow spoils the picture

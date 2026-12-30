@@ -245,7 +245,17 @@ def see_knob(im, T, guess, up=TOP, far=2.6):
     g = cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (5, 5), 0).astype(np.float32); G = cv2.Scharr(g, cv2.CV_32F, 1, 0) / 32, cv2.Scharr(g, cv2.CV_32F, 0, 1) / 32
     a = np.radians(np.arange(0, 360, 6)); c = np.c_[np.cos(a), np.sin(a)]; out = []; hide = np.zeros((480, 640), np.uint8); cv2.fillPoly(hide, [np.array([[60, 480], [215, 325], [240, 325], [240, 480]]), np.array([[400, 480], [400, 325], [440, 325], [560, 480]])], 1)
 
-    def ring(x, y, r):
+    inside = np.vstack([c * k for k in (.2, .5, .8)])
+
+    def ring(x, y, r):                                     # the top's edge and, half as much, the line where it stands on its foot: either alone is taken for the other
+        a, p = one(x, y, r, up)
+        if a < .3:
+            return a / 1.5, p
+        q = table.project(table.on_table(np.c_[inside * r + [x, y], np.full(len(inside), up)]), T).astype(np.float32).reshape(-1, 1, 2)
+        plain = float((cv2.remap(g, q, None, cv2.INTER_LINEAR) > 85).mean())             # a white thing, also in shadow; the cards on the table are not (12-30)
+        return (a / 1.5 + one(x, y, r, up - TOP + FOOT)[0] / 3) * plain ** 2, p
+
+    def one(x, y, r, up):
         p = table.project(table.on_table(np.c_[c * r + [x, y], np.full(len(c), up)]), T).astype(np.float32); o = table.project(table.on_table([[x, y, up]]), T)[0]; n = p - o; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-3)
         on = (p[:, 0] > 3) & (p[:, 0] < 636) & (p[:, 1] > 3) & (p[:, 1] < 476); i = p.astype(int).clip(0, [639, 479]); on &= hide[i[:, 1], i[:, 0]] == 0
         e = np.stack([cv2.remap(k, p.reshape(-1, 1, 2), None, cv2.INTER_LINEAR)[:, 0] for k in G], 1); e = np.abs((e * n).sum(1)); return float(np.clip(e / 3, 0, 1)[on].sum() / max(on.sum(), 40)), p

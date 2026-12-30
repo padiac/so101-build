@@ -34,7 +34,7 @@ HIGH = {"left": np.array([66, 73, 94, 100, 23.]), "right": np.array([66, 73, 94,
 ENDS = 1.3                                                 # cm from the "tip" to the ends of the fingers (hand.FINGER)
 GAP = .3                                                   # cm left between the fixed finger and the thing
 SEEN = {"left": -.3, "right": .7}                          # cm the ends really are toward the picture's top (-: bottom) of where the numbers have them. left: as in step.ring, right: one slanted grip (12-30)
-LEVEL = 5., 14.                                            # cm, heights at which two hands meet: clear of the table, low enough to put down soon
+LEVEL = 7., 14.                                            # cm, heights at which two hands meet: clear of the table, low enough to put down soon
 SEEDS = [(p, *s) for p in (-35, 0, 35) for s in ((0, 20, 60, -30), (20, 20, 30, -5), (40, 0, -20, -130), (-30, 70, 70, -90), (45, -20, 90, -5), (10, 60, 90, -140))]
 
 
@@ -91,11 +91,13 @@ def bring(arm, q0, a, na, b, nb):
     return sorted(out, key=lambda o: o[1] * 5 + o[2])[:4]
 
 
-def shift(arm, q0, d):
+def shift(arm, q0, d, aim=4.):
+    """aim: how much it matters that the fingers go on pointing the same way; the jaw always stays as it is. For drawing back, .6 will do.
+    Returns joints, cm off, degrees the jaw (with aim under 1) or anything (else) has turned."""
     t0, u, f, p = axes(q0); want = t0 + d[0] * u + d[1] * f + d[2] * p
     def e(q):
-        t, a, _, c = axes(q); return np.r_[3 * (t - want), 4 * (a - u), 4 * (c - p)]
-    g = best(e, arm, [q0])[0]; t, a, _, c = axes(g.x); return g.x, float(np.linalg.norm(t - want)), max(angle(a, u), angle(c, p))
+        t, a, _, c = axes(q); return np.r_[3 * (t - want), 4 * (a - u), aim * (c - p)]
+    g = best(e, arm, [q0])[0]; t, a, _, c = axes(g.x); return g.x, float(np.linalg.norm(t - want)), max(angle(a, u), angle(c, p) if aim >= 1 else 0)
 
 
 def across(arm):
@@ -120,7 +122,7 @@ def meet(arm, q0, a, na, rim, wide=1., deep=1.):
         gap = np.linalg.norm(np.array([place(v) for v in body(x[:5])])[:, None] - body(x[5:])[None], axis=2)
         return c, c2 - rim * i, k2, U, between(two, x[5:], wide, deep), gap
     side = 1 if arm == "right" else -1
-    for i in range(24):
+    for i in range(48):
         x0 = np.r_[rng.uniform([10, -40, 0, 20, -140], [50, 40, 80, 95, 20]) * [side * -1, 1, 1, 1, 1], rng.uniform([10, -50, 0, -20, -140], [50, 40, 80, 95, -3]) * [side, 1, 1, 1, 1]]
         def e(x, s=1 if i % 2 else -1):
             c, edge, k2, U, mid, gap = parts(x); return np.r_[3 * (mid - edge), 8 * (U - s * k2), 1.5 * max(0, LEVEL[0] - c[2], c[2] - LEVEL[1]), .2 * max(0, abs(x[0]) - 46), .7 * np.maximum(0, 7.5 - gap).ravel(), .004 * (x - np.r_[q0, x0[5:]])]
@@ -128,6 +130,10 @@ def meet(arm, q0, a, na, rim, wide=1., deep=1.):
         out.append((g.x[:5], g.x[5:], float(np.linalg.norm(mid - edge)), min(angle(U, k2), angle(U, -k2)), float(gap.min()), c))
     out.sort(key=lambda o: o[2] * 5 + o[3] + 5 * max(0, 6 - o[4])); keep = []
     for o in out:
+        if len(keep) == 3 or o[2] > .5 or o[3] > 10:
+            break
+        if max(shift(two, o[1], (0, 0, -4), .6)[1:]) > 10:     # the hand that takes it must be able to come straight in from 4 cm back
+            continue
         if not any(np.abs(np.r_[o[0], o[1]] - np.r_[k[0], k[1]]).max() < 15 for k in keep):
             keep.append(o)
     return two, keep[:3]
