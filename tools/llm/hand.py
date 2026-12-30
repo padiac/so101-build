@@ -44,12 +44,14 @@ class Stop(Exception):
 @dataclass
 class Thing:
     """Measures in cm. width: where it is gripped; height: of its top; under: how high whatever sticks out below the grip is (the foot of a
-    knob), 0 if nothing does. find(picture, hand pose, guess, how far off at most, height it stands at) -> ((x, y), share seen, how clear)."""
+    knob), 0 if nothing does. find(picture, hand pose, guess, how far off at most, height it stands at) -> ((x, y), share seen, how clear), and if it
+    also sees how the thing is turned, the yaw to grip it with. slack: cm the fingers may stop off that width."""
     name: str
     width: float
     height: float
     under: float
     find: Callable
+    slack: float = .26
 
     def grip(self):                                        # height of the tip when gripping: finger ends half way up what sticks out over its foot, never at the foot
         return FINGER + (self.under + self.height) / 2
@@ -162,17 +164,26 @@ def pick(thing, p, u, yaw, wide, lean=0, ground=0.):
 
     def go(up, speed):
         """The fingertip over `goal`; where it stops beside it, it is asked for that much more the next time."""
-        x, y = goal + more; z = table.on_table([[*goal, ground + up]])[0][2]
-        f = where(cmd(f"tip x={x:.2f} y={y:.2f} z={z:.2f} yaw={yaw:.1f} speed={speed} trims=0 lean={lean}")); more[:] = np.clip(more + .6 * (goal - f[:2]), -1.2, 1.2); return f[2] - ground
+        z = table.on_table([[*goal, ground + up]])[0][2]
+        for k in (1, .5, 0):                               # at the end of its reach it goes without the few mm more: it stood right over a cube and gave up (2026-12-30)
+            x, y = goal + k * more; r = cmd(f"tip x={x:.2f} y={y:.2f} z={z:.2f} yaw={yaw:.1f} speed={speed} trims=0 lean={lean}", False)
+            if not r["result"].startswith("refused"):
+                break
+        if r["result"] != "ok":
+            back(r["result"])
+        f = where(r); more[:] = np.clip(more + .6 * (goal - f[:2]), -1.2, 1.2); return f[2] - ground
 
     def back(why):
         cmd(f"grip pos={wide}"); tip(p, off, u, yaw, ground + thing.above() + 1, 30, "trims=0", False); raise Stop(f"{thing.name}: {why}; let go and went up {seen}")
 
     def look(far):
-        im, T = shot(f"{thing.name}_look{n[0]}", .3 if not n[0] else .1); n[0] += 1; q, share, clear = thing.find(im, T, p, far, ground); q = np.array(q); d = float(np.hypot(*(q - p))); seen["looks"].append([round(float(v), 2) for v in (d, share, clear)])
+        nonlocal yaw, u
+        im, T = shot(f"{thing.name}_look{n[0]}", .3 if not n[0] else .1); n[0] += 1; q, share, clear, *turn = thing.find(im, T, p, far, ground); q = np.array(q); d = float(np.hypot(*(q - p))); seen["looks"].append([round(float(v), 2) for v in (d, share, clear)])
         if share < .33 or clear < (.08 if far > 1 and share < .65 else .03):
             back("the wrist camera does not find it")
-        p[:] = q; goal[:] = p + off * np.array(u); return d
+        if turn:
+            yaw, u = turn[0], unit(turn[0])
+        p[:] = q; goal[:] = p + side(thing, wide) * np.array(u); return d
     cmd(f"grip pos={wide}"); tip(p, off, u, yaw, ground + thing.above() + 1, 60, "trims=1"); up = thing.above()
     if go(up, 40) > up + 1.1:
         back("a finger stands on something high")
@@ -192,22 +203,51 @@ def pick(thing, p, u, yaw, wide, lean=0, ground=0.):
             back(f"a finger touched something {h:.1f} cm up")
         if up > beside and look(.9) > .6:                  # once it is between the fingers there is nothing left to correct, and their shadow spoils the picture
             back("it has moved or fallen over")
-    if h > end + .2:
-        go(2 * end - h, 15)                                # the hand hangs a little higher than told
+    low = end
+    for _ in range(3):                                     # the hand hangs a little higher than told; 3 mm too high and only the end of a knob was held (2026-12-30)
+        if h < end + .15 or feel(low, h) and h < beside - .5:
+            break
+        low -= h - end; h = go(max(low, end - .8), 15)
+    seen["felt"].append(round(float(h), 1))
     r = cmd("grip soft=3"); seen["grip"], seen["load"] = r["gripper"], r.get("load", 0)
     if seen["load"] < HOLDS:                               # the opening alone was right twice with an empty hand
         back(f"nothing is held: load {seen['load']} %")
-    if abs(r["gripper"] - reads(thing.width)) > 1.7:
+    if abs(opens(r["gripper"]) - thing.width) > thing.slack:
         back(f"the fingers stopped at {r['gripper']:.1f}, that is not {thing.width} cm wide")
     HELD = Held(thing, float(where(r)[2] - ground), (p.copy(), u, yaw, ground)); (PICS / f"{thing.name}_shut.jpg").write_bytes(frame("wrist")); return p, seen
 
 
-def ways(spots, prefer=90.):
+def rise(up, lean):
+    """Straight up with what is held until the fingertip really is `up` cm over the table. Far out the arm sags: told 5 cm it rose 1.4, went
+    across like that and swept the box aside (2026-12-30)."""
+    s = send("state"); at = where(s)[:2]; yaw = s["yaw"]; ask = up
+    for _ in range(4):
+        h = where(tip(at, 0, unit(yaw), yaw, ask, 35, f"trims=0 lean={lean}", False))[2]
+        if h > up - .7:
+            if cmd("grip soft=3").get("load", 0) < HOLDS:  # the fingers stay where they were when a thing slips out, so ask them again
+                forget(); raise Stop("it slipped out of the hand on the way up")
+            return
+        ask += min(up - h, 4)
+    raise Stop(f"it does not get higher than {h:.1f} cm here, {up:.1f} are needed to go across")
+
+
+def leave(up):
+    """From home straight up before it goes anywhere: it set out low and swept the box beside its home aside (2026-12-30)."""
+    s = send("state"); x, y, _ = s["tip_cm"]
+    if where(s)[2] > up - 1:
+        return
+    for lean in (0, 12, 24):
+        if tip((x, y), 0, unit(s["yaw"]), s["yaw"], up, 40, f"trims=0 lean={lean}", False)["result"] == "ok":
+            return
+    raise Stop("it cannot go straight up from here")
+
+
+def ways(spots, prefer=90., yaws=None, leans=(0, 12, 24, 34, 44)):
     """Yaw and lean with which the hand, coming from above, reaches every spot (x, y, height of the tip over the table, cm it is beside the
-    middle toward the fixed finger), with 2 cm to spare for what the camera corrects. The most upright first, then the nearest to `prefer`."""
+    middle toward the fixed finger), with 2 cm to spare for what the camera corrects. The most upright first, then the nearest to `prefer`; yaws: only these."""
     import arm_server
-    for lean in (0, 12, 24, 34, 44):
-        for yaw in sorted(range(-180, 180, 30), key=lambda y: abs((y - prefer + 180) % 360 - 180)):
+    for lean in leans:
+        for yaw in sorted(yaws or range(-180, 180, 30), key=lambda y: abs((y - prefer + 180) % 360 - 180)):
             u = unit(yaw); ok = True
             for x, y, up, off in spots:
                 far = 1 + 2 / math.hypot(x, y); t = table.on_table([[x * far + off * u[0], y * far + off * u[1], up]])[0]; q, _ = arm_server.ik_fast(*t, yaw, (lean,)); ok = q is not None
