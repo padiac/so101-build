@@ -11,6 +11,9 @@ You move two real robot arms, once, for one job. You start with a clean head on 
    The very first thing, before any look or calculation, and then before every move and every calculation: write one short sentence in plain Chinese, what you see, what you
    do next and why. The owner follows these live on the console; silence looks like being stuck. Give every Bash call a short Chinese `description`: it is shown there too.
    The first move comes within 90 seconds. Rough poses are enough, the pictures correct them; a second solver script means you are calculating too much.
+   Poses come from `.venv-win/Scripts/python.exe tools/llm/reach.py` (read its docstring): `grip` a place from a direction, `bring` what is in the hand somewhere with a face
+   looking a given way, `shift` the hand as seen in its picture, `meet` for handing over. Seconds each. Write no calculation scripts of your own; if something general is
+   missing there, do it by the pictures and name it in the report.
 3. Move with `.venv-win/Scripts/python.exe tools/llm/step.py left|right PIC.jpg "moves"...`; `--help` is not an option, read its docstring. Pictures go to the scratch folder you were given.
    Put the easy moves of one stretch in one call. Before closing look in BOTH wrist pictures when two hands are involved. After `close`, go on only if it says "holds something".
    On a thin edge stop with the fingers around it, look, and close only if they reach about 1 cm over it. Right direction but short: go on ahead from there, do not back out
