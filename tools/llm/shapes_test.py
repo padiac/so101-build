@@ -1,7 +1,8 @@
 r"""Dry run of the shape box (bot shapes) without arm or cameras: drawn depth pictures, drawn wrist pictures, a made-up arm.
 
     python tools/llm/shapes_test.py eyes [n]     how far off lid and pieces are read, random tables n, n+1, n+2
-    python tools/llm/shapes_test.py run [seed]   the whole skill with errors put in on purpose; how far each piece ends from its hole
+    python tools/llm/shapes_test.py run [seed] [box] [folder for the pictures]   the whole skill with errors put in on purpose; how far each piece ends from its hole;
+                                                 box: the lid on its box; tight: pieces may stand close to it
 
 It shows whether the code holds together, not whether the arm can do it: light, shadows and slipping are not in it.
 """
@@ -22,20 +23,21 @@ import shapes as S  # noqa: E402
 import table  # noqa: E402
 
 ROBOT, CELL = "cart_arm", .04
+head.match = lambda robot: {"turn": -84.15, "at": [8.29, -11.98], "short": 1.98, "up": 37.04, "tilt": 48.01}      # the made-up table is laid out for this camera
 
 
 class World:
     """lid (x, y, angle, flip) and pieces {kind: pose} in the arm's numbers on the table; one may be in the hand."""
-    def __init__(self, seed, near=True):
+    def __init__(self, seed, near=True, up=S.LID, room=11.5):
         r = self.rng = np.random.default_rng(seed); table.use(ROBOT); self.c = head.match(ROBOT)
-        self.lid = (27 + r.uniform(-1, 1), -6 + r.uniform(-2, 1), r.uniform(-180, 180) if not near else r.uniform(-12, 12) + 90 * r.integers(4), bool(r.integers(2))); self.pieces = {}
+        self.lid = (27 + r.uniform(-1, 1), -6 + r.uniform(-2, 1), r.uniform(-180, 180) if not near else r.uniform(-12, 12) + 90 * r.integers(4), bool(r.integers(2)), up); self.pieces = {}
         for i in range(100000):
             if len(self.pieces) == 3:
                 break
             if i % 200 == 199:                             # no room left: start again
                 self.pieces = {}
             p = (r.uniform(17, 29), r.uniform(3, 15), r.uniform(-180, 180))
-            if np.abs(S.back([p[:2]], self.lid)).max() > 11.5 and all(np.hypot(p[0] - o[0], p[1] - o[1]) > 6.5 for o in self.pieces.values()):
+            if np.abs(S.back([p[:2]], self.lid)).max() > room and all(np.hypot(p[0] - o[0], p[1] - o[1]) > 6.5 for o in self.pieces.values()):
                 self.pieces[list(S.KINDS)[len(self.pieces)]] = p
         self.hand = None; self.grip = None; self.drawn = {}; self.up = dict.fromkeys(S.KINDS, 0.)
 
@@ -50,9 +52,12 @@ class World:
         h, a = np.zeros(len(P)), np.full(len(P), 195.)
         if only is None:
             p = S.back(P, self.lid); m = np.abs(p).max(1) < 7.5
+            box = m.copy()
             for _, o in S.holes(self.lid[3]):
                 m[m] &= ~S.inside(p[m], o)
-            h[m], a[m] = S.LID, 38
+            if self.lid[4] > 2:                            # on its box: black down in the holes too
+                h[box], a[box] = .4, 25
+            h[m], a[m] = self.lid[4], 45
         for k, q in self.pieces.items():
             if (k == self.hand) if only is None else k != only:
                 continue
@@ -64,7 +69,7 @@ class World:
         """The head camera's picture, cm, with noise."""
         c = self.c; t = np.radians(c["tilt"]); u, v = np.meshgrid(np.arange(0, head.W, 2), np.arange(0, head.H, 2)); d = np.dstack([(u - head.W / 2) / head.FX, (v - head.H / 2) / head.FY, np.ones(u.shape)])
         d = d @ np.array([[1, 0, 0], [0, -np.sin(t), -np.cos(t)], [0, np.cos(t), -np.sin(t)]]); d = d.reshape(-1, 3); far = c["up"] / np.maximum(-d[:, 2], .05); out = far.copy(); todo = np.ones(len(d), bool)
-        for z in np.arange(4.2, 0, -.1):                   # rays go down through the heights; back to the arm's numbers for the maps
+        for z in np.arange(8.6, 0, -.1):                   # rays go down through the heights; back to the arm's numbers for the maps
             s = (c["up"] - z) / np.maximum(-d[todo, 2], .05); P = self.to_arm(d[todo, :2] * s[:, None]); hit = np.zeros(len(P), bool); n = np.abs(P - [25, 1]).max(1) < 18; hit[n] = self.maps(P[n])[0] >= z
             i = np.flatnonzero(todo)[hit]; out[i] = s[hit]; todo[i] = False
         z = cv2.resize(out.reshape(u.shape).astype(np.float32), (head.W, head.H), interpolation=cv2.INTER_NEAREST); z[z > 250] = np.nan
@@ -73,7 +78,7 @@ class World:
     def march(self, o, d, only):
         """Rays from o along d (n, 3), down through the heights: paint and distance. Upright walls are darker."""
         im, far = np.zeros(len(d)), np.full(len(d), 1e9); i = np.flatnonzero(d[:, 2] < -.05)
-        for z in np.arange(4.2 if only is None else S.TOP, 0 if only is None else .01, -.05).tolist() + ([0.] if only is None else []):
+        for z in np.arange(8.6 if only is None else S.TOP, 0 if only is None else .01, -.05).tolist() + ([0.] if only is None else []):
             s = (z - o[2]) / d[i, 2]; h, a = self.maps(o[:2] + d[i, :2] * s[:, None], only); hit = (h >= z) & (s > 0) & ((a > 0) if only is None else (h > 0))
             im[i[hit]] = np.where(z > h[hit] - .1, a[hit], a[hit] * .7); far[i[hit]] = s[hit]; i = i[~hit]
         return im, far
@@ -109,23 +114,28 @@ def eyes(n):
               *[(k, off(k, p, w.pieces[k])) for k, p, _ in s["pieces"]], *(["missing " + str(set(w.pieces) - {p[0] for p in s["pieces"]})] if len(s["pieces"]) < 3 else []))
 
 
-def run(seed, out=None):
+def run(seed, box=False, out=None, room=11.5):
     """The arm stops up to 4 mm beside, the piece slips in the fingers, the head camera is matched 4 mm wrong."""
-    w = World(seed); r = w.rng; q = np.array([20., -99, 94, 77, -87, 1.7]); bias = r.uniform(-.4, .4, 2); true = {"q": q}; n = [0]
+    w = World(seed, up=S.BOXED if box else S.LID, room=room); r = w.rng; q = np.array([20., -99, 94, 77, -87, 1.7]); bias = r.uniform(-.4, .4, 2); true = {"q": q}; n = [0]
     c = dict(w.c); real = head.match; lie = {**c, "at": [c["at"][0] + r.uniform(-.4, .4), c["at"][1] + r.uniform(-.4, .4)]}; head.match = lambda robot: lie; head.snap = lambda robot, n=6: w.depth() if threading.current_thread() is threading.main_thread() else None
 
     def send(t):
         q = true["q"]; res = "ok"; p, *kv = t.split(); b = {k: float(v) for k, v in (z.split("=") for z in kv)}
         if p == "joints":
-            q = q.copy(); q[[1, 2, 3]] = b["shoulder_lift"], b["elbow_flex"], b["wrist_flex"]
+            q = q.copy(); q[:] = [b.get(j, x) for j, x in zip(A.NAMES, q)]
         if p == "tip":
-            s, _ = A.ik(b["x"] + bias[0], b["y"] + bias[1], max(b["z"], -3.1) + .3, b["yaw"], q, *([(b["lean"],)] if "lean" in b else [])); res = "ok" if s is not None else "REFUSED out of reach"
+            ground = table.on_table([[b["x"], b["y"], 2.3]])[0][2] if not w.hand else -3.4      # the fingertips meet the foot of the piece
+            s, _ = A.ik(b["x"] + bias[0], b["y"] + bias[1], max(b["z"] + .3, ground), b["yaw"], q, *([(b["lean"],)] if "lean" in b else [])); res = "ok" if s is not None else "REFUSED out of reach"
             q = q if s is None else np.r_[s, q[5]]; print("  ", t, "->", res, end="")
             if w.hand:
                 f = foot(A.tip(q)); d = f[2] - table.on_table([[*f[:2], 0]])[0][2]; hole = S.hole_pose(w.lid, w.hand); fits = clear(w.hand, f)
                 print(f"   foot {d:.1f} above, {off(w.hand, (*f[:2], f[3]), hole)} from the hole", end="")
-                if d < S.LID and not fits and np.abs(S.back([f[:2]], w.lid)).max() < 9:      # stands on the lid
-                    s, _ = A.ik(b["x"] + bias[0], b["y"] + bias[1], max(b["z"], -3.1) + .3 + S.LID - d, b["yaw"], q); q = np.r_[s, q[5]]; print("   STANDS ON THE LID", end="")
+                if d < w.lid[4] and not fits and np.abs(S.back([f[:2]], w.lid)).max() < 9:      # stands on the lid
+                    s, _ = A.ik(b["x"] + bias[0], b["y"] + bias[1], max(b["z"], -3.1) + .3 + w.lid[4] - d, b["yaw"], q); q = np.r_[s, q[5]]; print("   STANDS ON THE LID", end="")
+            if s is not None and (d := table.flat(A.tip(q)[:3, 3] * 100))[2] - 1.3 < w.lid[4] and b["yaw"] is not None:      # finger ends below the lid's upper side
+                y = np.radians(b["yaw"]); u = np.array([np.cos(y), np.sin(y)]); g = 2.3 + (q[5] - 8.2) * .234
+                if not w.hand and np.abs(S.back([d[:2] + k * u for k in (0, 1.6, -g, -g - 1.6)], w.lid)).max(1).min() < 7.5:
+                    print("   A FINGER IS OVER THE BOX", end="")
             print()
         if p == "grip":
             q = q.copy()
@@ -138,7 +148,7 @@ def run(seed, out=None):
             else:
                 q[5] = b["pos"]
                 if w.hand:
-                    f = foot(A.tip(q)); d = f[2] - table.on_table([[*f[:2], 0]])[0][2]; fits = clear(w.hand, f); w.pieces[w.hand] = f[0], f[1], f[3]; w.up[w.hand] = 0. if fits else S.LID
+                    f = foot(A.tip(q)); d = f[2] - table.on_table([[*f[:2], 0]])[0][2]; fits = clear(w.hand, f); w.pieces[w.hand] = f[0], f[1], f[3]; w.up[w.hand] = 0. if fits else w.lid[4]
                     print("   lets go of", w.hand, "IN" if fits else "ON THE RIM"); w.hand = None
         true["q"] = q; T = A.tip(q); return dict(result=res, robot=ROBOT, joints=dict(zip(A.NAMES, q)), gripper=q[5], load=18, tip_cm=list(np.round(T[:3, 3] * 100, 1)))
 
@@ -179,4 +189,4 @@ if __name__ == "__main__":
     if what == "eyes":
         eyes(int(arg))
     elif what == "run":
-        run(int(arg), Path(sys.argv[3]) if len(sys.argv) > 3 else None)
+        run(int(arg), "box" in sys.argv, next((Path(a) for a in sys.argv[3:] if a not in ("box", "tight")), None), 9.7 if "tight" in sys.argv else 11.5)

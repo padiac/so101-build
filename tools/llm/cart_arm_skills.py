@@ -5,7 +5,7 @@ r"""Skills of one arm on the cart, one command each. tool.py passes every comman
     bot take_out  pick the cube out of the bowl and put it on the free table beside it
     bot put_in    pick up the cube on the table and put it into the bowl
     bot stack     put all cubes on the table on top of one another
-    bot shapes    put the pieces of the shape box into their holes in the lid (round, hexagon, star)
+    bot shapes    put the pieces of the shape box into their holes in the lid (round, hexagon, star; or only those named: bot shapes round)
     bot home      fold the arm
 
 The motion runs on the Raspberry Pi (this same file, with --here): over Wi-Fi only the command and the answer travel,
@@ -30,7 +30,9 @@ LOOK = "x={} y={} z=17 yaw=90 lean=28"      # look_out: the bowl in the middle o
 #                                            beside it (a cube at the picture's edge came out 2 cm off, 2026-12-28)
 OPEN, HOLD, GAP = 31, 1.98, .4             # gripper; cube centre to fixed finger when held; room beside the finger going down
 LIFT = 3.5                                  # carried over a tower: with 2 a leaning cube swept the top one off (2026-12-29)
-CARRY = 4.5                                 # a piece of the shape box goes this much higher than it lay: over lid and knobs
+CARRY = 3.5                                 # a piece of the shape box goes this high above the lid: over the knobs of those that are in
+OPEN_KNOB = 27, 18                          # for a knob (held at about 8): wide; less only where the box is so near that a finger would come down on it
+MID = 1.5                                   # room between knob and fixed finger going down; with .4 that finger came down on top of the knob (2026-12-29)
 GRAB, OVER, DROP = 2.7, 11.0, 5.0         # fingertip height above the table, cm: gripping, carrying, letting go
 
 
@@ -47,6 +49,12 @@ def cmd(text, must=True):
     if r["result"] != "ok" and (must or r["result"].startswith(("frozen", "error"))):
         raise Stop(f"{text}: {r['result']}")
     return r
+
+
+def lowest():
+    """The fingertip never goes lower than this: a little above the table, wherever the table is now (head.same)."""
+    import table
+    return table.M["z"] + .6
 
 
 def shot(name):
@@ -106,7 +114,7 @@ def reach(p, u, down):
     import table
     from arm_server import ik_fast                         # not ik: that one searches 3 s before it says no
     yaw = math.degrees(math.atan2(u[1], u[0])); x, y = p[0] + HOLD * u[0], p[1] + HOLD * u[1]
-    return all(ik_fast(x, y, max(table.on_table([[p[0], p[1], h]])[0][2], -3), yaw, (20, 12, 28, 6, 0))[0] is not None for h in (OVER, down))   # any lean will do; upright first takes seconds where it cannot
+    return all(ik_fast(x, y, max(table.on_table([[p[0], p[1], h]])[0][2], lowest()), yaw, (20, 12, 28, 6, 0))[0] is not None for h in (OVER, down))   # any lean will do; upright first takes seconds where it cannot
 
 
 def level(c, u, off, top, w, up, leans=(0, 3, 6, 9, 12, 16, 20), hold=HOLD, down_from=0.):
@@ -118,7 +126,7 @@ def level(c, u, off, top, w, up, leans=(0, 3, 6, 9, 12, 16, 20), hold=HOLD, down
     for lean in leans:
         R = []
         for p, v, o, h in ((c, u, off, GRAB), (top, w, hold, up)):
-            z = max(table.on_table([[p[0], p[1], h]])[0][2], -3)
+            z = max(table.on_table([[p[0], p[1], h]])[0][2], lowest())
             q = ik_fast(p[0] + o * v[0], p[1] + o * v[1], z, math.degrees(math.atan2(v[1], v[0])), (lean,))[0]
             if q is None:
                 break
@@ -173,7 +181,7 @@ def carry(log, want_in, first=None, free=None):
 
     def tip(p, off, up, speed, more="", must=True):
         x, y = p[0] + off * u[0], p[1] + off * u[1]; z = table.on_table([[p[0], p[1], up]])[0][2]
-        return cmd(f"tip x={x:.2f} y={y:.2f} z={max(z, -3):.2f} yaw={yaw:.1f} speed={speed} {more}", must)
+        return cmd(f"tip x={x:.2f} y={y:.2f} z={max(z, lowest()):.2f} yaw={yaw:.1f} speed={speed} {more}", must)
     tip(c, HOLD + GAP, 9.6, 60, "trims=2")
     d = see("2_above", c[4])["cube"]; log["above"] = d            # on the way down: closer, so better; only a small correction is believed
     off = math.dist(d[:2], c[:2]) if d else 0
@@ -210,7 +218,7 @@ def tip(p, off, u, yaw, up, speed, more="", must=True):
     """Fingertip `off` cm along u from the place p on the table, `up` cm above it."""
     import table
     x, y = p[0] + off * u[0], p[1] + off * u[1]; z = table.on_table([[p[0], p[1], up]])[0][2]
-    return cmd(f"tip x={x:.2f} y={y:.2f} z={max(z, -3):.2f} yaw={yaw:.1f} speed={speed} {more}", must)
+    return cmd(f"tip x={x:.2f} y={y:.2f} z={max(z, lowest()):.2f} yaw={yaw:.1f} speed={speed} {more}", must)
 
 
 def stack(log):
@@ -262,7 +270,7 @@ def stack(log):
         if gap(me, c) > .7:
             tip(me, HOLD + GAP, u, yaw, 7, 40, "trims=0 keep=1")
         tip(me, HOLD + GAP, u, yaw, GRAB, 20, f"trims=1 keep=1 lean={lean}"); g = cmd("grip soft=3"); log["steps"][-1]["grip"] = g["gripper"], g.get("load")
-        low = min(max(g["tip_cm"][2] - max(table.on_table([[me[0], me[1], GRAB]])[0][2], -3), 0), .7)    # the hand stops short going down: held that much lower
+        low = min(max(g["tip_cm"][2] - max(table.on_table([[me[0], me[1], GRAB]])[0][2], lowest()), 0), .7)    # the hand stops short going down: held that much lower
         tip(me, HOLD + GAP, u, yaw, up_to(i, LIFT + low), 40, "trims=1")
         if send("state")["gripper"] < 11:
             raise Stop(f"cube {i}: the fingers closed on nothing")
@@ -278,22 +286,80 @@ def stack(log):
     return f"{n} cubes on top of one another"
 
 
-def way(kind, at, hole, others):
-    """How to turn the hand for a piece at `at` that goes to `hole`: (yaw at the piece, yaw at the hole, the piece's angle there, lean, off level).
+def deep(lid_up):
+    """How high above the table a foot is let go: on the table in the hole, or, over the box, just through the lid (the fingers do not fit in)."""
+    return .3 if lid_up < 2 else lid_up - .8
+
+
+def gap_to_box(k, u, lid, wide):
+    """Room (cm) between the two fingers, open by `wide` with knob k between them, and the box or lid. The jaw opens 0.23 cm per step."""
+    import numpy as np
+    import shapes as S
+    near = S.KNOB + .03 + MID; far = near - 2.3 - (wide - 8.2) * .234
+    p = np.abs(S.back([(k[0] + d * u[0], k[1] + d * u[1]) for d in (near, near + 1, near + 1.8, far, far - .8, far - 1.6)], lid)) - 7.5
+    return float((np.hypot(*np.maximum(p, 0).T) + np.minimum(p.max(1), 0)).min()) - .9
+
+
+def lower(kind, p, off, u, yaw, more):
+    """Down to the knob at p; returns where it really is. Just above it one look of the wrist camera puts the hand right. The height is felt, not
+    reckoned: the arm's numbers were more than 1 cm wrong and the fingers closed above the knob (2026-12-29). Small steps until the
+    hand stays 4 mm higher than told: the fingertips are on the piece's foot; then a little up. (Pressing on for longer stalled the elbow.)"""
+    import table
+    import shapes as S
+    import numpy as np
+    goal = np.array([p[0] + off * u[0], p[1] + off * u[1]]); more_xy = np.zeros(2)
+
+    def step(up, speed, learn=True):
+        """The fingertip over `goal`; where it stops beside it, it is asked for that much more the next time."""
+        x, y = goal + more_xy; z = table.on_table([[*goal, up]])[0][2]
+        f = table.flat(np.array(cmd(f"tip x={x:.2f} y={y:.2f} z={z:.2f} yaw={yaw:.1f} speed={speed} {more}")["tip_cm"]))
+        if learn:
+            more_xy[:] = np.clip(more_xy + .7 * (goal - f[:2]), -1.2, 1.2)
+        return f[2]
+
+    def back(why):
+        tip(p, off, u, yaw, 8, 40, "trims=0", False); cmd("grip pos=2"); raise Stop(f"{kind}: {why}; went up again")
+    h = step(5.3, 40)
+    if h > 6.3:
+        back("a finger stands on something high")
+    im, T = shot(f"{kind}_0"); near, share, clear = S.see_knob(im, T, p); seen = {"knob": near, "moved": round(math.dist(near, p), 2), "share": share, "clear": clear}
+    if share < .33 or clear < .08:
+        back(f"the wrist camera does not find the knob (share {share}, clear by {clear})")
+    p = near; goal = np.array([p[0] + off * u[0], p[1] + off * u[1]])
+    more = more.replace("trims=1", "trims=0").replace(" keep=1", ""); step(4.6, 25); up = 4.; new = step(up, 20); lag = new - up; seen["felt"] = [round(new, 1)]
+    while True:                                            # the arm sags or hangs by about the same all the way; when it stays higher than that, it touches
+        up -= .4; new = step(up, 15, False); seen["felt"].append(round(new, 1))
+        if new - up - lag > .4:
+            break
+        lag = min(lag, new - up) if new - up < lag else lag + .3 * (new - up - lag)
+        if up < -1:
+            back("went down as far as allowed and touched nothing")
+    if new > 2.6:
+        back(f"a finger stands on something, {new:.1f} cm up by the arm's numbers")
+    step(new + .4 - lag, 15, False); return p, seen
+
+
+def way(kind, at, hole, others, lid):
+    """How to turn the hand for a piece at `at` that goes to `hole`: (yaw at the piece, yaw at the hole, the piece's angle there, lean, off level, how wide to open).
     The knob is round, so any side of it will do: one where the hand can hang straight at both ends, so the foot stays flat."""
     import shapes as S
-    sym, k = S.KINDS[kind][2], S.knob(kind, at); hold = S.KNOB + .03; ways = []
+    sym, k = S.KINDS[kind][2], S.knob(kind, at); hold = S.KNOB + .03; ways = []; lid_up = lid[4]; beside = -9
     for y in range(-180, 180, 15):
         for turn in ([0, 25, -25, 50, -50] if sym == 1 else [S.near_turn(hole[2] - at[2], sym) + sym * j for j in range(-2, 3)]):
             t = S.knob(kind, (*hole[:2], at[2] + turn)); u, w = unit(y), unit(y + turn)
             roll = [(a - math.degrees(math.atan2(p[1], p[0] - 3.9)) - 178 + 180) % 360 - 180 for a, p in ((y, k), (y + turn, t))]
             room = min([math.dist((k[0] + d * u[0], k[1] + d * u[1]), o) - 2 for o in others for d in (2, 1, -2, -3, -4, -5)], default=9)
-            if all(-145 < r < 45 for r in roll) and room > .3:
-                ways.append((abs(roll[0] + 50) + abs(roll[1] + 50) - 20 * min(room, 2), y, turn, k, u, t, w))
+            if not all(-145 < r < 45 for r in roll) or room < .3:
+                continue
+            wide, box = next(((o, b) for o in OPEN_KNOB if (b := gap_to_box(k, u, lid, o)) > .5), (0, gap_to_box(k, u, lid, OPEN_KNOB[-1]))); beside = max(beside, box)
+            if box > .5:
+                ways.append((abs(roll[0] + 50) + abs(roll[1] + 50) - 20 * min(room, 2) + 60 * (wide < OPEN_KNOB[0]), y, turn, k, u, t, w, wide))
+    if not ways and beside > -9:
+        raise Stop(f"{kind}: no room for the fingers beside the box; put the piece a few cm further from it")
     best = (99, None)
-    for _, y, turn, k, u, t, w in sorted(ways, key=lambda v: v[0])[:12]:
-        if reach(t, w, GRAB + CARRY) and reach(k, u, GRAB + CARRY):
-            off, lean = level(k, u, hold + GAP, t, w, GRAB + .3, hold=hold, down_from=1.6); best = min(best, (off, (y, y + turn, at[2] + turn, lean, off)), key=lambda v: v[0])
+    for _, y, turn, k, u, t, w, wide in sorted(ways, key=lambda v: v[0])[:12]:
+        if reach(t, w, GRAB + lid_up + CARRY) and reach(k, u, GRAB + lid_up + CARRY):
+            off, lean = level(k, u, hold + MID, t, w, GRAB + deep(lid_up), hold=hold, down_from=1.6); best = min(best, (off, (y, y + turn, at[2] + turn, lean, off, wide)), key=lambda v: v[0])
             if off < 1:
                 break
     if best[0] > 4:
@@ -301,51 +367,64 @@ def way(kind, at, hole, others):
     return best[1]
 
 
-def shapes(log):
+def shapes(log, *kinds):
     """Every piece of the shape box into its hole. The head camera says where lid and pieces stand. On the way, over the hole, one picture of
     the wrist camera tells how the piece really sits in the fingers and where the hole really is; only that is corrected."""
     import numpy as np
     import head
     import shapes as S
     import table
-    robot = send("state")["robot"]; table.use(robot); s = S.scene(robot, head.snap(robot)); lid = s["lid"]; log["head"] = s; log["steps"] = []
-    if not lid:
-        raise Stop("the head camera does not see the lid of the shape box")
-    todo = sorted((p for p in s["pieces"] if p[2] == "table"), key=lambda p: list(S.KINDS).index(p[0]))
-    if not todo:
-        raise Stop("no piece lies beside the lid")
+    robot = send("state")["robot"]; table.use(robot)
     if 5 < send("state")["gripper"] < 25.5:
         raise Stop("there is still something in the hand: take it out first")
-    cmd("joints shoulder_lift=-60 elbow_flex=60 wrist_flex=80 speed=50"); hold = S.KNOB + .03
+    cmd("joints shoulder_lift=-60 elbow_flex=60 wrist_flex=80 speed=50"); cmd("joints shoulder_pan=-70 speed=50")      # folded in front it hides what stands near
+    s = S.scene(robot, head.snap(robot)); lid = s["lid"]; log["head"] = s; log["steps"] = []; log["table"] = round(table.M["z"], 2)
+    if not lid:
+        raise Stop("the head camera does not see the lid of the shape box")
+    todo = sorted((p for p in s["pieces"] if p[2] == "table" and (not kinds or p[0] in kinds)), key=lambda p: list(S.KINDS).index(p[0]))
+    if not todo:
+        raise Stop("no such piece lies beside the lid")
+    hold = S.KNOB + .03
     for kind, at, _ in todo:
-        step = {"kind": kind, "from": at}; log["steps"].append(step); cmd(f"grip pos={OPEN}")
+        step = {"kind": kind, "from": at}; log["steps"].append(step)
         hole = S.hole_pose(lid, kind); k = S.knob(kind, at)
-        yaw, yaw2, angle, lean, off = way(kind, at, hole, [S.knob(*p[:2]) for p in s["pieces"] if p[1] != at]); u, w = unit(yaw), unit(yaw2); step["lean"], step["off_level"] = lean, round(off, 1)
-        tip(k, hold + GAP, u, yaw, 8, 60, "trims=1"); tip(k, hold + GAP, u, yaw, GRAB, 20, f"trims=2 keep=1 lean={lean}")
-        g = cmd("grip soft=3"); step["grip"] = g["gripper"], g.get("load"); G = pose(send("state")); f = table.flat(G[:3, 3] * 100)
-        slip = (f[0] - hold * u[0] - k[0]) * u[0] + (f[1] - hold * u[1] - k[1]) * u[1]; q = at[0] + slip * u[0], at[1] + slip * u[1], at[2]    # the closing finger pushed the knob to the other one
-        tip(k, hold + GAP, u, yaw, GRAB + CARRY, 40, "trims=0")
+        yaw, yaw2, angle, lean, off, wide = way(kind, at, hole, [o for o in s["knobs"] if math.dist(o, k) > 1], lid); high = GRAB + lid[4] + CARRY; u, w = unit(yaw), unit(yaw2); step["lean"], step["off_level"], step["wide"] = lean, round(off, 1), wide; cmd(f"grip pos={wide}")
+        tip(k, hold + MID, u, yaw, 8, 60, "trims=1"); k0 = k; k, step["look0"] = lower(kind, k, hold + MID, u, yaw, f"trims=1 keep=1 lean={lean}"); at = at[0] + k[0] - k0[0], at[1] + k[1] - k0[1], at[2]
+        (PICS / f"{kind}_a_open.jpg").write_bytes(frame("wrist")); (PICS / f"{kind}_a_head.jpg").write_bytes(frame("head"))
+        g = cmd("grip soft=3")
+        if g["gripper"] > 13:                              # a knob is held at about 8; at 19 a finger was caught on the box and the hand was empty (2026-12-29)
+            cmd(f"grip pos={wide}"); tip(k, hold + MID, u, yaw, 8, 40, "trims=0", False); cmd("grip pos=2")
+            raise Stop(f"{kind}: the fingers stopped at {g['gripper']:.0f}, that is not the knob; let go and went up")
+        (PICS / f"{kind}_b_shut.jpg").write_bytes(frame("wrist")); step["grip"] = g["gripper"], g.get("load"); G = pose(send("state")); f = table.flat(G[:3, 3] * 100)
+        q = at[0] + f[0] - hold * u[0] - k[0], at[1] + f[1] - hold * u[1] - k[1], at[2]              # the closing finger pushed the knob to the other one
+        tip(k, hold + MID, u, yaw, high, 40, "trims=0")
         if send("state")["gripper"] < 5:
             raise Stop(f"{kind}: the fingers closed on nothing")
-        tip(S.knob(kind, (*hole[:2], angle)), hold, w, yaw2, GRAB + CARRY, 45, "trims=1")
+        tip(S.knob(kind, (*hole[:2], angle)), hold, w, yaw2, high, 45, "trims=1")
         for go in (1, 2):
             im, T = shot(f"{kind}_{go}"); ThreadPoolExecutor(1).submit(lambda: np.save(PICS / "hand_over_hole.npy", head.snap(robot)))    # can the head see hole and piece past the arm? to be looked at
-            mine, e1, n1 = S.see_held(im, T, G, kind, q); new, e2, n2 = S.see_lid(im, T, lid, S.shadow(kind, mine, G, T)); step[f"look{go}"] = {"held": (mine, e1, n1), "lid": (new, e2, n2)}
+            mine, e1, n1 = S.see_held(im, T, G, kind, q); new, e2, n2, rim = S.see_lid(im, T, lid, S.shadow(kind, mine, G, T), kind); step[f"look{go}"] = {"held": (mine, e1, n1), "lid": (new, e2, n2, rim)}
+            if n1 < .15:
+                raise Stop(f"{kind}: not seen in the hand, so not lowered into the hole")
             if e1 < 3 and n1 > .5 and math.dist(mine[:2], q[:2]) < 1.2:
                 q = mine
-            if e2 < 3 and n2 > .4 and math.dist(new[:2], lid[:2]) < 1.5:
+            if e2 < 3 and n2 > (.3 if lid[4] > 2 else .4) and math.dist(new[:2], lid[:2]) < (3.5 if lid[4] > 2 else 1.5):
                 lid = new; hole = S.hole_pose(lid, kind)
             turn = angle - q[2] + S.near_turn(hole[2] - angle, S.KINDS[kind][2]) if S.KINDS[kind][2] > 1 else yaw2 - yaw; a = np.radians(turn)
             goal = np.array(hole[:2]) + [[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]] @ (f[:2] - q[:2]); more = np.zeros(2)       # the fingertip there
-            for up, speed in ((GRAB + 1.9, 30), (GRAB + 1.5, 20), (GRAB + .3, 12)):      # the motors stop a few mm beside the place asked for: ask again by that much
-                r = tip(goal + more, 0, w, yaw + turn, up, speed, f"trims=1 keep=1 lean={lean}", False); r = send("state"); h = table.flat(pose(r)[:3, 3] * 100)
-                more = np.clip(more + goal - h[:2], -.8, .8)
-            step[f"down{go}"] = {"beside": round(float(np.hypot(*(goal - h[:2]))), 2), "above": round(float(h[2] - f[2]), 2)}
-            if h[2] - f[2] < .7 or go == 2:                # the foot is below the lid's upper side, or this was the second go
+            low = f[2] + deep(lid[4])
+            for up, speed in ((low + 1.6, 30), (low + 1.2, 20), (low, 12)):      # the motors stop a few mm beside the place asked for: ask again by that much
+                r = tip(goal + more, 0, w, yaw + turn, up, speed, f"trims=1 keep=1 lean={lean}", False); ok = r["result"] == "ok"; r = send("state"); h = table.flat(pose(r)[:3, 3] * 100)
+                if ok:                                     # refused = it has not moved, so there is nothing to learn from where it is
+                    more = np.clip(more + goal - h[:2], -.8, .8)
+            step[f"down{go}"] = {"in": bool(h[2] - f[2] < lid[4] - .25), "beside": round(float(np.hypot(*(goal - h[:2]))), 2), "above": round(float(h[2] - f[2]), 2)}
+            if h[2] - f[2] < lid[4] - .25 or go == 2:                # the foot is below the lid's upper side, or this was the second go
                 break
-            tip(goal, 0, w, yaw + turn, GRAB + CARRY, 30, "trims=1")
-        r = send("state"); cmd(f"grip pos={r['gripper'] + 9:.0f}"); tip(goal, .3, w, yaw + turn, GRAB + CARRY, 35, "trims=0", False)      # open only a little: the next knob is near
-    send("home"); end = S.scene(robot, head.snap(robot), lid); log["end"] = end; inn = [p[0] for p in end["pieces"] if p[2] == "in"]
+            tip(goal, 0, w, yaw + turn, high, 30, "trims=1")
+        r = send("state"); cmd(f"grip pos={r['gripper'] + 9:.0f}"); tip(goal, .3, w, yaw + turn, high, 35, "trims=0", False)      # open only a little: the next knob is near
+    cmd("grip pos=2"); send("home"); z = head.snap(robot); end = S.scene(robot, z, lid); log["end"] = end; inn = [p[0] for p in end["pieces"] if p[2] == "in"]
+    if lid[4] > 2:                                         # in the box they are out of sight: the knob must be seen down in the hole
+        inn = S.filled(robot, z, lid) or []
     if missing := [p[0] for p in todo if p[0] not in inn]:
         raise Stop(f"in their holes: {', '.join(inn) or 'none'}; not: {', '.join(missing)}")
     return "all in their holes: " + ", ".join(inn)
@@ -355,13 +434,13 @@ SKILLS = {"put_in": lambda log: carry(log, True, head_look(send("state")["robot"
           "stack": stack, "shapes": shapes}
 
 
-def here(name):
+def here(name, *more):
     """On the Pi, next to the motors."""
     t0 = time.time(); log = {}; PICS.mkdir(parents=True, exist_ok=True)
     for p in PICS.glob("*.jpg"):
         p.unlink()
     try:
-        ok, said = True, SKILLS[name](log)
+        ok, said = True, SKILLS[name](log, *more)
     except Stop as x:
         ok, said = False, str(x)
     if not send("state").get("frozen"):
@@ -384,7 +463,7 @@ def main(args):
     pf = preflight.check()
     if not pf["ok"]:
         print(json.dumps({"ok": False, "said": "hardware problem: " + "; ".join(pf["problems"])})); return 1
-    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "pi", f"cd ~/so101/repo && ../venv/bin/python tools/llm/cart_arm_skills.py --here {args[0]}"],
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "pi", f"cd ~/so101/repo && ../venv/bin/python tools/llm/cart_arm_skills.py --here {' '.join(args)}"],
                        capture_output=True, text=True, timeout=180)
     try:
         out = json.loads(r.stdout.strip().splitlines()[-1])
@@ -399,4 +478,4 @@ def main(args):
 
 
 if __name__ == "__main__":
-    sys.exit(here(sys.argv[2]) if sys.argv[1:2] == ["--here"] else main(sys.argv[1:] or ["look"]))
+    sys.exit(here(*sys.argv[2:]) if sys.argv[1:2] == ["--here"] else main(sys.argv[1:] or ["look"]))

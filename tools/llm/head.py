@@ -126,8 +126,13 @@ def match(robot):
 
 
 def same(c, up, tilt):
-    if abs(up - c["up"]) > .7 or abs(tilt - c["tilt"]) > 1:
+    """Is the head still as it was matched? The cart may stand higher or lower at the table: arm and camera go up together, so the table's
+    height in the arm's numbers follows from the camera's (the cart was moved and stood 2 cm higher, 2026-12-29)."""
+    import table
+    if abs(up - c["up"]) > 3 or abs(tilt - c["tilt"]) > 1:
         raise RuntimeError("the head was moved: match it to the arm again")
+    if "z" in table.M:
+        table.M["z"] = table.M.setdefault("z0", table.M["z"]) - (up - c["up"])
 
 
 def towers(robot, z):
