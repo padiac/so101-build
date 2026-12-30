@@ -15,7 +15,11 @@ fingers, deep enough, over the hole? If not, a small move and another look; do n
 place in the picture, so a good grip always looks the same: a round knob (2.3 cm) stands close to the left finger with the middle of its top
 at about y = 400 of 480. At 370 it slipped out forwards, at 430 backwards.
 From higher up use `ring`: move until the knob's top lies on the green ring. Same place but another size: the height is wrong, not the place.
-Always look between the last move down and `close`: the hand drifts a few mm on the way. Second arm, seven good grips: the knob's top was 127-133
+Two looks per piece are enough (the owner's idea; third round, 2026-12-29: three pieces in 3 min 19 s instead of 10 min, no miss):
+  grip   go straight to about 3 cm over the grip, with `ring 2.3 3`; look; correct, "down 2.8" and `close` in one call.
+  place  go straight over the hole, foot about 1 cm over the rim; look; fit.py (kind "round" too, with points read off the edges); correct, "down 1.6",
+         `open` and `up` in one call.
+  Look once more only if the correction was over 1 cm or something looks wrong. Second arm, ten good grips: the knob's top was 127-133
 pixels wide with its middle at y 400-420, close to the left finger. 140 wide was too deep: the moving finger met the foot and pushed the piece out.
 Over a hole: if the piece suddenly tips in the fingers, its edge rests on the rim. Do not press: up, shift, and lean the hand to level it again.
 For a star or a hexagon over its hole: fit.py.
@@ -36,8 +40,8 @@ import table
 GOAL = hand.PICS / "goal.json"                             # where the hand was last sent: its own reading sags, adding to that would creep down
 
 
-def move(g):
-    r = hand.cmd("tip x={:.2f} y={:.2f} z={:.2f} yaw={:.1f} speed=20 trims=2 lean={:.0f}".format(*g[:4], g[5])); got = np.array(r["tip_cm"]); return r, got
+def move(g, speed=20):
+    r = hand.cmd("tip x={:.2f} y={:.2f} z={:.2f} yaw={:.1f} speed={} trims=2 lean={:.0f}".format(*g[:4], speed, g[5])); got = np.array(r["tip_cm"]); return r, got
 
 
 def do(word, a, g):
@@ -61,7 +65,7 @@ def do(word, a, g):
             g[5] = a[0]
         else:
             raise hand.Stop(f"no such move: {word}")
-    r, got = move(g); lag = float(got[2] - g[2]); said = f"at {got.tolist()} yaw {r['yaw']:.0f}, gripper {r['gripper']}"
+    r, got = move(g, {"to": 50, "up": 35}.get(word, 20)); lag = float(got[2] - g[2]); said = f"at {got.tolist()} yaw {r['yaw']:.0f}, gripper {r['gripper']}"
     if word == "down" and lag - g[4] > hand.TOUCH:
         g[2] = float(got[2]); move(g); return [*g[:4], 0., g[5]], said + " TOUCHES something: stopped there"
     return [*g[:4], lag, g[5]], said
