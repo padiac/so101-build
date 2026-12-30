@@ -45,7 +45,8 @@
 命令行 ──────────────────────────┘        ↓ 只能调用
                                    bot.ps1 → tools/llm/tool.py    技能：look、move、grab、stack、all_in、all_out、spread、home
                                              ↓
-                  cubes.py 夹和放 · stack.py 叠塔 · vision.py 认方块 · camgeom.py + cameras.json 像素换算成厘米
+                  （小车手臂）hand.py 手：夹、放、归位，只有一份 · cart_arm_skills.py 任务 · shapes.py 认形状盒
+                  （原来桌面）cubes.py 夹和放 · stack.py 叠塔 · vision.py 认方块 · camgeom.py + cameras.json 像素换算成厘米
                                              ↓ HTTP :8765
                                    tools/llm/arm_server.py        唯一碰电机的程序：逆运动学、限位、限速、过热和堵转保护
 ```

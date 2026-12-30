@@ -19,7 +19,7 @@ M = {}
 def use(robot):
     """Take the table as measured from this arm: robots/<robot>.json. Returns that arm's places ("skill")."""
     c = json.loads((Path(__file__).resolve().parents[2] / "robots" / f"{robot}.json").read_text(encoding="utf-8"))
-    M.clear(); M.update(c["table"]); return c["skill"]
+    M.clear(); M.update(c["table"], hand=c["hand"]); return c["skill"]
 
 
 def on_table(p):

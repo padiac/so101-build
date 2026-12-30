@@ -5,6 +5,7 @@
   "floor_cm": -2.5,
   "CHECK": "floor_cm: on the safe side. wrist fitted to 14 pictures of one cube, those with the hand upright (as when gripping) counting most; its camera points 8 degrees to the side of the old arm's. z is what the pictures need; sliding the fingertip over the table by hand gave -1.3 (2026-12-29)",
   "table": {"at": [23.4, 12.7], "z": -2.6, "tilt": [0, 0], "cube": 3.9, "wrist_look": {"rvec": [-0.26803, 0.66684, -2.98133], "t": [-1.4109, 3.3582, 8.2927], "f": 508.8227349476816, "k1": -0.4098442916000209}, "wrist": {"rvec": [-0.03065, 0.49325, -3.04543], "t": [-0.0493, 2.4855, 7.9388], "f": 508.8227349476816, "k1": -0.4098442916000209}, "bowl": {"long": 14.8, "wide": 12.0, "rim_h": 4.0, "corner": 3.0, "floor": 0.4}},
+  "hand": {"about": "as in cart_arm.json; only the cube was measured (21.9), the knob is taken over with the same slope", "held": [[2.3, 11.6], [3.9, 21.9]], "empty": 4, "roll": [-145, 0]},
   "skill": {"look_out": [20, 12], "look_in": [21, 6], "free": [26, -1]},
   "cameras": {"head": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:1:1.4-video-index0",
               "wrist": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:2:1.0-video-index0",

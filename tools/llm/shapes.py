@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 from scipy.optimize import least_squares
 
+import hand
 import table
 
 FOOT, TOP, KNOB, LID, BOXED, REACH = 1.0, 3.0, 1.15, 1.0, 5.1, 31           # height of the foot and of the whole piece, radius of the knob, height of the lid's
@@ -59,6 +60,9 @@ def hole_pose(lid, kind):
     """Pose of a hole."""
     x, y, a = KINDS[kind][4]; x, a = (-x, 180 - a) if lid[3] else (x, a)
     return (*move([[x, y]], lid)[0], (a + lid[2]) % 360)
+
+
+THINGS = {k: hand.Thing(k, 2 * KNOB, TOP, FOOT, lambda im, T, p, far, ground: see_knob(im, T, p, TOP + ground, far)) for k in KINDS}      # for the hand: all three are gripped by the same knob
 
 
 def knob(kind, q):

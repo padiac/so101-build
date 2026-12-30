@@ -1,0 +1,246 @@
+"""What the hand of an arm on the cart can do: pick a thing up, put it down, go home. One copy, for every thing and every task.
+
+    a thing   Thing(...): its measures and how the wrist camera finds it. Only data, no motion.
+    the hand  this file. Heights and openings are worked out from the thing's measures and from what the hand measured itself
+              ("hand" in robots/<name>.json); no skill has numbers of its own for them.
+    a task    cart_arm_skills.py: which thing goes where.
+
+The rules, each paid for once on the real arm:
+  pick   first sideways above the thing, then down; the wrist camera corrects the hand all the way (the arm's own numbers are 1-2 cm off)
+         and stops it if the thing jumps; what is between the fingers must be as wide as the thing.
+  put    the thing's own height counts, not the fingers': lowered until it hangs CLEAR over the ground, or touches something, whichever
+         comes first; then not one step more (cubes.put, cubes.place on the desk did the same).
+  home   never with something in the hand.
+"""
+import math
+import sys
+import time
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "kinematics")]
+import table  # noqa: E402
+from arm import send  # noqa: E402
+
+PICS = HERE.parents[1] / "figures" / "llm" / "cart_arm"
+CLEAR = .4                                  # cm, a thing still hangs this far over the ground when it is let go
+FINGER = 1.3                                # cm, the ends of the fingers are this far below the "tip" of the arm's numbers
+WRONG = 2.2                                 # cm, how far off the arm's numbers may be in height before the hand has felt anything
+TOUCH = .3                                  # cm, the hand stays this much higher than told, against the step before: it touches
+
+
+class Stop(Exception):
+    pass
+
+
+@dataclass
+class Thing:
+    """Measures in cm. width: where it is gripped; height: of its top; under: how high whatever sticks out below the grip is (the foot of a
+    knob), 0 if nothing does. find(picture, hand pose, guess, how far off at most, height it stands at) -> ((x, y), share seen, how clear)."""
+    name: str
+    width: float
+    height: float
+    under: float
+    find: Callable
+
+    def grip(self):                                        # height of the tip when gripping: finger ends just over the foot, else a third up
+        return FINGER + max(self.under + CLEAR, .35 * self.height)
+
+    def above(self):                                       # height at which the fingers pass over it, even with the arm's numbers wrong
+        return self.height + FINGER + WRONG
+
+
+@dataclass
+class Held:
+    """What is in the hand. hang: from its bottom up to the fingertip, as measured when it was gripped."""
+    thing: Thing
+    hang: float
+    place: tuple                                           # where it stood: p, u, yaw, height of the ground there
+
+
+HELD = None
+
+
+# ---- moves ----
+
+def frame(camera):
+    try:
+        return urllib.request.urlopen("http://127.0.0.1:8765/frame/" + camera, timeout=5).read()
+    except OSError as x:                                   # its plug came off in the middle of a move and the last picture was taken for a new one (2026-12-29)
+        raise Stop(f"the {camera} camera gives no new picture: check its cable") from x
+
+
+def cmd(text, must=True):
+    r = send(text)
+    if r["result"] != "ok" and (must or r["result"].startswith(("frozen", "error"))):
+        raise Stop(f"{text}: {r['result']}")
+    return r
+
+
+def pose(state):
+    """Gripper pose (metres) from an answer of the arm server."""
+    from so101_kinematics import RobotKinematics
+    return RobotKinematics().forward_kinematics(np.array(list(state["joints"].values())[:5]))
+
+
+def shot(name, wait=.3):
+    """One picture of the wrist camera and the gripper's pose. The arm has just stopped."""
+    import cv2
+    time.sleep(wait); T = pose(send("state")); jpg = frame("wrist"); (PICS / f"{name}.jpg").write_bytes(jpg)
+    return cv2.imdecode(np.frombuffer(jpg, np.uint8), 1), T
+
+
+def unit(yaw):
+    return math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+
+
+def lowest():
+    """The fingertip never goes lower than this: a little above the table, wherever the table is now (head.same)."""
+    return table.M["z"] + .6
+
+
+def tip(p, off, u, yaw, up, speed, more="", must=True):
+    """Fingertip `off` cm along u from the place p on the table, `up` cm above it."""
+    x, y = p[0] + off * u[0], p[1] + off * u[1]; z = table.on_table([[p[0], p[1], up]])[0][2]
+    return cmd(f"tip x={x:.2f} y={y:.2f} z={max(z, lowest()):.2f} yaw={yaw:.1f} speed={speed} {more}", must)
+
+
+def where(r):
+    """x, y and height above the table of the fingertip, from an answer of the arm."""
+    return table.flat(np.array(r["tip_cm"]))
+
+
+# ---- fingers ----
+
+def reads(width):
+    """What the gripper reads with something that wide in it: a line through two things it has held."""
+    (w1, g1), (w2, g2) = table.M["hand"]["held"]; return g1 + (width - w1) * (g2 - g1) / (w2 - w1)
+
+
+def opens(reading):
+    (w1, g1), (w2, g2) = table.M["hand"]["held"]; return w1 + (reading - g1) * (w2 - w1) / (g2 - g1)
+
+
+def empty(r=None):
+    return (r or send("state"))["gripper"] < table.M["hand"]["empty"]
+
+
+def side(thing, wide):
+    """From the middle of the thing to the fixed finger's face when the open hand is centred on it."""
+    return thing.width / 2 + (opens(wide) - thing.width) / 2
+
+
+# ---- the four things a hand does ----
+
+class Touch:
+    """Told step by step how high the hand was sent and how high it is: True once something holds it up."""
+    def __init__(self):
+        self.lag = None
+
+    def __call__(self, told, got):
+        lift = got - told
+        if self.lag is not None and lift - self.lag > TOUCH:
+            return True
+        self.lag = lift if self.lag is None else min(self.lag, lift) if lift < self.lag else self.lag + .3 * (lift - self.lag)
+        return False
+
+
+def pick(thing, p, u, yaw, wide, lean=0, ground=0.):
+    """Grip the thing that stands at about p on `ground`. The hand is still down afterwards. Returns (where it was, what was seen)."""
+    global HELD
+    off = side(thing, wide); p = np.array(p[:2], float); goal = p + off * np.array(u); more = np.zeros(2); seen = {"looks": [], "felt": []}; n = [0]
+
+    def go(up, speed):
+        """The fingertip over `goal`; where it stops beside it, it is asked for that much more the next time."""
+        x, y = goal + more; z = table.on_table([[*goal, ground + up]])[0][2]
+        f = where(cmd(f"tip x={x:.2f} y={y:.2f} z={z:.2f} yaw={yaw:.1f} speed={speed} trims=0 lean={lean}")); more[:] = np.clip(more + .6 * (goal - f[:2]), -1.2, 1.2); return f[2] - ground
+
+    def back(why):
+        cmd(f"grip pos={wide}"); tip(p, off, u, yaw, ground + thing.above() + 1, 30, "trims=0", False); raise Stop(f"{thing.name}: {why}; let go and went up {seen}")
+
+    def look(far):
+        im, T = shot(f"{thing.name}_look{n[0]}", .3 if not n[0] else .1); n[0] += 1; q, share, clear = thing.find(im, T, p, far, ground); q = np.array(q); d = float(np.hypot(*(q - p))); seen["looks"].append([round(float(v), 2) for v in (d, share, clear)])
+        if share < .33 or clear < (.08 if far > 1 else .03):
+            back("the wrist camera does not find it")
+        p[:] = q; goal[:] = p + off * np.array(u); return d
+    cmd(f"grip pos={wide}"); tip(p, off, u, yaw, ground + thing.above() + 1, 60, "trims=1"); up = thing.above()
+    if go(up, 40) > up + 1.1:
+        back("a finger stands on something high")
+    look(2.6); go(up, 30)
+    for _ in range(2):                                     # sideways only, until the hand is over it
+        if (d := look(1.5)) < .3:
+            break
+        go(up, 25)
+    if d > .5:
+        back("the hand does not get over it")
+    feel, end = Touch(), (thing.under + .2 if ground else thing.grip() - WRONG - 1.5) if thing.under else thing.grip()
+    while up > end:
+        fast = up > thing.height + FINGER; up = max(up - (.8 if fast else .4), end); h = go(up, 20 if fast else 15); seen["felt"].append(round(h, 1))
+        if not fast and feel(up, h):
+            break
+        if up > thing.grip() - .4 and look(.9) > .6:
+            back("it has moved or fallen over")
+    else:
+        if thing.under:                                    # beside its foot, or past the edge of what it stands on
+            back("went down as far as allowed and touched nothing")
+    if thing.under and h > FINGER + thing.under + 1.1:     # on top of it the hand would stop higher still
+        back(f"a finger stands on something {h:.1f} cm up")
+    if thing.under:
+        go(h + CLEAR - (feel.lag or 0), 15)                # off the foot again
+    r = cmd("grip soft=3"); seen["grip"] = r["gripper"]
+    if abs(r["gripper"] - reads(thing.width)) > 1.7:
+        back(f"the fingers stopped at {r['gripper']:.1f}, that is not {thing.width} cm wide")
+    HELD = Held(thing, float(where(r)[2] - ground), (p.copy(), u, yaw, ground)); (PICS / f"{thing.name}_shut.jpg").write_bytes(frame("wrist")); return p, seen
+
+
+def lower(at, u, yaw, bottom, lean=0, aim=None, start=2.5):
+    """Bring what is held down until its bottom is `bottom` cm above the table, or until it touches something: no step more after that.
+    at: where the fingertip goes. aim(near) -> (at, u, yaw), corrected on the way as long as it is up. Returns the height it touched at, or None."""
+    end = bottom + HELD.hang; up = end + start; feel = Touch(); more = np.zeros(2); eyes = [up, end + start / 2] if aim else []
+    while True:
+        x, y = np.array(at) + more; z = table.on_table([[*at, up]])[0][2]; r = cmd(f"tip x={x:.2f} y={y:.2f} z={max(z, lowest()):.2f} yaw={yaw:.1f} speed=15 trims=0 lean={lean}"); h = where(r)
+        if empty():
+            forget(); raise Stop("it slipped out of the hand on the way down")
+        if feel(up, h[2]):
+            return float(h[2] - HELD.hang)
+        if h[2] <= end + .1 or up <= end - WRONG:
+            return None
+        more = np.clip(more + .6 * (np.array(at) - h[:2]), -1, 1)
+        if eyes and up <= eyes[0] + .01:
+            eyes.pop(0); at, u, yaw = aim()
+        up -= .25
+
+
+def forget():
+    global HELD
+    HELD = None
+
+
+def let_go(at, u, yaw, wide=None):
+    """Open, go straight up, and see that nothing came along."""
+    thing = HELD.thing; cmd(f"grip pos={wide or reads(thing.width + 2):.0f}"); up = where(send("state"))[2] + thing.height + 1
+    tip(at, 0, u, yaw, up, 25, "trims=0", False)
+    if not empty(cmd("grip pos=2")):
+        HELD.hang += thing.height                          # clamped again, higher up on it: it hangs lower now, the touch will tell
+        raise Stop(f"{thing.name}: it came up with the fingers")
+    forget()
+
+
+def put_back():
+    """What is held goes back where it was picked up."""
+    p, u, yaw, ground = HELD.place; at = p + (HELD.thing.width / 2) * np.array(u); tip(at, 0, u, yaw, ground + HELD.hang + 5, 35, "trims=0")
+    lower(at, u, yaw, ground + CLEAR, start=3.5); let_go(at, u, yaw)
+
+
+def home():
+    """The only way home: with an empty hand."""
+    if HELD:
+        put_back()
+    if not empty(cmd("grip soft=3")):                      # not known what it is: neither dropped from up here nor taken home
+        raise Stop("something is still in the hand; stayed where it is")
+    send("home")

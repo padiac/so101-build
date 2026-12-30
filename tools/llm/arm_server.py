@@ -584,7 +584,7 @@ def main():
         def do(self):
             if self.path.startswith("/frame/"):           # a live JPEG for the web page
                 name = self.path.split("/")[2].split("?")[0]; c = cams.get(name)
-                f = c.f if c is not None else None; q = 95
+                f = c.f if c is not None and time.time() - c.t < 1.5 else None; q = 95      # a camera that is gone shows nothing, not its last picture
                 if f is not None and "?small" in self.path:   # for people to watch over Wi-Fi; the skills take the full picture
                     f = cv2.resize(f, (640, f.shape[0] * 640 // f.shape[1]), interpolation=cv2.INTER_AREA); q = 70
                 ok, buf = cv2.imencode(".jpg", f, [cv2.IMWRITE_JPEG_QUALITY, q]) if f is not None else (False, None)
