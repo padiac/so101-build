@@ -8,6 +8,8 @@ turns head numbers into the arm's: it holds until somebody turns the head. A cha
 """
 import json
 import subprocess
+import threading
+import time
 import sys
 from pathlib import Path
 
@@ -18,11 +20,25 @@ ROOT = Path(__file__).resolve().parents[2]
 W, H, FX, FY = 1280, 800, 640., 628.       # pixels; from the maker's field of view of the depth picture, 90 x 65 degrees
 
 
-def snap(robot, n=6):
+class Busy:
+    """The depth camera takes one user at a time. A skill waits for its turn; the web page's picture does not (wait=False)."""
+    def __init__(self, wait=True):
+        self.wait = wait
+
+    def __enter__(self):
+        import fcntl
+        self.f = open("/tmp/head_depth.lock", "w"); fcntl.flock(self.f, fcntl.LOCK_EX | (0 if self.wait else fcntl.LOCK_NB))
+
+    def __exit__(self, *_):
+        self.f.close()
+
+
+def snap(robot, n=6, wait=True):
     """Depth in cm, NaN where there is none: the median of n frames. About half a second."""
     c = json.loads((ROOT / "robots" / f"{robot}.json").read_text(encoding="utf-8"))["cameras"]["head"].replace(":1.4-", ":1.0-")
-    r = subprocess.run(["v4l2-ctl", "-d", c, f"--set-fmt-video=width={W},height={H},pixelformat=Z16 ", "--stream-mmap", "--stream-skip=8",
-                        f"--stream-count={n}", "--stream-to=-"], capture_output=True, timeout=15)
+    with Busy(wait):
+        r = subprocess.run(["v4l2-ctl", "-d", c, f"--set-fmt-video=width={W},height={H},pixelformat=Z16 ", "--stream-mmap", "--stream-skip=8",
+                            f"--stream-count={n}", "--stream-to=-"], capture_output=True, timeout=15)
     return median(np.frombuffer(r.stdout[:len(r.stdout) // (W * H * 2) * W * H * 2], np.uint16))
 
 
@@ -82,6 +98,27 @@ def to_arm(p, c):
     joint angles say, by the same "short" everywhere on the table (P24), so in its numbers everything is that much nearer."""
     a = np.radians(c["turn"]); x = c["at"][0] + np.cos(a) * p[0] - np.sin(a) * p[1] - 3.9; y = c["at"][1] + np.sin(a) * p[0] + np.cos(a) * p[1]
     k = 1 - c["short"] / np.hypot(x, y); return float(3.9 + x * k), float(y * k)
+
+
+class View:
+    """Heights above the table as a small coloured picture for people to watch (ui.py): blue is the table, red is 6 cm and more. A new one
+    every two seconds and only while somebody watches."""
+    def __init__(self, robot):
+        self.robot, self.jpg, self.t, self.turn = robot, b"", 0., threading.Lock()
+
+    def get(self):
+        if time.time() - self.t > 2 and self.turn.acquire(blocking=False):
+            threading.Thread(target=self.draw, daemon=True).start()
+        return self.jpg if time.time() - self.t < 15 else b""
+
+    def draw(self):
+        try:
+            h = table(snap(self.robot, 2, False))[0][::2, ::2]; im = cv2.applyColorMap(np.nan_to_num(45 + h * 32).clip(0, 255).astype(np.uint8), cv2.COLORMAP_JET); im[np.isnan(h)] = 0
+            self.jpg = cv2.imencode(".jpg", cv2.resize(im, (480, 300), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 60])[1].tobytes(); self.t = time.time()
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):      # a skill has the camera, or there is no table in view: the old picture stays
+            time.sleep(1)
+        finally:
+            self.turn.release()
 
 
 def match(robot):

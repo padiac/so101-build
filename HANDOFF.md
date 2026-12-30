@@ -57,6 +57,7 @@
   头部相机换了 USB 口，`cart_arm.json` 已跟着改。老臂（第二节改过零位以后）同一天也试了：拿出、放回各成 2 次，桌面和相机参数没重新量。
 - **老臂的 `take_out`、`put_in` 现在先看头部相机**（没对上或看不到就照旧用手腕看）。头转过以后要重新配对：`head_to_arm` 的四个数，做法见 ISSUES 的 P24。
 - **老臂能叠方块：`tool.py stack`**（把桌上的都叠起来，已有的塔接着叠）。12-29 叠成三层，但中途改了 3 次；下一步：散开三块，一次叠成，看底面放平以后（`level()`，还没上真机）还偏不偏那 1 cm。
+- 两条臂现在都有电（12-29 晚），但程序一次只开一条：`--robot cart_arm` 或 `cart_arm_2`。控制台 `ui.py --robot=cart_arm` 多了深度图（两秒一张）、“叠起来”和“放进坑里”两个按钮。
 - **形状盒 `tool.py shapes` 写好了，还没上真机**：等 owner 打完（黑盖子平放在手臂前，三个白块散在旁边）。改了程序先跑 `tools/llm/shapes_test.py run 1`。
 - 树莓派上不装奥比中光的包也能读深度：`v4l2-ctl -d /dev/v4l/by-path/<头部相机>:1.0-video-index0 --set-fmt-video=width=1280,height=800,pixelformat="Z16 " --stream-mmap ...`，单位毫米。
   相机 USB 口一重插就会变（12-29 又变了一次）：两个 `cart_arm*.json` 里的 `cameras` 要跟着改；张一下夹爪，哪个画面变了就是哪条臂的。

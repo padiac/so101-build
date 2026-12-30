@@ -196,13 +196,13 @@ class H(BaseHTTPRequestHandler):
                 arm("/resume")
             except Exception:
                 pass
-            if ROBOT == "cart_arm":
+            if ROBOT.startswith("cart_arm"):
                 threading.Thread(target=lambda: arm("/home", timeout=60), daemon=True).start(); return self.send(200, {"ok": True})
             ok = job.run("恢复并归位", bot("home")); return self.send(200, {"ok": ok})
         if self.path == "/run":
             kind = b.get("kind")
-            if ROBOT == "cart_arm" and kind not in ("look", "home", "put_in", "take_out"):   # the others are measured for the desk
-                return self.send(200, {"ok": False, "why": "小车上还不会这个，现在只能用“拿出来”和“放进碗里”两个按钮"})
+            if ROBOT.startswith("cart_arm") and kind not in ("look", "home", "put_in", "take_out", "stack", "shapes"):   # the others are measured for the desk
+                return self.send(200, {"ok": False, "why": "小车上还不会这个，现在只能用下面那几个按钮"})
             if kind == "say":
                 text = (b.get("text") or "").strip()
                 if not text:
@@ -452,11 +452,12 @@ function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
 setInterval(tick,1000);setInterval(cams,500);setInterval(brd,5000);tick();cams();brd();
 </script></body></html>"""
 CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head": "头部相机", "left_wrist": "左手腕", "right_wrist": "右手腕"},
-        "cart_arm": {"head": "头部相机", "wrist": "手腕相机（在用的手臂）", "other_wrist": "手腕相机（还没接电机的手臂）"}}[ROBOT]
+        "cart_arm": {"head": "头部相机", "depth": "深度图（越红越高）", "wrist": "手腕相机（在用的手臂）", "other_wrist": "手腕相机（另一条手臂）"}}[ROBOT.replace("_2", "")]
 CUBE_CARD = '<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>'
 CUBE_ACTS = """<button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>
 <button onclick="act('spread')">把碗里的拨散</button>"""
-CART_ARM_ACTS = """<button onclick="act('take_out')">把方块拿出来</button><button onclick="act('put_in')">把方块放进碗里</button>"""
+CART_ARM_ACTS = """<button onclick="act('take_out')">把方块拿出来</button><button onclick="act('put_in')">把方块放进碗里</button>
+<button onclick="act('stack')">把方块叠起来</button><button onclick="act('shapes')">把形状块放进坑里</button>"""
 DRIVE_CARD = """<div class="card"><h2>开车（按住才走，松手就停）</h2><div class="row acts">
 <button data-hold="0,25">↶ 左转</button><button data-hold="0.1,0">↑ 前进</button><button data-hold="0,-25">↷ 右转</button>
 <span></span><button data-hold="-0.1,0">↓ 后退</button><span></span></div>
