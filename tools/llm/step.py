@@ -8,6 +8,11 @@
     to X Y Z YAW                   a place in the arm's own numbers; only to get near, they are 1-2 cm off
     open READING   close   home
 
+The head camera is only for getting near. From there the wrist picture decides, as the owner put it on 2026-12-29: is it straight between the
+fingers, deep enough, over the hole? If not, a small move and another look; do not close before it is. The fingers are always at the same
+place in the picture, so a good grip always looks the same: a round knob (2.3 cm) stands close to the left finger with the middle of its top
+at about y = 400 of 480. At 370 it slipped out forwards, at 430 backwards.
+
 Nothing here knows any object. What stops a move by itself: something in the way (then it stays there and does not press on), the limits of
 the arm server, and going home with something in the hand. Every line says what the arm felt; the wrist picture is saved at the end.
 """
