@@ -61,3 +61,4 @@ With the right hand and the round piece it failed (12-30): the server refuses a 
 - Lift, turn the wrist so that the knob points outward, and reach out (about 40 cm) with the hand leaning out 45 degrees: the foot then stands upright, knob level.
 - Go down until the lower edge touches (middle of the foot about 3 cm above the table), then draw the hand back 3 cm while going down another 1.3 cm: the piece turns in the fingers. `open 40`, back off along the fingers. It lay flat, knob up.
 - An open empty hand goes home and closes by itself after 60 s: work out the moves first, or say `open` again before going down.
+- By the thin edge, right hand, 12-30: not done, two misses in 9 minutes. The jaw was parallel, but the fingers reached only about 0.3 cm over the rim. By calculation, not tried: fixed finger on the underside, roll from about -130 to near 0, wrist bent to -28, ends 23-30 degrees off the table.

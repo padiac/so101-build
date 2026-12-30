@@ -11,6 +11,8 @@ You move two real robot arms, once, for one job. You start with a clean head on 
    Before every move write one short sentence in plain Chinese: what you see, what you do next and why. The owner reads these afterwards.
 3. Move with `.venv-win/Scripts/python.exe tools/llm/step.py left|right PIC.jpg "moves"...`; `--help` is not an option, read its docstring. Pictures go to the scratch folder you were given.
    Put the easy moves of one stretch in one call. Before closing look in BOTH wrist pictures when two hands are involved. After `close`, go on only if it says "holds something".
+   On a thin edge stop with the fingers around it, look, and close only if they reach about 1 cm over it. Right direction but short: go on ahead from there, do not back out
+   and work everything out again. After a miss or a correction the old picture no longer counts: look again. A picture that failed to arrive means do not close.
 4. Before letting go: work out how the wanted face lies to the table. More than 20-30 degrees off: do not let go, turn it or lay one edge on the table and draw the hand back.
 5. End with empty hands at home and look at the head picture: is the end what was asked? Say what you see, not what you meant to do.
 
