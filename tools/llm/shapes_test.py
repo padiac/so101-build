@@ -114,9 +114,13 @@ def eyes(n):
               *[(k, off(k, p, w.pieces[k])) for k, p, _ in s["pieces"]], *(["missing " + str(set(w.pieces) - {p[0] for p in s["pieces"]})] if len(s["pieces"]) < 3 else []))
 
 
-def run(seed, box=False, out=None, room=11.5):
-    """The arm stops up to 4 mm beside, the piece slips in the fingers, the head camera is matched 4 mm wrong."""
-    w = World(seed, up=S.BOXED if box else S.LID, room=room); r = w.rng; q = np.array([20., -99, 94, 77, -87, 1.7]); bias = r.uniform(-.4, .4, 2); true = {"q": q}; n = [0]
+def run(seed, box=False, out=None, room=11.5, kinds=(), on=False):
+    """The arm stops up to 4 mm beside, the piece slips in the fingers, the head camera is matched 4 mm wrong.
+    kinds: only these pieces; on: the first of them lies on the box, half over its hole, as after a miss."""
+    w = World(seed, up=S.BOXED if box else S.LID, room=room)
+    if on:
+        h = S.hole_pose(w.lid, kinds[0]); c0 = np.array(w.lid[:2]) - h[:2]; w.pieces[kinds[0]] = (*(np.array(h[:2]) - c0 / np.linalg.norm(c0) * 2.2), h[2] + 15); w.up[kinds[0]] = w.lid[4]
+    r = w.rng; q = np.array([20., -99, 94, 77, -87, 1.7]); bias = r.uniform(-.4, .4, 2); true = {"q": q}; n = [0]
     c = dict(w.c); real = head.match; lie = {**c, "at": [c["at"][0] + r.uniform(-.4, .4), c["at"][1] + r.uniform(-.4, .4)]}; head.match = lambda robot: lie; head.snap = lambda robot, n=6: w.depth() if threading.current_thread() is threading.main_thread() else None
 
     def send(t):
@@ -124,7 +128,7 @@ def run(seed, box=False, out=None, room=11.5):
         if p == "joints":
             q = q.copy(); q[:] = [b.get(j, x) for j, x in zip(A.NAMES, q)]
         if p == "tip":
-            ground = table.on_table([[b["x"], b["y"], 2.3]])[0][2] if not w.hand else -3.4      # the fingertips meet the foot of the piece
+            ground = table.on_table([[b["x"], b["y"], 2.3 + max([w.up[k] for k in w.pieces if np.hypot(*(S.knob(k, w.pieces[k]) - table.flat([b["x"], b["y"], b["z"]])[:2])) < 3.5], default=0)]])[0][2] if not w.hand else -3.4      # the fingertips meet the foot of the piece
             s, _ = A.ik(b["x"] + bias[0], b["y"] + bias[1], max(b["z"] + .3, ground), b["yaw"], q, *([(b["lean"],)] if "lean" in b else [])); res = "ok" if s is not None else "REFUSED out of reach"
             q = q if s is None else np.r_[s, q[5]]; print("  ", t, "->", res, end="")
             if w.hand:
@@ -144,7 +148,7 @@ def run(seed, box=False, out=None, room=11.5):
                 yaw = np.arctan2(T[1, 0], T[0, 0]); u = np.array([np.cos(yaw), np.sin(yaw)]); d = k - f[:2]; along, side = d @ u, d @ [-u[1], u[0]]
                 print(f"   grips {near}: knob {along:.2f} along, {side:.2f} beside")
                 if -4 < along < 0 and abs(side) < .9:
-                    turn = r.uniform(-7, 7); m = u * (-S.KNOB - .03 - along); p0 = w.pieces[near]; k2 = k + m; p1 = (*p0[:2], p0[2] + turn); w.pieces[near] = (*(k2 - (S.knob(near, p1) - p1[:2])), p1[2]); w.hand, w.grip, q[5] = near, T, 10.5
+                    turn = r.uniform(-7, 7); m = u * (-S.KNOB - .03 - along); p0 = w.pieces[near]; k2 = k + m; p1 = (*p0[:2], p0[2] + turn); w.pieces[near] = (*(k2 - (S.knob(near, p1) - p1[:2])), p1[2]); T = T.copy(); T[:3, 3] -= (table.on_table([[0, 0, w.up[near]]])[0] - table.on_table([[0, 0, 0]])[0]) / 100; w.up[near] = 0.; w.hand, w.grip, q[5] = near, T, 10.5
             else:
                 q[5] = b["pos"]
                 if w.hand:
@@ -169,13 +173,13 @@ def run(seed, box=False, out=None, room=11.5):
         n[0] += 1; im = w.picture(A.tip(true["q"])); out and cv2.imwrite(str(out / f"{seed}_{n[0]}.png"), im); return cv2.imencode(".jpg", im)[1].tobytes()
     K.send, K.frame, K.time.sleep = send, shoot, lambda s: None; K.PICS = out or Path(__import__("tempfile").mkdtemp()); log = {}
     try:
-        print(K.shapes(log))
+        print(K.shapes(log, *kinds))
     except K.Stop as x:
         print("STOP", x)
     finally:
         head.match = real
     for s in log["steps"]:
-        print("  ", json.dumps({k: v for k, v in s.items() if k != "from"}, default=float)[:420])
+        print("  ", json.dumps({k: v for k, v in s.items() if k != "from"}, default=float)[:1500])
     print("  head camera at the end:", log.get("end"))
     print("seed", seed, {k: (*off(k, p, S.hole_pose(w.lid, k)), "in" if not w.up[k] and np.abs(S.back([p[:2]], w.lid)).max() < 7.5 else "NOT IN") for k, p in w.pieces.items()})
 
@@ -189,4 +193,4 @@ if __name__ == "__main__":
     if what == "eyes":
         eyes(int(arg))
     elif what == "run":
-        run(int(arg), "box" in sys.argv, next((Path(a) for a in sys.argv[3:] if a not in ("box", "tight")), None), 9.7 if "tight" in sys.argv else 11.5)
+        run(int(arg), "box" in sys.argv, next((Path(a) for a in sys.argv[3:] if a not in ("box", "tight", "on", *S.KINDS)), None), 9.7 if "tight" in sys.argv else 11.5, [k for k in S.KINDS if k in sys.argv], "on" in sys.argv)

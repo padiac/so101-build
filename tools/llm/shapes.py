@@ -115,11 +115,11 @@ def knobs_from(h, q):
 
 
 def pieces_from(h, q, knobs):
-    """[(kind, pose)] of the pieces lying on the table, head numbers: the knob gives the place, the foot around it the kind and the angle."""
+    """For every knob what its piece could be, head numbers: [[(score, kind, pose), ..], ..]. The knob gives the place, the foot around it the kind and the angle."""
     out = []
     for c, _ in knobs:
         near = np.hypot(*np.moveaxis(q - c, 2, 0)) < 5; P, z = q[near][::3], h[near][::3]
-        foot, low = (z > .55) & (z < 1.5), np.abs(z) < .4; W = np.where(foot, 1., np.where(low, -1., 0.)); res = []
+        foot, low = (z > .55) & (z < 1.5), z < .4; W = np.where(foot, 1., np.where(low, -1., 0.)); res = []
         for kind, (o, _, sym, off, _) in KINDS.items():
             turns = 360 if any(off) else sym; g = lambda a, d=(0, 0): (*(c + d - move([off], (0, 0, a))[0]), a)
             score = lambda p: (W * np.where(inside(back(P, p), o), 1, -1)).sum() / (foot.sum() + low.sum())
@@ -128,14 +128,20 @@ def pieces_from(h, q, knobs):
                 s, a = max((score(g(a + k * step, d)), a + k * step) for k in (-1, 0, 1)) if turns > 1 else (s, a)
                 s, d = max(((score(g(a, d + e)), tuple(d + e)) for e in np.array([(0, 0), (.08, 0), (-.08, 0), (0, .08), (0, -.08)])), key=lambda v: v[0]); d = np.array(d)
             res.append((s, kind, g(a, d)))
-        s, kind, g = max(res)
-        if s > .5:
-            out.append((kind, tuple(map(float, g))))
+        out.append(res)
     return out
 
 
+def named(finds, taken=()):
+    """[(kind, pose, where)] out of [(options from pieces_from, where)]: there is one piece of every kind, so the best way to give each find its
+    own kind counts, not the best kind for each alone (a star on the box was called a second hexagon, 2026-12-29). taken: seen in their holes."""
+    from itertools import product
+    ways = product(*[[None] + [o for o in f if o[0] > .5 and o[1] not in taken] for f, _ in finds]); best = max((w for w in ways if len(k := [o[1] for o in w if o]) == len(set(k))), key=lambda w: sum(o[0] for o in w if o))
+    return [(o[1], tuple(map(float, o[2])), where) for o, (_, where) in zip(best, finds) if o]
+
+
 def scene(robot, z, known=None):
-    """{"lid": lid or None, "pieces": [(kind, pose, "table" | "in" | "rim")], "knobs": [(x, y) of all that stands on the table]} in the arm's numbers. Of a piece over the lid only
+    """{"lid": lid or None, "pieces": [(kind, pose, "table" | "on" (the box) | "in" | "rim")], "knobs": [(x, y) of all that stands on the table]} in the arm's numbers. Of a piece over the lid only
     the knob is looked at (its foot is as high as the lid): beside which hole it is, and whether it has sunk in.
     The key is told by its lower knob; nothing is done with it yet. known: the lid, if it has been seen before: with its holes full, one cannot tell which side is up."""
     import head
@@ -152,8 +158,13 @@ def scene(robot, z, known=None):
             continue
         far, kind = min((abs(np.hypot(*(a - hole_pose(lid, n)[:2])) - np.hypot(*KINDS[n][3])), n) for n in KINDS)
         out.append((kind, hole_pose(lid, kind), "in" if far < 1.4 and top < lid[4] + TOP - .5 else "rim"))
-    out += [(kind, turn(p), "table") for kind, p in pieces_from(h, q, [k for k in free if k[1] > TOP - .25])]
-    return {"lid": lid, "knobs": [head.to_arm(k, c) for k, _ in free], "pieces": [p for p in out if p[2] != "table" or np.hypot(p[1][0] - 3.9, p[1][1]) < REACH]}      # farther off stand other things
+    finds = []
+    if lid and lid[4] > 2:                                 # what lies on the box: the same look, 5 cm higher
+        on = knobs_from(np.where(h > 8.95, 0, h - lid[4]), q); out = [o for o in out if o[2] != "rim"]
+        finds += [(f, "on") for f in pieces_from(h - lid[4], q, [k for k in on if TOP - .3 < k[1] < TOP + .4 and np.abs(back([head.to_arm(k[0], c)], lid)).max() < 9.5])]
+    finds += [(f, "table") for f in pieces_from(h, q, [k for k in free if k[1] > TOP - .25])]
+    out += [(kind, turn(p), where) for kind, p, where in named(finds, [o[0] for o in out if o[2] == "in"])]
+    return {"lid": lid, "knobs": [head.to_arm(k, c) for k, _ in free], "pieces": [p for p in out if p[2] not in ("table", "on") or np.hypot(p[1][0] - 3.9, p[1][1]) < REACH]}      # farther off stand other things
 
 
 def filled(robot, z, lid):
@@ -165,8 +176,8 @@ def filled(robot, z, lid):
         return None
     now = (*now[:3], lid[3], now[4]); out = []
     for k, v in KINDS.items():
-        t = inside(back(q.reshape(-1, 2), hole_pose(now, k)), v[1] * .85).reshape(h.shape) & (np.abs(h - TOP) < .7)
-        out += [k] if t.sum() > 250 else []
+        t = inside(back(q.reshape(-1, 2), hole_pose(now, k)), v[1] * .85).reshape(h.shape); stick = (t & (h > lid[4] + 1.3) & (h < 8.95)).sum()      # what stands out over the lid lies on it, half over the hole
+        out += [k] if (t & (np.abs(h - TOP) < .7)).sum() > 250 and stick < 60 else []
     return out
 
 
@@ -241,24 +252,50 @@ def see_knob(im, T, guess, up=TOP, far=2.6):
     return (float(best[1][0]), float(best[1][1])), round(best[0], 2), round(best[0] - other, 2)
 
 
-def see_lid(im, T, lid, hide=None, kind=None):
+def painted(im, T, lid, hide):
+    """score(x, y, angle): how well a box drawn there explains the whole wrist picture, by areas and not by edges: box dark and table bright,
+    holes darker than the face around them. Edges alone took a place 2-5 cm off for the right one, a square looks like itself (2026-12-29)."""
+    N = 4; g = np.log1p(cv2.resize(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (640 // N, 480 // N), interpolation=cv2.INTER_AREA).astype(np.float32)); dark = g < np.log(95); see = hide[N // 2::N, N // 2::N] == 0
+    O = [o for _, o in holes(lid[3])]; A = np.vstack([SQUARE, SQUARE, *O]); H = np.r_[np.zeros(4), np.full(len(A) - 4, lid[4])]; ends = np.cumsum([8] + [len(o) for o in O])
+
+    def score(x, y, a):
+        p = table.project(table.on_table(np.c_[move(A, (x, y, a)), H]), T); p = (p.clip(-3000, 3000) / N).round().astype(np.int32); m = np.zeros(g.shape, np.uint8)
+        cv2.fillConvexPoly(m, cv2.convexHull(p[:8]), 1); cv2.fillConvexPoly(m, p[4:8], 2); [cv2.fillPoly(m, [p[a:b]], 3) for a, b in zip(ends, ends[1:])]
+        right = ((m > 0) == dark)[see & (m < 3)].mean(); f, h = (g[see & dark & (m == k)] for k in (2, 3))
+        return right + (.6 * np.clip((f.mean() - h.mean()) / (np.r_[f, h].std() + .05), -1, 1.6) if min(len(f), len(h)) > 60 else 0)
+    return score
+
+
+def rough(score, lid, most=3):
+    """The `most` likeliest places of the lid, at most 3.5 cm from where it was thought to be: the arm's numbers were 3 cm off over the box."""
+    d = np.arange(-3.5, 3.6, .7); out = sorted(((score(lid[0] + x, lid[1] + y, lid[2] + a), lid[0] + x, lid[1] + y, lid[2] + a) for x in d for y in d for a in (-3, 3)), reverse=True); best = []
+    for o in out:
+        if len(best) < most and all(np.hypot(o[1] - b[1], o[2] - b[2]) > 1 for b in best):
+            best.append(o)
+    for step in (.35, .18):
+        best = [max([b] + [(score(*q), *q) for x in (-step, 0, step) for y in (-step, 0, step) for a in (-6 * step, 0, 6 * step) for q in [(b[1] + x, b[2] + y, b[3] + a)]]) for b in best]
+    return [b[1:] for b in best]
+
+
+def see_lid(im, T, lid, hide=None, kind=None, quick=False):
     """The lid's pose, corrected by a wrist picture. Its height and tilt are let free as well: the hand hangs up to 1 cm higher and
     a few degrees more askew than its joints say, and with both held fixed the size in the picture did not fit (2026-12-29).
-    kind: the hole that matters; the last few mm are taken from its own rim. Returns (lid, misfit px, share, share of that rim)."""
+    kind: the hole that matters; the last few mm are taken from its own rim. Returns (lid, misfit px, share, share of that rim).
+    quick: it was seen a moment ago, look only near there."""
     def up(q):
         s = np.tan(np.radians(q[4:6]))
         return lambda P, k: table.on_table(np.c_[(m := move(P, q)), lid[4] * k + q[3] + (m - q[:2]) @ s])
-    boxed = lid[4] != LID; parts = lambda q: [(SQUARE, up(q), True, 1)] + [(o, up(q), None if boxed else False, 0 if boxed else -1) for _, o in holes(lid[3])]      # on the box the holes are black in black
+    boxed = lid[4] != LID; parts = lambda q: [(SQUARE, up(q), True, 1)] + [(o, up(q), None if boxed else False, 1 if boxed else -1) for _, o in holes(lid[3])]      # on the box the holes are darker than the lid
     fingers = np.zeros((480, 640), np.uint8); fingers[330:, 40:560] = 255; hide = fingers if hide is None else hide | fingers
-    # over the box the arm's numbers were 3 cm off and the piece was put on the rim: start from many places (2026-12-29)
-    starts = [(x, y, a) for x in (-2.5, -1, .5) for y in (-2.5, -1, .5, 2) for a in (0, 5)] if boxed else [(0, 0, 0), (1, 0, 3), (-1, 0, 3), (0, 1, -3), (0, -1, -3)]
-    wide = (2, 2, 6, 1.5, 6, 6) if boxed else (1.5, 1.5, 6, .8, 4, 4)
-    tries = sorted((align(im, T, (lid[0] + x, lid[1] + y, lid[2] + a, 0., 0., 0.), parts, wide, hide, (28, 18, 12, 8) if boxed else (28, 28, 18, 12, 8, 8)) for x, y, a in starts), key=lambda v: -v[2])
-    if boxed:
-        tries = sorted((align(im, T, v[0], parts, wide, hide, (18, 12, 8, 6, 5, 4)) for v in tries[:3]), key=lambda v: -v[2])
+    if boxed:                                              # black in black: spread the dark greys, so the rims of the holes show
+        score = painted(im, T, lid, hide); im = np.clip(255 * (np.log1p(im.astype(np.float32)) - np.log(8)) / np.log(120 / 8), 0, 255).astype(np.uint8)
+        tries = [align(im, T, (*s, 0., 0., 0.), parts, (.8, .8, 4, 1.2, 5, 5), hide, (16, 12, 8, 6, 5, 4)) for s in ([lid[:3]] if quick else rough(score, lid))]; tries.sort(key=lambda v: -score(*v[0][:3]) - v[2])
+    else:
+        starts = [(0, 0, 0), (1, 0, 3), (-1, 0, 3), (0, 1, -3), (0, -1, -3)]
+        tries = sorted((align(im, T, (lid[0] + x, lid[1] + y, lid[2] + a, 0., 0., 0.), parts, (1.5, 1.5, 6, .8, 4, 4), hide) for x, y, a in starts), key=lambda v: -v[2])
     q, e, share = tries[0]; rim = 0.
     if kind:
-        o = dict(holes(lid[3]))[kind]; r, _, rim = align(im, T, q, lambda q: [(o, up(q), None, 0)], (.6, .6, 3, .3, 1, 1), hide, (16, 12, 9, 6, 5, 4))
+        o = dict(holes(lid[3]))[kind]; r, _, rim = align(im, T, q, lambda q: [(o, up(q), None, 1 if boxed else 0)], (.4, .4, 2, .2, .7, .7), hide, (16, 12, 9, 6, 5, 4))
         q = r if rim > .35 else q
     return (*map(float, q[:3]), *lid[3:]), e, share, rim
 
@@ -269,13 +306,13 @@ def held(kind, q, grip, T):
     return lambda P, k: (table.on_table(np.c_[move(P, q), np.full(len(P), FOOT * k)]) - grip[:3, 3] * 100) @ R.T + T[:3, 3] * 100
 
 
-def see_held(im, T, grip, kind, q0):
+def see_held(im, T, grip, kind, q0, quick=False):
     """How the piece really sits in the fingers: its pose on the table that would explain this picture of it in the air."""
     parts = lambda q: [(KINDS[kind][0], held(kind, q, grip, T), s, g) for s, g in ((True, 0), (None, -1))]; a = np.arctan2(grip[1, 0], grip[0, 0])
     f = held(kind, q0, grip, T); o = star(24, KNOB) + KINDS[kind][3]; P = np.vstack([table.project(f(o, k), T) for k in (1, TOP / FOOT)]); hide = np.zeros((480, 640), np.uint8)
     cv2.fillPoly(hide, [cv2.convexHull(P.clip(-2000, 2000).astype(np.int32))], 255); hide = cv2.dilate(hide, np.ones((25, 25), np.uint8)); hide[330:] = 255      # knob, fingers
-    tries = [(q0[0] - s * np.sin(a), q0[1] + s * np.cos(a), q0[2] + t) for s in (0, .35, -.35) for t in ((0, 7, -7) if KINDS[kind][2] > 1 else (0,))]      # along the fingers and turned
-    q, e, share = max((align(im, T, p, parts, (.4, .4, 12), hide, (14, 10, 7, 5, 4)) for p in tries), key=lambda v: v[2]); return tuple(map(float, q)), e, share
+    tries = [(q0[0] - s * np.sin(a), q0[1] + s * np.cos(a), q0[2] + t) for s in ((0,) if quick else (0, .4, -.4, .8, -.8)) for t in ((0, 7, -7) if quick else (0, 9, -9, 18, -18, 27, -27) if KINDS[kind][2] > 1 else (0,))]      # along the fingers and turned
+    q, e, share = max((align(im, T, p, parts, (.6, .6, 12), hide, (14, 10, 7, 5, 4)) for p in tries), key=lambda v: v[2]); return tuple(map(float, q)), e, share
 
 
 def shadow(kind, q, grip, T, grow=14):
