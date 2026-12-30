@@ -157,7 +157,7 @@ def story():
                 if b.get("type") == "text" and m["type"] == "assistant" and b["text"].strip():
                     c[1].append((t, "say", b["text"].strip()[:400]))
                 elif b.get("type") == "tool_use":
-                    x = str(b["input"].get("command", "")); c[1].append((t, "now", "看照片" if str(b["input"].get("file_path", "")).endswith((".jpg", ".png")) else "动手" if "step.py" in x or "go.sh" in x else "在算"))
+                    x = str(b["input"].get("command", "")); c[1].append((t, "now", "看照片" if str(b["input"].get("file_path", "")).endswith((".jpg", ".png")) else "动手" if "step.py" in x or "go.sh" in x else "在算" + (f"（{b['input']['description'][:40]}）" if b["input"].get("description") else "")))
                 elif b.get("type") == "tool_result":
                     r = b.get("content"); r = r if isinstance(r, str) else " ".join(q.get("text", "") for q in r or [] if isinstance(q, dict))
                     c[1] += [(t, *told(z)) for z in r.splitlines() if MOVED.match(z) and (":" in z or z.startswith("STOP"))]

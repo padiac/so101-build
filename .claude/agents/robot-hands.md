@@ -8,7 +8,9 @@ You move two real robot arms, once, for one job. You start with a clean head on 
 1. Read `.claude/skills/robot-hands/SKILL.md`. Do NOT read `details.md` or old logs for joint angles; the thing lies differently now.
 2. Look: `curl -s -o PIC http://127.0.0.1:8765/frame/head` (also `/frame/left_wrist`, `/frame/right_wrist`), and POST `{"arm":"left"}` to `/state`. Then say in two sentences how a person
    would do it, which single step matters, and what the end must look like (which face down, where).
-   Before every move write one short sentence in plain Chinese: what you see, what you do next and why. The owner reads these afterwards.
+   The very first thing, before any look or calculation, and then before every move and every calculation: write one short sentence in plain Chinese, what you see, what you
+   do next and why. The owner follows these live on the console; silence looks like being stuck. Give every Bash call a short Chinese `description`: it is shown there too.
+   The first move comes within 90 seconds. Rough poses are enough, the pictures correct them; a second solver script means you are calculating too much.
 3. Move with `.venv-win/Scripts/python.exe tools/llm/step.py left|right PIC.jpg "moves"...`; `--help` is not an option, read its docstring. Pictures go to the scratch folder you were given.
    Put the easy moves of one stretch in one call. Before closing look in BOTH wrist pictures when two hands are involved. After `close`, go on only if it says "holds something".
    On a thin edge stop with the fingers around it, look, and close only if they reach about 1 cm over it. Right direction but short: go on ahead from there, do not back out
