@@ -239,7 +239,7 @@ def border_at(o, lift, T, solid, px0):
 
 
 def see_knob(im, T, guess, up=TOP, far=2.6):
-    """Where a knob really is, by a wrist picture taken from close above: a ring as wide as a knob, bright inside and darker outside, that lies
+    """Where a knob really is, by a wrist picture taken from close above: a ring as wide as a knob, brighter or darker inside (in the arm's shadow its top is the darker one, 12-30), that lies
     at most `far` cm from the guess. The arm's own numbers are 1-2 cm off, differently at every reach (2026-12-29), so what counts is
     this look from almost the place where the fingers close. Returns ((x, y), how much of the ring is there 0..1, how clear it is against the next best)."""
     g = cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (5, 5), 0).astype(np.float32); G = cv2.Scharr(g, cv2.CV_32F, 1, 0) / 32, cv2.Scharr(g, cv2.CV_32F, 0, 1) / 32
@@ -248,7 +248,7 @@ def see_knob(im, T, guess, up=TOP, far=2.6):
     def ring(x, y, r):
         p = table.project(table.on_table(np.c_[c * r + [x, y], np.full(len(c), up)]), T).astype(np.float32); o = table.project(table.on_table([[x, y, up]]), T)[0]; n = p - o; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-3)
         on = (p[:, 0] > 3) & (p[:, 0] < 636) & (p[:, 1] > 3) & (p[:, 1] < 476); i = p.astype(int).clip(0, [639, 479]); on &= hide[i[:, 1], i[:, 0]] == 0
-        e = np.stack([cv2.remap(k, p.reshape(-1, 1, 2), None, cv2.INTER_LINEAR)[:, 0] for k in G], 1); e = -(e * n).sum(1); return float(np.clip(e / 6, 0, 1)[on].sum() / max(on.sum(), 40)), p
+        e = np.stack([cv2.remap(k, p.reshape(-1, 1, 2), None, cv2.INTER_LINEAR)[:, 0] for k in G], 1); e = np.abs((e * n).sum(1)); return float(np.clip(e / 3, 0, 1)[on].sum() / max(on.sum(), 40)), p
     for step, reach, keep in ((.15, far, 12), (.04, .16, 1)):
         d = np.arange(-reach, reach + .01, step); cs = [guess] if not out else [o[1][:2] for o in out]
         out = [(ring(gx + i, gy + j, r)[0], (gx + i, gy + j, r)) for gx, gy in cs for i in d for j in d if np.hypot(i, j) <= reach + .1 for r in (KNOB * .95, KNOB * 1.07)]

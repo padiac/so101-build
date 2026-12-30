@@ -10,6 +10,9 @@
     joints PAN LIFT ELBOW FLEX ROLL [SPEED]   a whole pose, for what `to` cannot do, a hand lying flat. Best shown by the owner: with the
                                    motors off they set the arm by hand, and the state gives the numbers
     open READING   close   home   pinch (close on something thinner than 1 cm: a bare hand also reads "holds" then, so look)
+    move X Y to X Y                a thing with a round knob on top (shapes.py has its measures): gripped by it from above, steered by the wrist
+                                   camera without any help, put down at the second place; both on free table
+    take X Y                       the first half of `move`: gripped, still down, in the hand
     ring WIDE DOWN                 no move: draws where a round top WIDE cm across must be now to be gripped after going DOWN cm straight down
     hole WIDE DOWN                 no move: draws where a round hole must be now, its rim DOWN cm under the fingertip, to let go over it
 
@@ -47,6 +50,13 @@ def do(word, a, g):
             r = hand.cmd("joints speed={:.0f} ".format(a[5] if len(a) > 5 else 25) + " ".join(f"{k}={v:.1f}" for k, v in zip(n, ask))); got = np.array([r["joints"][k] for k in n]); ask = ask + np.clip(want - got, -5, 5)
         p = hand.pose(r)[:3, 2]; at = np.array(r["tip_cm"]); lean = float(np.degrees(np.arctan2(p[:2] @ at[:2] / np.hypot(*at[:2]), -p[2])))
         return [*at.tolist(), r["yaw"], 0., lean], f"at {at.tolist()} yaw {r['yaw']:.0f} lean {lean:.0f}, off by {np.round(got - want, 1).tolist()} degrees"
+    if word == "take":
+        import shapes
+        thing = shapes.THINGS["round"]; off = hand.side(thing, 26); yaw, lean = hand.ways([(*a[:2], h, off) for h in (thing.above() + 1, thing.grip(), thing.grip() + 6)])
+        _, seen = hand.pick(thing, a[:2], hand.unit(yaw), yaw, 26, lean); r = hand.send("state"); return [*r["tip_cm"], yaw, 0., lean], f"holds something, at {r['tip_cm']} joints {[round(v, 1) for v in list(r['joints'].values())[:5]]}, {seen}"
+    if word == "move":
+        import shapes
+        seen = hand.move_over(shapes.THINGS["round"], a[:2], a[2:4]); return None, f"done, {seen}"
     if word == "to":
         g = [*a[:4], 0., a[5] if len(a) > 5 else 0.]
     elif g is None:
@@ -85,12 +95,12 @@ def main(out, *moves):
     if out in ("left", "right"):
         hand.arm.ARM = out; GOAL = hand.PICS / f"goal_{out}.json"; out, *moves = moves
     table.use(hand.send("state")["robot"]); g = json.loads(GOAL.read_text()) if GOAL.exists() else None
-    if g is None and any(not m.startswith(("ring", "hole", "home", "open", "close")) for m in moves):
+    if g is None and any(not m.startswith(("ring", "hole", "home", "open", "close", "move", "take")) for m in moves):
         print(HABITS.read_text(encoding="utf-8").split("---", 2)[2], flush=True)      # so that nobody has to remember to look it up
     marks = [(m.split()[0], *map(float, m.split()[1:])) for m in moves if m.startswith(("ring", "hole"))]
     try:
         for m in (m for m in moves if not m.startswith(("ring", "hole"))):
-            word, *a = m.split(); g, said = do(word, [float(v) for v in a], g); print(f"{m}: {said}", flush=True)
+            word, *a = m.split(); g, said = do(word, [float(v) for v in a if v != "to"], g); print(f"{m}: {said}", flush=True)
             if g:
                 GOAL.write_text(json.dumps(g))
             if "TOUCHES" in said:

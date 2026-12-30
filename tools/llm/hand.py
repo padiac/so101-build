@@ -187,6 +187,8 @@ def pick(thing, p, u, yaw, wide, lean=0, ground=0.):
     while up > end:                                        # nothing is to be touched on the way: the fingers stay clear of its foot and of the table
         fast = up > beside + .4; up = max(up - (.8 if fast else .4), end); h = go(up, 20 if fast else 15); seen["felt"].append(round(float(h), 1))
         if feel(up, h) and not fast:
+            if h < thing.height + FINGER - .8:             # far enough down its sides already: that is its own foot; a little up, and close
+                h = go(h + .3, 15); end = h; break
             back(f"a finger touched something {h:.1f} cm up")
         if up > beside and look(.9) > .6:                  # once it is between the fingers there is nothing left to correct, and their shadow spoils the picture
             back("it has moved or fallen over")
@@ -198,6 +200,31 @@ def pick(thing, p, u, yaw, wide, lean=0, ground=0.):
     if abs(r["gripper"] - reads(thing.width)) > 1.7:
         back(f"the fingers stopped at {r['gripper']:.1f}, that is not {thing.width} cm wide")
     HELD = Held(thing, float(where(r)[2] - ground), (p.copy(), u, yaw, ground)); (PICS / f"{thing.name}_shut.jpg").write_bytes(frame("wrist")); return p, seen
+
+
+def ways(spots, prefer=90.):
+    """Yaw and lean with which the hand, coming from above, reaches every spot (x, y, height of the tip over the table, cm it is beside the
+    middle toward the fixed finger), with 2 cm to spare for what the camera corrects. The most upright first, then the nearest to `prefer`."""
+    import arm_server
+    for lean in (0, 12, 24, 34, 44):
+        for yaw in sorted(range(-180, 180, 30), key=lambda y: abs((y - prefer + 180) % 360 - 180)):
+            u = unit(yaw); ok = True
+            for x, y, up, off in spots:
+                far = 1 + 2 / math.hypot(x, y); t = table.on_table([[x * far + off * u[0], y * far + off * u[1], up]])[0]; q, _ = arm_server.ik_fast(*t, yaw, (lean,)); ok = q is not None
+                if not ok:
+                    break
+            if ok:
+                return yaw, lean
+    raise Stop("out of reach from above, at every lean and turn")
+
+
+def move_over(thing, a, b, wide=26):
+    """From place a to place b, both free table, gripped from above."""
+    off = side(thing, wide); hold = thing.grip()
+    yaw, lean = ways([(*a, thing.above() + 1, off), (*a, hold, off), (*a, hold + 6, off)]); p, seen = pick(thing, a, unit(yaw), yaw, wide, lean)
+    tip(p, thing.width / 2, unit(yaw), yaw, hold + 6, 50, f"trims=0 lean={lean}")
+    yaw, lean = ways([(*b, hold + 6, thing.width / 2), (*b, HELD.hang + CLEAR, thing.width / 2)], yaw); u = unit(yaw); at = np.array(b) + thing.width / 2 * np.array(u)
+    tip(at, 0, u, yaw, hold + 6, 60, f"trims=0 lean={lean}"); lower(at, u, yaw, CLEAR, lean); let_go(at, u, yaw); return seen
 
 
 def lower(at, u, yaw, bottom, lean=0, aim=None, start=2.5):
