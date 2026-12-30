@@ -181,7 +181,7 @@ def pick(thing, p, u, yaw, wide, lean=0, ground=0.):
         go(up, 25)
     if d > .5:
         back("the hand does not get over it")
-    low = table.M["hand"]["low"]; feel, end, beside = Touch(), thing.grip() - low, thing.height + FINGER - low
+    feel, end, beside = Touch(), thing.grip(), thing.height + FINGER
     while up > end:                                        # nothing is to be touched on the way: the fingers stay clear of its foot and of the table
         fast = up > beside + .4; up = max(up - (.8 if fast else .4), end); h = go(up, 20 if fast else 15); seen["felt"].append(round(float(h), 1))
         if feel(up, h) and not fast:
