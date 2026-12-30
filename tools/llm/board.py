@@ -120,6 +120,21 @@ def told(line):
     return "do", {"open": "张开爪子", "home": "回家", "joints": "换姿势", "to": "移过去", "up": "抬高", "down": "往下", "turn": "转手腕", "lean": "斜着手"}.get(w, "挪一点")
 
 
+def lines(ev):
+    """The events as short lines: moves in a row in one line, no lead-in words."""
+    out = []
+    for t, k, x in ev:
+        if k == "now":
+            continue
+        if k == "say":
+            x = re.sub(r"^(一句话|One sentence)\s*[:：]\s*", "", x)
+        if k == "do" and out and out[-1]["k"] == "do":
+            out[-1]["x"] += "" if out[-1]["x"].endswith(x) else " → " + x
+        else:
+            out.append({"t": time.strftime("%H:%M:%S", time.localtime(t)), "k": k, "x": x})
+    return out
+
+
 def story():
     """What the sub-agent that moves the arms says and does (.claude/agents/robot-hands.md), read from Claude Code's own record of it, so
     that it needs no help from the agent. None when there was none in the last 20 minutes."""
@@ -150,7 +165,7 @@ def story():
             ev = c[1]; moved = [e for e in ev if e[1] in ("do", "ok", "bad")]; last = ev[-1]
             return {"start": time.strftime("%H:%M", time.localtime(ev[0][0])), "seconds": round(now - ev[0][0]), "idle": round(now - (moved[-1][0] if moved else ev[0][0])),
                     "now": "想下一步" if last[1] != "now" else last[2], "done": last[1] == "say" and now - last[0] > 45,
-                    "events": [{"t": time.strftime("%H:%M:%S", time.localtime(e[0])), "k": e[1], "x": e[2]} for e in ev if e[1] != "now"][-40:]}
+                    "events": lines(ev)[-40:]}
     return None
 
 
