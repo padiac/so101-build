@@ -369,6 +369,8 @@ button:disabled:hover{background:var(--bg2);border-color:var(--line2)}
 <button id="stop" onclick="stopNow()">■ 停止</button></header>
 <div id="banner"></div>
 <div class="wrap">
+<div class="eyebrow">手臂在想什么、做什么</div>
+<div class="card" id="storycard" style="margin-bottom:18px"><div id="storyhead" class="mut">最近没有任务</div><div id="story" style="max-height:300px;overflow:auto;margin-top:10px;font-size:15px;line-height:1.7"></div></div>
 <div class="eyebrow">进度</div>
 <div class="board">
 <div class="card"><h2>正在做</h2><div id="live"></div><div id="step" class="mut" style="margin-top:8px;font-size:15px"></div><div class="mut" style="margin-top:12px;font-size:13px">计划：<span id="now"></span></div><h2 style="margin-top:20px">接下来</h2><ol id="next"></ol><div class="mut" id="upd"></div></div>
@@ -418,7 +420,7 @@ function tick(){fetch('/status').then(r=>r.json()).then(s=>{
  if(!a){st.textContent='控制服务没连上';bn.style.display='block';bn.textContent='控制服务没有运行。关掉这个页面，重新双击「控制台.cmd」。'}
  else{const tm=(a.temp||[]).length?` · 电机最高 ${Math.max(...a.temp)}°C`:'';
   const V=window.LIVE||{};   // commands from a test script run outside this page count too, and so do its rests
-  st.textContent=(s.busy?`正在做：${s.title}（${s.seconds}s）`:V.command?`在执行：${V.command.say}`:V.rest?`休息中，${V.rest.until} 接着测`:'空闲')+` · 夹爪 ${a.gripper}`+tm;
+  st.textContent=(s.busy?`正在做：${s.title}（${s.seconds}s）`:V.command?`在执行：${V.command.say}`:V.story?`子代理在做：${V.story.now}`:V.rest?`休息中，${V.rest.until} 接着测`:'空闲')+` · 夹爪 ${a.gripper}`+tm;
   if(a.frozen){bn.style.display='block';bn.textContent='机械臂已停住：'+a.event+'。检查没问题后点「停止后恢复」。'}else bn.style.display='none'}
  const L=document.getElementById('log');const atEnd=L.scrollTop+L.clientHeight>=L.scrollHeight-20;
  L.textContent=s.lines.length?s.lines.join('\\n'):'（还没有任务）';if(atEnd)L.scrollTop=L.scrollHeight;
@@ -431,11 +433,15 @@ const tile=(lab,k,n,lo,hi)=>{const p=n?Math.round(100*k/n):0;return `<div class=
  `<div class="bar">`+(n?`<i class="rng" style="left:${100*lo}%;width:${100*(hi-lo)}%"></i>`:'')+`<i class="val" style="width:${p}%"></i></div></div>`};
 function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
  const a=b.agenda||{};document.getElementById('now').textContent=a.now||'（没写）';
- const L=b.live||{},C=L.command,M=L.llm;let h='';window.LIVE=L;
+ const S=b.story,sh=document.getElementById('storyhead'),sl=document.getElementById('story');
+ if(S){const w=S.done?'做完了（最后一段是它的报告）':`正在做，现在：${S.now}`+(S.idle>20?` · 手已经 ${S.idle} 秒没动`:'');sh.textContent=`${S.start} 开始，${Math.floor(S.seconds/60)} 分 ${S.seconds%60} 秒 · ${w}`;
+  const end=sl.scrollTop+sl.clientHeight>=sl.scrollHeight-30;sl.replaceChildren(...S.events.map(e=>{const d=document.createElement('div');d.textContent=`${e.t}  ${e.k==='say'?'💬 ':e.k==='bad'?'✗ ':e.k==='ok'?'✓ ':'· '}${e.x}`;d.style.whiteSpace='pre-wrap';if(e.k==='do')d.className='mut';if(e.k==='bad')d.style.color='var(--red)';if(e.k==='ok')d.style.color='var(--green)';return d}));if(end)sl.scrollTop=sl.scrollHeight}
+ else{sh.textContent='最近没有任务';sl.replaceChildren()}
+ const L=b.live||{},C=L.command,M=L.llm;let h='';window.LIVE=L;L.story=S&&!S.done?S:null;
  if(M)h+=`<div>语言模型在做：${M.task||''}<span class="mut">（${M.seconds}s，已发 ${M.n||0} 条命令）</span></div>`+(M.goal?`<div class="mut">目标：${M.goal}</div>`:'')+(M.said&&!C?`<div class="mut">刚说：${M.said}</div>`:'');
  if(C)h+=`<div>手臂在执行：${C.say}<span class="mut">（${C.seconds}s · ${C.cmd}）</span></div>`;
  else if(L.rest)h+=`<div>⏸ 休息中（没停）：${L.rest.why}</div><div class="mut">${L.rest.until} 接着测，还剩约 ${L.rest.left} 分钟</div>`;
- document.getElementById('live').innerHTML=h||'<span class="mut">空闲：没有命令在运行</span>';
+ document.getElementById('live').innerHTML=h||(L.story?'子代理在开手臂，过程见上面':'<span class="mut">空闲：没有命令在运行</span>');
  document.getElementById('step').textContent=C&&C.step?('这一步：'+C.step):'';
  document.getElementById('next').innerHTML=(a.next||[]).map(x=>`<li>${x}</li>`).join('');
  document.getElementById('upd').textContent=a.updated?('更新于 '+a.updated):'';
@@ -449,7 +455,7 @@ function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
  document.getElementById('probs').innerHTML=(b.problems||[]).filter(p=>p.tier!=='小'||!/已修/.test(p.status)).slice(0,8).map(p=>`<div><span class="tier t${p.tier}">${p.tier}</span>${p.title}<div class="mut">${p.status}</div></div>`).join('');
  document.getElementById('goal').textContent=b.goal?('目标顺序：'+b.goal):'';
 }).catch(()=>{})}
-setInterval(tick,1000);setInterval(cams,500);setInterval(brd,5000);tick();cams();brd();
+setInterval(tick,1000);setInterval(cams,500);setInterval(brd,2000);tick();cams();brd();
 </script></body></html>"""
 CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head": "头部相机", "left_wrist": "左手腕", "right_wrist": "右手腕"},
         "cart_arms": {"head": "头部相机", "depth": "深度图（越红越高）", "left_wrist": "左手腕", "right_wrist": "右手腕"},

@@ -14,6 +14,7 @@ import json
 import re
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -101,6 +102,56 @@ def live():
     except (OSError, ValueError):
         pass
     return out
+
+
+STORY = globals().get("STORY", {})                           # path -> [bytes read, events, title]; kept when ui.py reloads this file
+MOVED = re.compile(r"^(joints|to|open|close|pinch|home|up|down|left|right|forward|back|turn|lean|STOP)\b")
+
+
+def told(line):
+    """One result line of step.py in plain words."""
+    w = line.split()[0]
+    if w == "STOP":
+        return "bad", "被挡回来：" + ("够不着" if "out of reach" in line else "太低，会碰桌" if "below the table" in line else "手里还有东西" if "still in the hand" in line else line[5:90])
+    if w in ("close", "pinch"):
+        return ("ok", "合爪：夹住了") if "holds" in line else ("bad", "合爪：空的")
+    if "TOUCHES" in line:
+        return "do", "往下：碰到东西，停住"
+    return "do", {"open": "张开爪子", "home": "回家", "joints": "换姿势", "to": "移过去", "up": "抬高", "down": "往下", "turn": "转手腕", "lean": "斜着手"}.get(w, "挪一点")
+
+
+def story():
+    """What the sub-agent that moves the arms says and does (.claude/agents/robot-hands.md), read from Claude Code's own record of it, so
+    that it needs no help from the agent. None when there was none in the last 20 minutes."""
+    now = time.time(); fs = sorted((Path.home() / ".claude" / "projects").glob("*/*/subagents/agent-*.jsonl"), key=lambda f: -f.stat().st_mtime)
+    for f in fs[:4]:
+        if now - f.stat().st_mtime > 1200:
+            return None
+        c = STORY.setdefault(str(f), [0, [], None])
+        with open(f, "rb") as h:
+            h.seek(c[0]); data = h.read(); data = data[:data.rfind(b"\n") + 1]
+        c[0] += len(data)
+        for l in data.splitlines():
+            try:
+                m = json.loads(l); body = m["message"]["content"]; t = datetime.fromisoformat(m["timestamp"].replace("Z", "+00:00")).timestamp()
+            except (ValueError, KeyError, TypeError):
+                continue
+            if c[2] is None:                                 # the first message is the job
+                txt = body if isinstance(body, str) else " ".join(b.get("text", "") for b in body); c[2] = "robot-hands.md" in txt
+            for b in body if isinstance(body, list) else []:
+                if b.get("type") == "text" and m["type"] == "assistant" and b["text"].strip():
+                    c[1].append((t, "say", b["text"].strip()[:400]))
+                elif b.get("type") == "tool_use":
+                    x = str(b["input"].get("command", "")); c[1].append((t, "now", "看照片" if str(b["input"].get("file_path", "")).endswith((".jpg", ".png")) else "动手" if "step.py" in x or "go.sh" in x else "在算"))
+                elif b.get("type") == "tool_result":
+                    r = b.get("content"); r = r if isinstance(r, str) else " ".join(q.get("text", "") for q in r or [] if isinstance(q, dict))
+                    c[1] += [(t, *told(z)) for z in r.splitlines() if MOVED.match(z) and (":" in z or z.startswith("STOP"))]
+        if c[2] and c[1]:
+            ev = c[1]; moved = [e for e in ev if e[1] in ("do", "ok", "bad")]; last = ev[-1]
+            return {"start": time.strftime("%H:%M", time.localtime(ev[0][0])), "seconds": round(now - ev[0][0]), "idle": round(now - (moved[-1][0] if moved else ev[0][0])),
+                    "now": "想下一步" if last[1] != "now" else last[2], "done": last[1] == "say" and now - last[0] > 45,
+                    "events": [{"t": time.strftime("%H:%M:%S", time.localtime(e[0])), "k": e[1], "x": e[2]} for e in ev if e[1] != "now"][-40:]}
+    return None
 
 
 def needs():
@@ -215,7 +266,7 @@ def auto_clear_cube_needs():
 
 def board():
     auto_clear_cube_needs()
-    out = {"live": live(), "agenda": agenda(), "needs": needs(), "today": today(), "problems": problems(), "goal": goal()}
+    out = {"live": live(), "story": story(), "agenda": agenda(), "needs": needs(), "today": today(), "problems": problems(), "goal": goal()}
     return out
 
 
