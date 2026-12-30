@@ -140,19 +140,19 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-30 02:33:06（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-30 03:06:01（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 0；未提交改动：无
+- git：分支 master；未推送提交 1；未提交改动：无
 - 最近提交：
+  - 862ccfb 12-30 03:06 P24: eyes.py: SAM 2.1 and depth instead of circles and colours; three things moved in one command
+  - c54a9b6 12-30 02:33 P24: handoff: refresh machine state
   - 6775ade 12-30 02:32 P24: handoff: general tools, what others do (robot-use agents), next steps
   - e20edd8 12-30 02:17 P24: hexagon handed from right to left with poses from reach.py, 2 min 50 s from the grip
   - e13a6c8 12-30 02:09 P24: step.py move/take: a knob gripped from above and set down elsewhere in one command (35 s); its shadowed top is found too
-  - 3ba04a6 12-30 02:04 P24: hexagon handed over left to right by a sub-agent; ring before a knob, lift before drawing back
-  - 7dbf725 12-30 02:02 P24: reach.py works out poses for either hand, any thing, any task: grip, bring, shift, meet; no script per task
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 34, 31, 32, 35, 35], "tip_cm": [13.4, -2.6, -0.8]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 35, 31, 32, 35, 34], "tip_cm": [13.5, -2.6, -0.7]}
 - 运行中：
   - none
-- 面板：{"now": "讨论完了，结论已写进交接文档", "next": ["换眼睛：SAM 代替找圆圈", "一次交一整串动作", "没见过的东西直接抓"], "needs": ["复盘：请定一件事：桌面的“全放进碗/全拿出来/叠四层”还要不要。老臂已经上了小车，零位也改了，E1 只能二选一：等手臂装回桌面再跑，或者正式搁置，改成小车上的验收。"]}
+- 面板：{"now": "新眼睛：右手一条命令连搬三样成了 1 遍", "next": ["代码不动，同样的事重复 10 遍", "左手夹六角块", "没见过的东西直接抓"], "needs": ["复盘：请定一件事：桌面的“全放进碗/全拿出来/叠四层”还要不要。老臂已经上了小车，零位也改了，E1 只能二选一：等手臂装回桌面再跑，或者正式搁置，改成小车上的验收。"]}
 - 没关掉的评估意见（7 条，`python tools\llm\review.py open`）：
   - F49 [open] 没有冻结的验收：每次运行之间都在改代码，成功率说不清
   - F50 [open] 腕部相机没认出方块时，抓取失败率是 42%
