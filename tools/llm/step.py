@@ -15,6 +15,9 @@ fingers, deep enough, over the hole? If not, a small move and another look; do n
 place in the picture, so a good grip always looks the same: a round knob (2.3 cm) stands close to the left finger with the middle of its top
 at about y = 400 of 480. At 370 it slipped out forwards, at 430 backwards.
 From higher up use `ring`: move until the knob's top lies on the green ring. Same place but another size: the height is wrong, not the place.
+Always look between the last move down and `close`: the hand drifts a few mm on the way. Second arm, seven good grips: the knob's top was 127-133
+pixels wide with its middle at y 400-420, close to the left finger. 140 wide was too deep: the moving finger met the foot and pushed the piece out.
+Over a hole: if the piece suddenly tips in the fingers, its edge rests on the rim. Do not press: up, shift, and lean the hand to level it again.
 For a star or a hexagon over its hole: fit.py.
 
 Nothing here knows any object. What stops a move by itself: something in the way (then it stays there and does not press on), the limits of

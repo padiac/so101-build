@@ -3,7 +3,7 @@
     python tools/llm/fit.py star "[[313,245],[457,275]]" "[[317,38],[466,138],[410,290]]" 2.9 -0.5
 
 KIND (shapes.KINDS)   corners of the piece, pixels   corners of its hole, pixels   HANG: fingertip to the corners seen on the piece, cm
-RIM: height of the hole's rim in the arm's numbers. HANG and RIM may be 5 mm off: the pictures correct them.
+RIM: height of the hole's rim in the arm's numbers. For HANG take the edge you can really see: the underside at the front (2.9 for the three pieces), the upper side elsewhere (1.8). HANG and RIM may be 5 mm off: the pictures correct them.
 Prints the ways that need least turning: do the turn first (step.py), then left / forward. Look and run it again when lower.
 First used 2026-12-29: star and hexagon, second arm, each in at the first try. What was left over came to 1-2 mm.
 """
