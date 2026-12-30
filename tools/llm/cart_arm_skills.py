@@ -247,8 +247,8 @@ def gap_to_box(k, u, lid, wide):
     """Room (cm) between the two open fingers going down on both sides of knob k, and the box or lid."""
     import numpy as np
     import shapes as S
-    a = hand.side(S.THINGS["star"], wide)
-    p = np.abs(S.back([(k[0] + s * d * u[0], k[1] + s * d * u[1]) for s in (1, -1) for d in (a, a + .8, a + 1.6)], lid)) - 7.5
+    a = hand.side(S.THINGS["star"], wide); b = hand.opens(wide) - a
+    p = np.abs(S.back([(k[0] + s * d * u[0], k[1] + s * d * u[1]) for s, e in ((1, a), (-1, b)) for d in (e, e + .8, e + 1.6)], lid)) - 7.5
     return float((np.hypot(*np.maximum(p, 0).T) + np.minimum(p.max(1), 0)).min()) - .9
 
 
@@ -361,8 +361,9 @@ def here(name, *more):
     except Stop as x:
         ok, said = False, str(x)
     try:
-        if not send("state").get("frozen"):
-            hand.home()
+        if (s := send("state")).get("frozen"):
+            raise Stop(f"the arm is frozen: {s['event']}")
+        hand.home()
     except Stop as x:
         ok, said = False, f"{said}; {x}"
     (PICS / "4_end.jpg").write_bytes(frame("head"))

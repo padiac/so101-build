@@ -7,7 +7,7 @@
 
 The rules, each paid for once on the real arm:
   pick   first sideways above the thing, then down; the wrist camera corrects the hand all the way (the arm's own numbers are 1-2 cm off)
-         and stops it if the thing jumps; what is between the fingers must be as wide as the thing.
+         and stops it if the thing jumps. By the upper half, as a person would: not down to the foot or the table; what is between the fingers must be as wide as the thing.
   put    the thing's own height counts, not the fingers': lowered until it hangs CLEAR over the ground, or touches something, whichever
          comes first; then not one step more (cubes.put, cubes.place on the desk did the same).
   home   never with something in the hand.
@@ -31,6 +31,8 @@ PICS = HERE.parents[1] / "figures" / "llm" / "cart_arm"
 CLEAR = .4                                  # cm, a thing still hangs this far over the ground when it is let go
 FINGER = 1.3                                # cm, the ends of the fingers are this far below the "tip" of the arm's numbers
 WRONG = 2.2                                 # cm, how far off the arm's numbers may be in height before the hand has felt anything
+NEAR = .5                                   # cm between the fixed finger and the thing before the hand closes
+HOLDS = 10                                  # % load of the gripper: less than this and nothing is held, whatever the opening says (cubes.py: 929 grasps)
 TOUCH = .3                                  # cm, the hand stays this much higher than told, against the step before: it touches
 
 
@@ -48,8 +50,8 @@ class Thing:
     under: float
     find: Callable
 
-    def grip(self):                                        # height of the tip when gripping: finger ends just over the foot, else a third up
-        return FINGER + max(self.under + CLEAR, .35 * self.height)
+    def grip(self):                                        # height of the tip when gripping: finger ends half way up what sticks out over its foot, never at the foot
+        return FINGER + (self.under + self.height) / 2
 
     def above(self):                                       # height at which the fingers pass over it, even with the arm's numbers wrong
         return self.height + FINGER + WRONG
@@ -131,8 +133,9 @@ def empty(r=None):
 
 
 def side(thing, wide):
-    """From the middle of the thing to the fixed finger's face when the open hand is centred on it."""
-    return thing.width / 2 + (opens(wide) - thing.width) / 2
+    """From the middle of the thing to the fixed finger's face: that finger goes down close beside it and the other one closes. With the
+    hand centred the closing finger pushed the star 1.5 cm by the top of its knob, and it popped out (2026-12-29)."""
+    return thing.width / 2 + min(NEAR, (opens(wide) - thing.width) / 2)
 
 
 # ---- the four things a hand does ----
@@ -178,21 +181,18 @@ def pick(thing, p, u, yaw, wide, lean=0, ground=0.):
         go(up, 25)
     if d > .5:
         back("the hand does not get over it")
-    feel, end = Touch(), (thing.under + .2 if ground else thing.grip() - WRONG - 1.5) if thing.under else thing.grip()
-    while up > end:
-        fast = up > thing.height + FINGER; up = max(up - (.8 if fast else .4), end); h = go(up, 20 if fast else 15); seen["felt"].append(round(h, 1))
-        if not fast and feel(up, h):
-            break
-        if up > thing.grip() - .4 and look(.9) > .6:
+    low = table.M["hand"]["low"]; feel, end, beside = Touch(), thing.grip() - low, thing.height + FINGER - low
+    while up > end:                                        # nothing is to be touched on the way: the fingers stay clear of its foot and of the table
+        fast = up > beside + .4; up = max(up - (.8 if fast else .4), end); h = go(up, 20 if fast else 15); seen["felt"].append(round(float(h), 1))
+        if feel(up, h) and not fast:
+            back(f"a finger touched something {h:.1f} cm up")
+        if up > beside and look(.9) > .6:                  # once it is between the fingers there is nothing left to correct, and their shadow spoils the picture
             back("it has moved or fallen over")
-    else:
-        if thing.under:                                    # beside its foot, or past the edge of what it stands on
-            back("went down as far as allowed and touched nothing")
-    if thing.under and h > FINGER + thing.under + 1.1:     # on top of it the hand would stop higher still
-        back(f"a finger stands on something {h:.1f} cm up")
-    if thing.under:
-        go(h + CLEAR - (feel.lag or 0), 15)                # off the foot again
-    r = cmd("grip soft=3"); seen["grip"] = r["gripper"]
+    if h > end + .2:
+        go(2 * end - h, 15)                                # the hand hangs a little higher than told
+    r = cmd("grip soft=3"); seen["grip"], seen["load"] = r["gripper"], r.get("load", 0)
+    if seen["load"] < HOLDS:                               # the opening alone was right twice with an empty hand
+        back(f"nothing is held: load {seen['load']} %")
     if abs(r["gripper"] - reads(thing.width)) > 1.7:
         back(f"the fingers stopped at {r['gripper']:.1f}, that is not {thing.width} cm wide")
     HELD = Held(thing, float(where(r)[2] - ground), (p.copy(), u, yaw, ground)); (PICS / f"{thing.name}_shut.jpg").write_bytes(frame("wrist")); return p, seen
@@ -243,4 +243,4 @@ def home():
         put_back()
     if not empty(cmd("grip soft=3")):                      # not known what it is: neither dropped from up here nor taken home
         raise Stop("something is still in the hand; stayed where it is")
-    send("home")
+    cmd("home")

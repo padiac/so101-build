@@ -18,7 +18,7 @@ table.use("cart_arm"); P = np.array([21., 0.]); KNOB = hand.Thing("knob", 2.3, 3
 
 class Arm:
     """wrong: the real fingertip is that much higher than told. what: width between the closing fingers, 0 nothing."""
-    def __init__(self, wrong=0., what=2.3):
+    def __init__(self, wrong=.9, what=2.3):
         self.wrong, self.what, self.up, self.grip, self.bottom, self.pressed, self.opened_at, self.stuck = wrong, what, 8., 2., None, 0., None, False
 
     def send(self, t):
@@ -34,17 +34,17 @@ class Arm:
                 if self.grip > 12 and self.bottom is not None:
                     self.opened_at, self.bottom = self.up - self.bottom, None
         x = table.on_table([[*getattr(self, "xy", P), self.up]])[0]
-        return dict(result="ok", gripper=self.grip, tip_cm=list(np.round(x, 1)), joints={})
+        return dict(result="ok", gripper=self.grip, load=18 if self.what else 6, tip_cm=list(np.round(x - [0, 0, self.wrong], 1)), joints={})
 
 
 
 def pick(arm, **k):
     hand.send, hand.frame, hand.shot = arm.send, lambda c: b"", lambda n, w: (None, None); hand.PICS = Path(__import__("tempfile").mkdtemp()); hand.forget(); hand.pick(KNOB, P, hand.unit(165), 165, 27, **k); arm.what = 2.3
-    arm.bottom = hand.HELD.hang; hand.tip(P, 1.15, hand.unit(165), 165, 8, 30)
+    arm.bottom = arm.up; hand.tip(P, 1.15, hand.unit(165), 165, 8, 30)
 
 
-for wrong in (-1., 0., 1.):                                # picked up and put back
-    a = Arm(wrong); pick(a); assert a.pressed < .85, a.pressed; a.pressed = 0; a.what = 0; hand.home(); assert a.opened_at < .75 and a.pressed < .45 and not hand.HELD, (wrong, a.opened_at, a.pressed); print("up and back, heights wrong by", wrong, "| let go", round(a.opened_at, 2), "cm over the ground, pressed", round(a.pressed, 2))
+for wrong in (.4, .9, 1.4):                                # picked up and put back
+    a = Arm(wrong); pick(a); assert a.pressed <= 0, a.pressed; a.what = 0; hand.home(); assert a.opened_at < .75 and a.pressed < .45 and not hand.HELD, (wrong, a.opened_at, a.pressed); print("up and back, heights wrong by", wrong, "| let go", round(a.opened_at, 2), "cm over the ground, pressed", round(a.pressed, 2))
 a = Arm(); pick(a); a.bottom += 3; a.pressed = 0; a.what = 0; hand.home(); assert a.opened_at < .1 and a.pressed < .45; print("hangs 3 cm lower than thought | pressed", round(a.pressed, 2))
 for what, why in ((1.9, "edge of the lid"), (0, "nothing")):
     a = Arm(what=2.3); a.what = 2.3; real = a.send
