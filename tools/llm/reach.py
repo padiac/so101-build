@@ -33,7 +33,7 @@ LOW = np.array([-66, -98, -93, -28, -143.])                # a little inside wha
 HIGH = {"left": np.array([66, 73, 94, 100, 23.]), "right": np.array([66, 73, 94, 100, -2.])}
 ENDS = 1.3                                                 # cm from the "tip" to the ends of the fingers (hand.FINGER)
 GAP = .3                                                   # cm left between the fixed finger and the thing
-SEEN = {"left": -.9, "right": .7}                          # cm the ends really are toward the picture's top (left: bottom) of where the numbers have them (12-30)
+SEEN = {"left": -.3, "right": .7}                          # cm the ends really are toward the picture's top (-: bottom) of where the numbers have them. left: as in step.ring, right: one slanted grip (12-30)
 LEVEL = 5., 14.                                            # cm, heights at which two hands meet: clear of the table, low enough to put down soon
 SEEDS = [(p, *s) for p in (-35, 0, 35) for s in ((0, 20, 60, -30), (20, 20, 30, -5), (40, 0, -20, -130), (-30, 70, 70, -90), (45, -20, 90, -5), (10, 60, 90, -140))]
 
