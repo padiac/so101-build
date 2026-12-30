@@ -33,11 +33,13 @@ A box that stands askew is turned from OUTSIDE, both hands at once on two opposi
 with a finger of each hand in the lid's holes, which works but takes aiming and turning the wrist for nothing).
 Better still, as a person does it (the owner, not tried yet): one hand on the left side, one on the right, both close in together until the box is held
 between them, then turn or shift it with both.
-From hand to hand in the air (2026-12-30, once, pose shown by the owner): the right hand holds the knob, hand upright, tip at (18.9, 11.7, 11.9) yaw 85. The left
+From hand to hand in the air (2026-12-30, twice, pose shown by the owner): the right hand holds the knob, hand upright, tip at (18.9, 11.7, 11.9) yaw 85. The left
 hand lies nearly flat, one finger over the foot and one under: `joints 42.5 -98 73 61 5` drawn back, `joints 42.5 -89 84 30 -18` in front of the piece, then ahead
 in steps of about 1 cm, the edge kept between the fingers in the LEFT WRIST picture and the wrist rolled until the edge stands upright in it. The arms' own numbers
 were 1-2 cm off for a hand lying flat, only the picture is right. Look at `close` before going on ("EMPTY" went all the way to the meeting point once).
-Left `close` read 3.7 and 18 %, then the right opens and goes straight up. Put down on the table: about 1 cm above it, tilted or not, let go.
+The second time went without a single step back: 42.5 -98 73 61 5; 42.5 -89 84 30 -18; 41 -80 86 18 -19, look; 41 -72 84 12.5 -27; 41 -59 76 12.5 -29, `close`.
+Left `close` read 2.7-3.7 and 14-18 %, `pinch` after it 23 %, then the right opens and goes straight up. Put down on the table: about 1 cm above it, tilted or not, let go.
+Since 2026-12-30 all four fingers have rubber tape on the inside; empty still reads 1.5 and 6-8 %, the knob 12.4 and 19 %.
 Never down to the table, it is hard on the motors: to push something, the fingertips at about half its height (a 5 cm box: 2.5 cm over the table).
 
 Nothing here knows any object. What stops a move by itself: something in the way (then it stays there and does not press on), the limits of
