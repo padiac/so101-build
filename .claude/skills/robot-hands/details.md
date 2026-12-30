@@ -38,13 +38,18 @@ That is as far as the left may turn to the right: its wrist camera then just cle
 wrist and elbow together; the arm server does not know the post.
 In the right wrist picture the rim then stands upright between the fingers and neither flat face shows. Put down on edge it falls over, here with the knob underneath.
 
+Again with the round piece (12-30), about 2 min 40 s from the grip to both hands home, a miss included. The hexagon's last step (`-44.2 -46.8 10.5 79.8 -90.7`) closed on
+nothing: the round foot is smaller, and only the LEFT wrist picture showed the right fingertips outside its edge. From `-44.1 -52.1 4.2 91.7 -90.6`: 2.4 cm "back", 1.9 ahead,
+that is `-44.7 -64 16.5 91.3 -91`, then `-44.6 -63.9 24.4 83.2 -91`, `close` 5.5 and 19 %, `pinch` 25 %. Then the owner's way to part: the right stays, the left says
+`open 24` and goes down 4 cm, `46.5 -98.8 93 14.8 -113.4`, `44.9 -99 95 16 -113.4`; it came free without touching. Let go on edge, the piece fell knob down.
+
 Before that, with the left's joint angles mirrored, it failed: the left arm's joint angles were copied. The right wrist stops at -145, so its jaw stood 30-40 degrees
 off the foot, and pushing on only tilted the piece. An edge that looks upright in the wrist picture does not prove the jaw is parallel to it.
 
 ## Turning a piece over (hexagon lying knob down, 12-30): handed over well, put down wrong
 
 - The right hand gripped the foot across two flat sides from above (`close` 31.6, 19 %), knob hanging down. The piece sat about 40 degrees askew in the fingers, so the left hand had to be turned to the piece as seen in its wrist picture, not to the right hand's pose. Then it was parallel: `close` 13.4, 18 %; `pinch` 23.6 %, one finger on the knob's end, one under the foot.
-- Getting apart: with the right fingers open, `up 7`, `up 3` were out of reach. Simplest (the owner's way, not tried yet): the right hand stays, the left takes the piece down.
+- Getting apart: with the right fingers open, `up 7`, `up 3` were out of reach. Simplest, the owner's way (done since, left to right): the hand that lets go and the hand that holds need not both move; one stays, the other goes down.
 - The left let go with the knob only about 26 degrees above level, so the foot was some 64 degrees from flat, and it fell back knob down. The wrist (flex at least 13, roll at most -144) gave no better pose at that place, near the base. By calculation, not tried: further out, about 42 cm from the base, the knob comes to about 40 degrees; that is still not within 20-30 degrees of flat.
 
 ## Turning a piece over with one hand (hexagon, left hand, 12-30): worked, once
