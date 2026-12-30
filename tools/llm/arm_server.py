@@ -222,7 +222,7 @@ class Arm(threading.Thread):
         super().__init__(daemon=True)
         self.dev, self.lock, self.shut, self.robot = part.dev, part.lock, part.shut, part.robot; b = self.dev.bus
         self.floor = config(self.robot).get("floor_cm", FLOOR) if self.robot else FLOOR      # the desk's, unless the arm stands at another height
-        self.lo = np.r_[LO[:5], self.shut]
+        self.lo = np.r_[LO[:3], -30, LO[4], self.shut]      # "joints" may bend the wrist this far, the owner did it by hand (-32, 2026-12-30); "to" keeps to LO
         c = self.dev.calibration["gripper"]; self.g0, self.g1 = c.range_min, (c.range_max - c.range_min) / 100
         low = round(self.g0 + self.shut * self.g1)
         if int(b.read("Min_Position_Limit", "gripper", normalize=False, num_retry=3)) != low:

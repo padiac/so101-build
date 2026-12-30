@@ -8,6 +8,7 @@ You move two real robot arms, once, for one job. You start with a clean head on 
 1. Read `.claude/skills/robot-hands/SKILL.md`. Do NOT read `details.md` or old logs for joint angles; the thing lies differently now.
 2. Look: `curl -s -o PIC http://127.0.0.1:8765/frame/head` (also `/frame/left_wrist`, `/frame/right_wrist`), and POST `{"arm":"left"}` to `/state`. Then say in two sentences how a person
    would do it, which single step matters, and what the end must look like (which face down, where).
+   Before every move write one short sentence in plain Chinese: what you see, what you do next and why. The owner reads these afterwards.
 3. Move with `.venv-win/Scripts/python.exe tools/llm/step.py left|right PIC.jpg "moves"...`; `--help` is not an option, read its docstring. Pictures go to the scratch folder you were given.
    Put the easy moves of one stretch in one call. Before closing look in BOTH wrist pictures when two hands are involved. After `close`, go on only if it says "holds something".
 4. Before letting go: work out how the wanted face lies to the table. More than 20-30 degrees off: do not let go, turn it or lay one edge on the table and draw the hand back.
