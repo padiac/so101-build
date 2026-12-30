@@ -55,6 +55,7 @@ off the foot, and pushing on only tilted the piece. An edge that looks upright i
 ## Turning a piece over with one hand (hexagon, left hand, 12-30): worked, once
 
 The owner's idea: grip it and turn it over, no second hand.
+With the right hand and the round piece it failed (12-30): the server refuses a fingertip that low, the rim never pressed on the table, the disc did not turn, and it fell knob down.
 - Lying knob down, the foot is already about 35-45 degrees up. Fitting the hexagon's corners in the wrist picture gave its place and tilt to 1-2 pixels.
 - Grip the two parallel flat sides whose line runs across the way the knob points, knob on the camera's side: `close` 27.7, 18 %. The fingers had to go about 0.9 cm further to the camera's side than the arm's numbers said; without that they closed behind the piece on nothing.
 - Lift, turn the wrist so that the knob points outward, and reach out (about 40 cm) with the hand leaning out 45 degrees: the foot then stands upright, knob level.
