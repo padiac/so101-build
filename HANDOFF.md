@@ -139,22 +139,25 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-27 02:10:07（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-30 02:33:06（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 1；未提交改动：M ISSUES.md
+- git：分支 master；未推送提交 0；未提交改动：无
 - 最近提交：
-  - 036af78 12-27 02:10 P23: grab anything the model can point at (two ends and a width), old obj1 path removed
-  - 6161789 12-27 01:04 Layers: devices/, robots/*.json; the cart (two arms, head, wheels) in the same arm server, tested on simulated motors
-  - 7af122c 12-27 00:51 Split the repo into its two methods: imitation/ (record, train, run a policy) and tools/llm (language model)
-  - a5f579a 12-26 13:06 xlerobot: point the arm label at the turntable
-  - f3a9c84 12-26 13:05 xlerobot: correct which side of the arm base is the front, with a picture
-- 手臂：{"server": "down (URLError)"}
+  - 6775ade 12-30 02:32 P24: handoff: general tools, what others do (robot-use agents), next steps
+  - e20edd8 12-30 02:17 P24: hexagon handed from right to left with poses from reach.py, 2 min 50 s from the grip
+  - e13a6c8 12-30 02:09 P24: step.py move/take: a knob gripped from above and set down elsewhere in one command (35 s); its shadowed top is found too
+  - 3ba04a6 12-30 02:04 P24: hexagon handed over left to right by a sub-agent; ring before a knob, lift before drawing back
+  - 7dbf725 12-30 02:02 P24: reach.py works out poses for either hand, any thing, any task: grip, bring, shift, meet; no script per task
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 34, 31, 32, 35, 35], "tip_cm": [13.4, -2.6, -0.8]}
 - 运行中：
   - none
-- 面板：{"now": "装小车：电机座打好了；下一步把头 7、头 8 转到中间，再装圆盘", "next": ["头在桌上装好、试转（不用等货）", "12-27 轮子、手腕相机、控制板到：桌上试轮子、第二条手臂装相机", "12-31 长线到：全部装上小车走线"], "needs": ["复盘：定一下 E1 什么时候跑：现在把原来那条 SO-101（my_follower）接回去，在当前 HEAD 上打标签，连跑 10 次（约 45–50 分钟）；或者明说 E1 让位给 XLeRobot，那 F49、F50、F51、F52 全部先挂起，不再每天复盘。", "复盘：对 E5（电池分拣站）回一句做或不做。它依据弱，还要接线、打印，又依赖 E2 那种取物能力。我的建议是等 E1 有结果再说，眼下先不做。"]}
-- 没关掉的评估意见（4 条，`python tools\llm\review.py open`）：
+- 面板：{"now": "讨论完了，结论已写进交接文档", "next": ["换眼睛：SAM 代替找圆圈", "一次交一整串动作", "没见过的东西直接抓"], "needs": ["复盘：请定一件事：桌面的“全放进碗/全拿出来/叠四层”还要不要。老臂已经上了小车，零位也改了，E1 只能二选一：等手臂装回桌面再跑，或者正式搁置，改成小车上的验收。"]}
+- 没关掉的评估意见（7 条，`python tools\llm\review.py open`）：
   - F49 [open] 没有冻结的验收：每次运行之间都在改代码，成功率说不清
   - F50 [open] 腕部相机没认出方块时，抓取失败率是 42%
   - F51 [open] 冻结代码下每块 30–38 秒，放的时间和抓的一样长，demo 1 比 12-18 慢了约 1.5 倍
   - F52 [open] E1 的冻结被 `fc3e7f1` 打破，剩下的 7 次没法和前 3 次合起来算
+  - F53 [open] 12-22 之后改过的手臂服务和夹取代码，没有在真臂上验证过演示还能不能跑
+  - F54 [open] 小车上的 take_out/put_in 没有冻结验收，运行也不在本机账本里
+  - F55 [open] 老臂零位改了、装上了小车，桌面三个演示现在跑不了，却没人写出要做什么才能恢复
 <!-- state:end -->
