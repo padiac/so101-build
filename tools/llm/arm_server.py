@@ -519,9 +519,8 @@ def main():
                 arm.close_soft(float(b["soft"]), float(b.get("to", 0)))
                 load, alarm = arm.gripper_effort(); arm.holds = load >= 11                       # 6-9 % on nothing, 14 and more on a thing
                 return {"result": "ok" if not arm.frozen else "frozen: " + arm.event, "load": load, "alarm": alarm, **state(arm)}
-            arm.holds = False
             g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), arm.lo[5], HI[5]); arm.go(g, wait=3)
-            time.sleep(0.3)
+            time.sleep(0.3); arm.holds = arm.q[5] - g[5] > 3              # told to close further than it got: a thing is in the way
         elif path == "/smooth":
             SMOOTH["on"] = bool(b.get("on", 1))
         elif path == "/trace":                              # last 20 s: time, 6 commands, 6 readings
@@ -640,7 +639,7 @@ def main():
             if arm.torque_on and not arm.frozen and idle():
                 if moving_one.acquire(blocking=False):
                     try:
-                        if arm.torque_on and not arm.frozen and idle() and not arm.holds and not (10 < arm.q[5] < 25.5):      # never home by itself with a thing in the hand (2026-12-30: it dragged one along)
+                        if arm.torque_on and not arm.frozen and idle() and not arm.holds:      # never home by itself with a thing in the hand (2026-12-30: it dragged one along)
                             print("[idle] auto-parking after 60 s idle to cool motors", flush=True)
                             home(arm)
                     except Exception as e:

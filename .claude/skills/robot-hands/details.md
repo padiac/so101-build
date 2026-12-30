@@ -31,5 +31,10 @@ Left `close` read 2.7-3.7 and 14-18 %, `pinch` after it 23 %, then the right ope
 Since 2026-12-30 all four fingers have rubber tape on the inside; empty still reads 1.5 and 6-8 %, the knob 12.4 and 19 %.
 Never down to the table, it is hard on the motors: to push something, the fingertips at about half its height (a 5 cm box: 2.5 cm over the table).
 
-Mirrored, left hand to right (2026-12-30), it failed: the left arm's joint angles were copied. The right wrist stops at -145, so its jaw stood 30-40 degrees
+Left hand to right, done (2026-12-30): the left holds the knob with its hand level, so the foot stands on edge: `joints 51 -97.5 86 14 -113`; the right comes from
+above, `joints -44 -52 4 92 -91`, then about 3 cm ahead, `close` 5.3 and 19 %, `pinch` 25 %; the left opens and the right draws the piece away sideways. With the left
+turned only to 31 the right had to reach too far and stood askew; 20 degrees more (the owner's advice) brought its jaw within 5 degrees of parallel.
+In the right wrist picture the rim then stands upright between the fingers and neither flat face shows. Put down on edge it falls over, here with the knob underneath.
+
+Before that, with the left's joint angles mirrored, it failed: the left arm's joint angles were copied. The right wrist stops at -145, so its jaw stood 30-40 degrees
 off the foot, and pushing on only tilted the piece. An edge that looks upright in the wrist picture does not prove the jaw is parallel to it.
