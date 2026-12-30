@@ -46,4 +46,12 @@ off the foot, and pushing on only tilted the piece. An edge that looks upright i
 - The right hand gripped the foot across two flat sides from above (`close` 31.6, 19 %), knob hanging down. The piece sat about 40 degrees askew in the fingers, so the left hand had to be turned to the piece as seen in its wrist picture, not to the right hand's pose. Then it was parallel: `close` 13.4, 18 %; `pinch` 23.6 %, one finger on the knob's end, one under the foot.
 - Getting apart: with the right fingers open, `up 7`, `up 3` were out of reach. Simplest (the owner's way, not tried yet): the right hand stays, the left takes the piece down.
 - The left let go with the knob only about 26 degrees above level, so the foot was some 64 degrees from flat, and it fell back knob down. The wrist (flex at least 13, roll at most -144) gave no better pose at that place, near the base. By calculation, not tried: further out, about 42 cm from the base, the knob comes to about 40 degrees; that is still not within 20-30 degrees of flat.
-- Simpler idea, not tried yet: lying knob down, the piece is tilted (about 27 degrees by estimate) and one side of the foot stands up. Put a closed, leaning finger under that side, lift it and push on, so that it tips over the low side; it must go well past upright before it falls onto its foot.
+
+## Turning a piece over with one hand (hexagon, left hand, 12-30): worked, once
+
+The owner's idea: grip it and turn it over, no second hand.
+- Lying knob down, the foot is already about 35-45 degrees up. Fitting the hexagon's corners in the wrist picture gave its place and tilt to 1-2 pixels.
+- Grip the two parallel flat sides whose line runs across the way the knob points, knob on the camera's side: `close` 27.7, 18 %. The fingers had to go about 0.9 cm further to the camera's side than the arm's numbers said; without that they closed behind the piece on nothing.
+- Lift, turn the wrist so that the knob points outward, and reach out (about 40 cm) with the hand leaning out 45 degrees: the foot then stands upright, knob level.
+- Go down until the lower edge touches (middle of the foot about 3 cm above the table), then draw the hand back 3 cm while going down another 1.3 cm: the piece turns in the fingers. `open 40`, back off along the fingers. It lay flat, knob up.
+- An open empty hand goes home and closes by itself after 60 s: work out the moves first, or say `open` again before going down.
