@@ -29,6 +29,9 @@ down. Carry it far higher than seems needed (8 cm or more): it hit the box twice
 grip again for the last bit: closed fingers into a hole of the lid, "back .5" and so on, and it drops into place.
 A box that stands askew is turned from OUTSIDE, both hands at once on two opposite sides near opposite corners (the owner's correction: that day it was done
 with a finger of each hand in the lid's holes, which works but takes aiming and turning the wrist for nothing).
+Better still, as a person does it (the owner, not tried yet): one hand on the left side, one on the right, both close in together until the box is held
+between them, then turn or shift it with both.
+Never down to the table, it is hard on the motors: to push something, the fingertips at about half its height (a 5 cm box: 2.5 cm over the table).
 
 Nothing here knows any object. What stops a move by itself: something in the way (then it stays there and does not press on), the limits of
 the arm server, and going home with something in the hand. Every line says what the arm felt; the wrist picture is saved at the end.
