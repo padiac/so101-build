@@ -8,9 +8,14 @@ import sys
 import urllib.request
 
 
+ARM = None                                                 # "left" or "right" where the robot has two; None: its first
+
+
 def send(text, port=8765):
     path, *kv = text.split()
     body = {k: float(v) for k, v in (p.split("=") for p in kv)}
+    if ARM:
+        body["arm"] = ARM
     req = urllib.request.Request(f"http://127.0.0.1:{port}/{path}", json.dumps(body).encode(), method="POST")
     return json.loads(urllib.request.urlopen(req, timeout=90).read())
 

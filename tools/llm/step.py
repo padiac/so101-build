@@ -1,12 +1,13 @@
 """Small moves for whoever looks at the pictures (an AI or a person): do one or a few, look, decide the next.
 
     python tools/llm/step.py PICTURE.jpg "to 21 3 2 135" "left .5" "down 1" close
+    python tools/llm/step.py right PICTURE.jpg ...      which arm, when both are on; two calls at once move both
 
     left right forward back CM     as seen in the wrist picture (the fixed finger is on the left)
     up down CM   turn DEGREES      turn: counter-clockwise from above
     lean DEGREES                   tilt the hand, for places too far to reach upright
-    to X Y Z YAW                   a place in the arm's own numbers; only to get near, they are 1-2 cm off
-    open READING   close   home
+    to X Y Z YAW [SPEED]           a place in the arm's own numbers; only to get near, they are 1-2 cm off
+    open READING   close   home   pinch (close on something thinner than 1 cm: a bare hand also reads "holds" then, so look)
     ring WIDE DOWN                 no move: draws where a round top WIDE cm across must be now to be gripped after going DOWN cm straight down
     hole WIDE DOWN                 no move: draws where a round hole must be now, its rim DOWN cm under the fingertip, to let go over it
 
@@ -23,6 +24,11 @@ Two looks per piece are enough (the owner's idea; third round, 2026-12-29: three
 pixels wide with its middle at y 400-420, close to the left finger. 140 wide was too deep: the moving finger met the foot and pushed the piece out.
 Over a hole: if the piece suddenly tips in the fingers, its edge rests on the rim. Do not press: up, shift, and lean the hand to level it again.
 For a star or a hexagon over its hole: fit.py.
+A flat lid (2026-12-29): grip the narrowest bridge between two holes, one finger in each, with `pinch`; `close` holds it so loosely that it hangs
+down. Carry it far higher than seems needed (8 cm or more): it hit the box twice, and "to" does not go in a straight line. Let go when it is roughly on, do not
+grip again for the last bit: closed fingers into a hole of the lid, "back .5" and so on, and it drops into place.
+A box that stands askew is turned from OUTSIDE, both hands at once on two opposite sides near opposite corners (the owner's correction: that day it was done
+with a finger of each hand in the lid's holes, which works but takes aiming and turning the wrist for nothing).
 
 Nothing here knows any object. What stops a move by itself: something in the way (then it stays there and does not press on), the limits of
 the arm server, and going home with something in the hand. Every line says what the arm felt; the wrist picture is saved at the end.
@@ -45,12 +51,12 @@ def move(g, speed=20):
 
 
 def do(word, a, g):
-    if word in ("open", "close"):
-        r = hand.cmd("grip soft=3" if word == "close" else f"grip pos={a[0]}"); return g, f"gripper {r['gripper']}" + (f", load {r['load']} %: {'holds something' if r['load'] >= hand.HOLDS else 'EMPTY'}" if "load" in r else "")
+    if word in ("open", "close", "pinch"):
+        r = hand.cmd({"close": "grip soft=3", "pinch": "grip soft=4 to=-8"}.get(word) or f"grip pos={a[0]}"); return g, f"gripper {r['gripper']}" + (f", load {r['load']} %: {'holds something' if r['load'] >= hand.HOLDS else 'EMPTY'}" if "load" in r else "")
     if word == "home":
         hand.home(); GOAL.unlink(missing_ok=True); return None, "home"
     if word == "to":
-        g = [*a, 0., 0.]
+        g = [*a[:4], 0., 0.]
     elif g is None:
         raise hand.Stop("say first where to go: to X Y Z YAW")
     else:
@@ -65,7 +71,7 @@ def do(word, a, g):
             g[5] = a[0]
         else:
             raise hand.Stop(f"no such move: {word}")
-    r, got = move(g, {"to": 50, "up": 35}.get(word, 20)); lag = float(got[2] - g[2]); said = f"at {got.tolist()} yaw {r['yaw']:.0f}, gripper {r['gripper']}"
+    r, got = move(g, {"to": a[4] if len(a) > 4 else 50, "up": 35}.get(word, 20)); lag = float(got[2] - g[2]); said = f"at {got.tolist()} yaw {r['yaw']:.0f}, gripper {r['gripper']}"
     if word == "down" and lag - g[4] > hand.TOUCH:
         g[2] = float(got[2]); move(g); return [*g[:4], 0., g[5]], said + " TOUCHES something: stopped there"
     return [*g[:4], lag, g[5]], said
@@ -83,6 +89,9 @@ def ring(im, what, wide, down):
 
 
 def main(out, *moves):
+    global GOAL
+    if out in ("left", "right"):
+        hand.arm.ARM = out; GOAL = hand.PICS / f"goal_{out}.json"; out, *moves = moves
     table.use(hand.send("state")["robot"]); g = json.loads(GOAL.read_text()) if GOAL.exists() else None
     marks = [(m.split()[0], *map(float, m.split()[1:])) for m in moves if m.startswith(("ring", "hole"))]
     try:

@@ -44,6 +44,7 @@ its command (on 2026-10-16 a stalled elbow tripped and killed the power supply).
 Creating a file named STOP next to this script freezes the arm too.
 """
 import argparse, json, os, sys, threading, time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections import deque
 from pathlib import Path
@@ -219,7 +220,8 @@ class Arm(threading.Thread):
     def __init__(self, part):
         """part: a devices.ArmPort, already connected and checked to be the right arm."""
         super().__init__(daemon=True)
-        self.dev, self.lock, self.shut = part.dev, part.lock, part.shut; b = self.dev.bus
+        self.dev, self.lock, self.shut, self.robot = part.dev, part.lock, part.shut, part.robot; b = self.dev.bus
+        self.floor = config(self.robot).get("floor_cm", FLOOR) if self.robot else FLOOR      # the desk's, unless the arm stands at another height
         self.lo = np.r_[LO[:5], self.shut]
         c = self.dev.calibration["gripper"]; self.g0, self.g1 = c.range_min, (c.range_max - c.range_min) / 100
         low = round(self.g0 + self.shut * self.g1)
@@ -390,7 +392,7 @@ class Arm(threading.Thread):
 
     def line(self, x, y, z, yaw, speed, trims=4, lean=None, keep=False):
         """Straight line for the tip, then trim out sag so the MEASURED tip is on target."""
-        z = max(z, FLOOR)
+        z = max(z, self.floor)
         end, lean = ik(x, y, z, yaw, self.cmd, *([(lean,)] if lean is not None else []))
         if end is None:
             return f"refused: x={x} y={y} z={z} yaw={yaw} is out of reach"
@@ -446,8 +448,6 @@ def main():
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     parts = open_robot(a.robot, a.fake, a.port)
-    global FLOOR
-    FLOOR = config(a.robot).get("floor_cm", FLOOR)          # the desk's, unless the robot stands at another height
     index = {**parts.cameras, **({"top": a.top, "wrist": a.wrist} if a.robot == "desk" else {})}
     cams = {n: FakeCam(n) if a.fake else DepthCam() if i == "orbbec" else Cam(i, finger_visible if "wrist" in n else lambda f: True, (1280, 720) if n == "head" else (640, 480))
             for n, i in index.items() if i is not None or a.fake}
@@ -463,7 +463,7 @@ def main():
                      event=" | ".join(x["event"] for x in [*each.values(), c] if x["event"]),
                      temp=[t for x in each.values() for t in x["temp"]] + c["temp"],
                      cooling=any(x["cooling"] for x in each.values()))
-        return {**r, "robot": parts.name, "motors": parts.motors, "fake": a.fake, "cameras": list(cams)}
+        return {**r, "robot": (arm or arms[parts.main]).robot or parts.name, "arms_on": list(arms), "motors": parts.motors, "fake": a.fake, "cameras": list(cams)}
 
     def arm_state(arm):
         T = tip(arm.q)
@@ -533,7 +533,7 @@ def main():
             for k, v in b.items():
                 if k in NAMES:
                     i = NAMES.index(k); g[i] = np.clip(float(v), arm.lo[i], HI[i])
-            if tip(g)[2, 3] * 100 < FLOOR and tip(g)[2, 3] < tip(arm.q)[2, 3]:
+            if tip(g)[2, 3] * 100 < arm.floor and tip(g)[2, 3] < tip(arm.q)[2, 3]:
                 r = "refused: tip would go below the table"
             else:
                 arm.go(g, float(b.get("speed", 30)))
@@ -577,13 +577,25 @@ def main():
         stuck = arm.frozen and path not in ("/stop", "/head", "/drive", "/hold")
         return {"result": "frozen: " + arm.event if stuck else r, **state(arm)}
 
-    depth = __import__("head").View(a.robot) if a.robot.startswith("cart_arm") and not a.fake else None      # heights, for the web page
-    moving = threading.Lock()       # one motion at a time; looking, state and stop never wait for it
+    depth = __import__("head").View(arms[parts.main].robot) if a.robot.startswith("cart_arm") and not a.fake else None      # heights, for the web page
+    moving = {n: threading.Lock() for n in arms}            # one motion at a time for each arm; looking, state and stop never wait for it
+
+    @contextmanager
+    def alone(names):
+        got = [moving[n] for n in moving if n in names]      # always in the same order, so two callers cannot wait for each other
+        for x in got:
+            x.acquire()
+        try:
+            yield
+        finally:
+            for x in got:
+                x.release()
+
 
     class H(BaseHTTPRequestHandler):
         def do(self):
             if self.path.startswith("/frame/"):           # a live JPEG for the web page
-                name = self.path.split("/")[2].split("?")[0]; c = cams.get(name)
+                name = self.path.split("/")[2].split("?")[0]; c = cams.get(name) or cams.get(f"{parts.main}_{name}")
                 f = c.f if c is not None and time.time() - c.t < 1.5 else None; q = 95      # a camera that is gone shows nothing, not its last picture
                 if f is not None and "?small" in self.path:   # for people to watch over Wi-Fi; the skills take the full picture
                     f = cv2.resize(f, (640, f.shape[0] * 640 // f.shape[1]), interpolation=cv2.INTER_AREA); q = 70
@@ -596,7 +608,8 @@ def main():
             try:
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if self.path in ("/tip", "/grip", "/joints", "/home", "/quit", "/drive"):
-                    with moving:
+                    one = body.get("arm") or (parts.main if self.path in ("/tip", "/grip", "/joints") else None)
+                    with alone([one] if one else list(arms)):
                         arm = arms.get(body.get("arm") or parts.main, arms[parts.main])
                         if self.path in ("/tip", "/grip", "/joints"):
                             arm.last_cmd_t = time.time()
@@ -619,22 +632,23 @@ def main():
         def log_message(self, *x):
             pass
 
-    def idle_park(arm):
+    def idle_park(name, arm):
+        moving_one, idle = moving[name], lambda: time.time() - max(x.last_cmd_t for x in arms.values()) > 60      # one hand may be holding still for the other
         while arm.alive:
             time.sleep(10)
-            if arm.torque_on and not arm.frozen and (time.time() - arm.last_cmd_t) > 60:
-                if moving.acquire(blocking=False):
+            if arm.torque_on and not arm.frozen and idle():
+                if moving_one.acquire(blocking=False):
                     try:
-                        if arm.torque_on and not arm.frozen and (time.time() - arm.last_cmd_t) > 60 and not (10 < arm.q[5] < 25.5):
+                        if arm.torque_on and not arm.frozen and idle() and not (10 < arm.q[5] < 25.5):
                             print("[idle] auto-parking after 60 s idle to cool motors", flush=True)
                             home(arm)
                     except Exception as e:
                         print("[idle]", e, flush=True)
                     finally:
-                        moving.release()
+                        moving_one.release()
 
-    for x in arms.values():
-        threading.Thread(target=idle_park, args=(x,), daemon=True).start()
+    for n, x in arms.items():
+        threading.Thread(target=idle_park, args=(n, x), daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", a.http), H)
     print("ready", json.dumps(state()), flush=True)
     try:

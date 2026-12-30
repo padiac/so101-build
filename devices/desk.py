@@ -25,4 +25,4 @@ def open_desk(name, c, fake=False, port=None):
     if wrong:
         raise SystemExit(f"another arm is on {port}: {wrong} do not match {a['calibration']}'s calibration. Nothing was moved.")
     dev.connect(calibrate=False)
-    return RobotParts(name, {arm: ArmPort(dev, shut=a["gripper_shut"])}, arm, c["cameras"], close=dev.disconnect)
+    return RobotParts(name, {arm: ArmPort(dev, shut=a["gripper_shut"], robot=name)}, arm, c["cameras"], close=dev.disconnect)

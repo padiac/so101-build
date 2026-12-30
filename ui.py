@@ -452,6 +452,7 @@ function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
 setInterval(tick,1000);setInterval(cams,500);setInterval(brd,5000);tick();cams();brd();
 </script></body></html>"""
 CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head": "头部相机", "left_wrist": "左手腕", "right_wrist": "右手腕"},
+        "cart_arms": {"head": "头部相机", "depth": "深度图（越红越高）", "left_wrist": "左手腕", "right_wrist": "右手腕"},
         "cart_arm": {"head": "头部相机", "depth": "深度图（越红越高）", "wrist": "手腕相机（在用的手臂）", "other_wrist": "手腕相机（另一条手臂）"}}[ROBOT.replace("_2", "")]
 CUBE_CARD = '<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>'
 CUBE_ACTS = """<button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>

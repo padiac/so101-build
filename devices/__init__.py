@@ -26,6 +26,7 @@ class ArmPort:
     dev: object                       # has bus, calibration, get_observation(), send_action(), disconnect()
     lock: object = field(default_factory=threading.RLock)
     shut: float = 0.0                 # gripper position where the fingers really touch (0 = the calibrated minimum)
+    robot: str = ""                   # whose measures it goes by: robots/<robot>.json
 
 
 @dataclass
@@ -68,4 +69,7 @@ def open_robot(name="desk", fake=False, port=None):
         from .cart import open_cart
         return open_cart(name, c, fake)
     from .desk import open_desk
+    if all(isinstance(x, str) for x in c["arms"].values()):        # several arms, each with a file of its own
+        each = {n: open_desk(x, config(x), fake) for n, x in c["arms"].items()}
+        return RobotParts(name, {n: r.arms[r.main] for n, r in each.items()}, next(iter(each)), c["cameras"], close=lambda: [r.close() for r in each.values()])
     return open_desk(name, c, fake, port)

@@ -1,0 +1,7 @@
+{
+  "about": "The cart with both arms on at once (2026-12-29): one program, two arms, three cameras, everything on the Raspberry Pi. What was measured for each arm (floor, table, head camera, wrist camera) stays in its own file, named here. Left and right as seen from behind the cart. Nothing stops one arm from running into the other: look first.",
+  "arms": {"left": "cart_arm", "right": "cart_arm_2"},
+  "cameras": {"head": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:1:1.4-video-index0",
+              "left_wrist": "/dev/v4l/by-path/platform-xhci-hcd.1-usb-0:2:1.0-video-index0",
+              "right_wrist": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:2:1.0-video-index0"}
+}

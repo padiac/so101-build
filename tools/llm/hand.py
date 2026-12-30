@@ -25,6 +25,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "kinematics")]
 import table  # noqa: E402
+import arm  # noqa: E402
 from arm import send  # noqa: E402
 
 PICS = HERE.parents[1] / "figures" / "llm" / "cart_arm"
@@ -71,6 +72,7 @@ HELD = None
 # ---- moves ----
 
 def frame(camera):
+    camera = f"{arm.ARM}_wrist" if camera == "wrist" and arm.ARM else camera
     try:
         return urllib.request.urlopen("http://127.0.0.1:8765/frame/" + camera, timeout=5).read()
     except OSError as x:                                   # its plug came off in the middle of a move and the last picture was taken for a new one (2026-12-29)
