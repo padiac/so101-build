@@ -7,11 +7,15 @@
     lean DEGREES                   tilt the hand, for places too far to reach upright
     to X Y Z YAW                   a place in the arm's own numbers; only to get near, they are 1-2 cm off
     open READING   close   home
+    ring WIDE DOWN                 no move: draws where a round top WIDE cm across must be now to be gripped after going DOWN cm straight down
+    hole WIDE DOWN                 no move: draws where a round hole must be now, its rim DOWN cm under the fingertip, to let go over it
 
 The head camera is only for getting near. From there the wrist picture decides, as the owner put it on 2026-12-29: is it straight between the
 fingers, deep enough, over the hole? If not, a small move and another look; do not close before it is. The fingers are always at the same
 place in the picture, so a good grip always looks the same: a round knob (2.3 cm) stands close to the left finger with the middle of its top
 at about y = 400 of 480. At 370 it slipped out forwards, at 430 backwards.
+From higher up use `ring`: move until the knob's top lies on the green ring. Same place but another size: the height is wrong, not the place.
+For a star or a hexagon over its hole: fit.py.
 
 Nothing here knows any object. What stops a move by itself: something in the way (then it stays there and does not press on), the limits of
 the arm server, and going home with something in the hand. Every line says what the arm felt; the wrist picture is saved at the end.
@@ -60,10 +64,22 @@ def do(word, a, g):
     return [*g[:4], lag, g[5]], said
 
 
+def ring(im, what, wide, down):
+    """Green ring in the picture: where the top of a round thing `wide` cm across must be NOW, for it to stand right between the fingers after going
+    straight down `down` cm. For "hole": where a round hole whose rim is `down` cm under the fingertip must be, for what is held to drop in. The camera looks in at an angle, so by eye alone that is hard to tell from high up. Good to 2 mm (2026-12-29)."""
+    import cv2
+    s = hand.send("state"); T = hand.pose(s); u, f = np.array(hand.unit(s["yaw"])), np.array(hand.unit(s["yaw"] - 90)); tip = T[:3, 3] * 100
+    side = hand.opens(s["gripper"]) / 2 if what == "hole" else wide / 2 + .3
+    c = tip[:2] - side * u - .3 * f; a = np.radians(np.arange(0, 360, 10)); z = tip[2] - down + .3 * (what == "ring")
+    p = table.project(np.c_[c + wide / 2 * np.c_[np.cos(a), np.sin(a)], np.full(36, z)], T); m = table.project(np.array([[*c, z]]), T)[0]
+    cv2.polylines(im, [np.round(p).astype(np.int32)], True, (0, 255, 0), 1, cv2.LINE_AA); cv2.drawMarker(im, tuple(int(v) for v in np.round(m)), (0, 255, 0), cv2.MARKER_CROSS, 12, 1); return im
+
+
 def main(out, *moves):
     table.use(hand.send("state")["robot"]); g = json.loads(GOAL.read_text()) if GOAL.exists() else None
+    marks = [(m.split()[0], *map(float, m.split()[1:])) for m in moves if m.startswith(("ring", "hole"))]
     try:
-        for m in moves:
+        for m in (m for m in moves if not m.startswith(("ring", "hole"))):
             word, *a = m.split(); g, said = do(word, [float(v) for v in a], g); print(f"{m}: {said}", flush=True)
             if g:
                 GOAL.write_text(json.dumps(g))
@@ -71,7 +87,13 @@ def main(out, *moves):
                 break
     except hand.Stop as x:
         print("STOP", x)
-    time.sleep(.3); Path(out).write_bytes(hand.frame("wrist"))
+    time.sleep(.3); jpg = hand.frame("wrist"); Path(out).write_bytes(jpg)
+    if marks:
+        import cv2
+        im = cv2.imdecode(np.frombuffer(jpg, np.uint8), 1)
+        for m in marks:
+            ring(im, *m)
+        cv2.imwrite(out, im)
 
 
 if __name__ == "__main__":
