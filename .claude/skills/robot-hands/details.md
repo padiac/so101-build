@@ -34,7 +34,15 @@ Never down to the table, it is hard on the motors: to push something, the finger
 Left hand to right, done (2026-12-30): the left holds the knob with its hand level, so the foot stands on edge: `joints 51 -97.5 86 14 -113`; the right comes from
 above, `joints -44 -52 4 92 -91`, then about 3 cm ahead, `close` 5.3 and 19 %, `pinch` 25 %; the left opens and the right draws the piece away sideways. With the left
 turned only to 31 the right had to reach too far and stood askew; 20 degrees more (the owner's advice) brought its jaw within 5 degrees of parallel.
+That is as far as the left may turn to the right: its wrist camera then just clears the post in the middle of the cart (the owner watched it). How near depends on
+wrist and elbow together; the arm server does not know the post.
 In the right wrist picture the rim then stands upright between the fingers and neither flat face shows. Put down on edge it falls over, here with the knob underneath.
 
 Before that, with the left's joint angles mirrored, it failed: the left arm's joint angles were copied. The right wrist stops at -145, so its jaw stood 30-40 degrees
 off the foot, and pushing on only tilted the piece. An edge that looks upright in the wrist picture does not prove the jaw is parallel to it.
+
+## Turning a piece over (hexagon lying knob down, 12-30): handed over well, put down wrong
+
+- The right hand gripped the foot across two flat sides from above (`close` 31.6, 19 %), knob hanging down. The piece sat about 40 degrees askew in the fingers, so the left hand had to be turned to the piece as seen in its wrist picture, not to the right hand's pose. Then it was parallel: `close` 13.4, 18 %; `pinch` 23.6 %, one finger on the knob's end, one under the foot.
+- Getting apart: with the right fingers open, `up 7`, `up 3` were out of reach. Simplest (the owner's way, not tried yet): the right hand stays, the left takes the piece down.
+- The left let go with the knob only about 26 degrees above level, so the foot was some 64 degrees from flat, and it fell back knob down. The wrist (flex at least 13, roll at most -144) gave no better pose at that place, near the base. By calculation, not tried: further out, about 42 cm from the base, the knob comes to about 40 degrees; that is still not within 20-30 degrees of flat.
