@@ -6,7 +6,9 @@
     left right forward back CM     as seen in the wrist picture (the fixed finger is on the left)
     up down CM   turn DEGREES      turn: counter-clockwise from above
     lean DEGREES                   tilt the hand, for places too far to reach upright
-    to X Y Z YAW [SPEED]           a place in the arm's own numbers; only to get near, they are 1-2 cm off
+    to X Y Z YAW [SPEED [LEAN]]    a place in the arm's own numbers; only to get near, they are 1-2 cm off
+    joints PAN LIFT ELBOW FLEX ROLL [SPEED]   a whole pose, for what `to` cannot do, a hand lying flat. Best shown by the owner: with the
+                                   motors off they set the arm by hand, and the state gives the numbers
     open READING   close   home   pinch (close on something thinner than 1 cm: a bare hand also reads "holds" then, so look)
     ring WIDE DOWN                 no move: draws where a round top WIDE cm across must be now to be gripped after going DOWN cm straight down
     hole WIDE DOWN                 no move: draws where a round hole must be now, its rim DOWN cm under the fingertip, to let go over it
@@ -31,6 +33,11 @@ A box that stands askew is turned from OUTSIDE, both hands at once on two opposi
 with a finger of each hand in the lid's holes, which works but takes aiming and turning the wrist for nothing).
 Better still, as a person does it (the owner, not tried yet): one hand on the left side, one on the right, both close in together until the box is held
 between them, then turn or shift it with both.
+From hand to hand in the air (2026-12-30, once, pose shown by the owner): the right hand holds the knob, hand upright, tip at (18.9, 11.7, 11.9) yaw 85. The left
+hand lies nearly flat, one finger over the foot and one under: `joints 42.5 -98 73 61 5` drawn back, `joints 42.5 -89 84 30 -18` in front of the piece, then ahead
+in steps of about 1 cm, the edge kept between the fingers in the LEFT WRIST picture and the wrist rolled until the edge stands upright in it. The arms' own numbers
+were 1-2 cm off for a hand lying flat, only the picture is right. Look at `close` before going on ("EMPTY" went all the way to the meeting point once).
+Left `close` read 3.7 and 18 %, then the right opens and goes straight up. Put down on the table: about 1 cm above it, tilted or not, let go.
 Never down to the table, it is hard on the motors: to push something, the fingertips at about half its height (a 5 cm box: 2.5 cm over the table).
 
 Nothing here knows any object. What stops a move by itself: something in the way (then it stays there and does not press on), the limits of
@@ -58,8 +65,14 @@ def do(word, a, g):
         r = hand.cmd({"close": "grip soft=3", "pinch": "grip soft=4 to=-8"}.get(word) or f"grip pos={a[0]}"); return g, f"gripper {r['gripper']}" + (f", load {r['load']} %: {'holds something' if r['load'] >= hand.HOLDS else 'EMPTY'}" if "load" in r else "")
     if word == "home":
         hand.home(); GOAL.unlink(missing_ok=True); return None, "home"
+    if word == "joints":                                          # twice, the second time against the sag
+        n = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"]; want = np.array(a[:5]); ask = want
+        for _ in range(2):
+            r = hand.cmd("joints speed={:.0f} ".format(a[5] if len(a) > 5 else 25) + " ".join(f"{k}={v:.1f}" for k, v in zip(n, ask))); got = np.array([r["joints"][k] for k in n]); ask = ask + np.clip(want - got, -5, 5)
+        p = hand.pose(r)[:3, 2]; at = np.array(r["tip_cm"]); lean = float(np.degrees(np.arctan2(p[:2] @ at[:2] / np.hypot(*at[:2]), -p[2])))
+        return [*at.tolist(), r["yaw"], 0., lean], f"at {at.tolist()} yaw {r['yaw']:.0f} lean {lean:.0f}, off by {np.round(got - want, 1).tolist()} degrees"
     if word == "to":
-        g = [*a[:4], 0., 0.]
+        g = [*a[:4], 0., a[5] if len(a) > 5 else 0.]
     elif g is None:
         raise hand.Stop("say first where to go: to X Y Z YAW")
     else:
