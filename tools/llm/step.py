@@ -13,34 +13,7 @@
     ring WIDE DOWN                 no move: draws where a round top WIDE cm across must be now to be gripped after going DOWN cm straight down
     hole WIDE DOWN                 no move: draws where a round hole must be now, its rim DOWN cm under the fingertip, to let go over it
 
-The head camera is only for getting near. From there the wrist picture decides, as the owner put it on 2026-12-29: is it straight between the
-fingers, deep enough, over the hole? If not, a small move and another look; do not close before it is. The fingers are always at the same
-place in the picture, so a good grip always looks the same: a round knob (2.3 cm) stands close to the left finger with the middle of its top
-at about y = 400 of 480. At 370 it slipped out forwards, at 430 backwards.
-From higher up use `ring`: move until the knob's top lies on the green ring. Same place but another size: the height is wrong, not the place.
-Two looks per piece are enough (the owner's idea; third round, 2026-12-29: three pieces in 3 min 19 s instead of 10 min, no miss):
-  grip   go straight to about 3 cm over the grip, with `ring 2.3 3`; look; correct, "down 2.8" and `close` in one call.
-  place  go straight over the hole, foot about 1 cm over the rim; look; fit.py (kind "round" too, with points read off the edges); correct, "down 1.6",
-         `open` and `up` in one call.
-  Look once more only if the correction was over 1 cm or something looks wrong. Second arm, ten good grips: the knob's top was 127-133
-pixels wide with its middle at y 400-420, close to the left finger. 140 wide was too deep: the moving finger met the foot and pushed the piece out.
-Over a hole: if the piece suddenly tips in the fingers, its edge rests on the rim. Do not press: up, shift, and lean the hand to level it again.
-For a star or a hexagon over its hole: fit.py.
-A flat lid (2026-12-29): grip the narrowest bridge between two holes, one finger in each, with `pinch`; `close` holds it so loosely that it hangs
-down. Carry it far higher than seems needed (8 cm or more): it hit the box twice, and "to" does not go in a straight line. Let go when it is roughly on, do not
-grip again for the last bit: closed fingers into a hole of the lid, "back .5" and so on, and it drops into place.
-A box that stands askew is turned from OUTSIDE, both hands at once on two opposite sides near opposite corners (the owner's correction: that day it was done
-with a finger of each hand in the lid's holes, which works but takes aiming and turning the wrist for nothing).
-Better still, as a person does it (the owner, not tried yet): one hand on the left side, one on the right, both close in together until the box is held
-between them, then turn or shift it with both.
-From hand to hand in the air (2026-12-30, twice, pose shown by the owner): the right hand holds the knob, hand upright, tip at (18.9, 11.7, 11.9) yaw 85. The left
-hand lies nearly flat, one finger over the foot and one under: `joints 42.5 -98 73 61 5` drawn back, `joints 42.5 -89 84 30 -18` in front of the piece, then ahead
-in steps of about 1 cm, the edge kept between the fingers in the LEFT WRIST picture and the wrist rolled until the edge stands upright in it. The arms' own numbers
-were 1-2 cm off for a hand lying flat, only the picture is right. Look at `close` before going on ("EMPTY" went all the way to the meeting point once).
-The second time went without a single step back: 42.5 -98 73 61 5; 42.5 -89 84 30 -18; 41 -80 86 18 -19, look; 41 -72 84 12.5 -27; 41 -59 76 12.5 -29, `close`.
-Left `close` read 2.7-3.7 and 14-18 %, `pinch` after it 23 %, then the right opens and goes straight up. Put down on the table: about 1 cm above it, tilted or not, let go.
-Since 2026-12-30 all four fingers have rubber tape on the inside; empty still reads 1.5 and 6-8 %, the knob 12.4 and 19 %.
-Never down to the table, it is hard on the motors: to push something, the fingertips at about half its height (a 5 cm box: 2.5 cm over the table).
+How to go about it, learned from the owner: .claude/skills/robot-hands/SKILL.md, printed here whenever a hand sets out from home; numbers: details.md there.
 
 Nothing here knows any object. What stops a move by itself: something in the way (then it stays there and does not press on), the limits of
 the arm server, and going home with something in the hand. Every line says what the arm felt; the wrist picture is saved at the end.
@@ -55,6 +28,7 @@ import numpy as np
 import hand
 import table
 
+HABITS = Path(__file__).resolve().parents[2] / ".claude/skills/robot-hands/SKILL.md"
 GOAL = hand.PICS / "goal.json"                             # where the hand was last sent: its own reading sags, adding to that would creep down
 
 
@@ -111,6 +85,8 @@ def main(out, *moves):
     if out in ("left", "right"):
         hand.arm.ARM = out; GOAL = hand.PICS / f"goal_{out}.json"; out, *moves = moves
     table.use(hand.send("state")["robot"]); g = json.loads(GOAL.read_text()) if GOAL.exists() else None
+    if g is None and any(not m.startswith(("ring", "hole", "home", "open", "close")) for m in moves):
+        print(HABITS.read_text(encoding="utf-8").split("---", 2)[2], flush=True)      # so that nobody has to remember to look it up
     marks = [(m.split()[0], *map(float, m.split()[1:])) for m in moves if m.startswith(("ring", "hole"))]
     try:
         for m in (m for m in moves if not m.startswith(("ring", "hole"))):

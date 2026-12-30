@@ -229,7 +229,7 @@ class Arm(threading.Thread):
             b.write("Lock", "gripper", 0); b.write("Min_Position_Limit", "gripper", low, normalize=False); b.write("Lock", "gripper", 1)
         self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
         self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
-        self.torque_on, self.cooling, self.last_cmd_t = True, False, time.time()
+        self.torque_on, self.cooling, self.last_cmd_t = True, False, time.time(); self.holds = getattr(self, "holds", False)
         self.temp = []; self.trim = np.zeros(5); self.traj = None; self.trace = deque(maxlen=HZ * 20); self.late = np.zeros(6)
         self.start()
 
@@ -517,8 +517,9 @@ def main():
         elif path == "/grip":
             if b.get("soft"):
                 arm.close_soft(float(b["soft"]), float(b.get("to", 0)))
-                load, alarm = arm.gripper_effort()
+                load, alarm = arm.gripper_effort(); arm.holds = load >= 11                       # 6-9 % on nothing, 14 and more on a thing
                 return {"result": "ok" if not arm.frozen else "frozen: " + arm.event, "load": load, "alarm": alarm, **state(arm)}
+            arm.holds = False
             g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), arm.lo[5], HI[5]); arm.go(g, wait=3)
             time.sleep(0.3)
         elif path == "/smooth":
@@ -639,7 +640,7 @@ def main():
             if arm.torque_on and not arm.frozen and idle():
                 if moving_one.acquire(blocking=False):
                     try:
-                        if arm.torque_on and not arm.frozen and idle() and not (10 < arm.q[5] < 25.5):
+                        if arm.torque_on and not arm.frozen and idle() and not arm.holds and not (10 < arm.q[5] < 25.5):      # never home by itself with a thing in the hand (2026-12-30: it dragged one along)
                             print("[idle] auto-parking after 60 s idle to cool motors", flush=True)
                             home(arm)
                     except Exception as e:

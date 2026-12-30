@@ -53,7 +53,7 @@
   它还没录过数据，也还没用新零位上力动过。手腕自转有打印的限位，两条臂都约能转 336 度，零度在正中间。两条臂现在共用一个 12 V 电源，一次只能用一条。旧标定在 `hardware/calibration/before_2026-12-29/`。
   树莓派上已装好本仓库（`~/so101/repo`）和舵机库（`~/so101/venv`）。启动手臂服务：`cd ~/so101/repo; ../venv/bin/python tools/llm/arm_server.py --robot cart_arm`；
   电脑上开隧道 `ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 pi`，控制台 `python ui.py --robot=cart_arm`（三个相机的小图、停止、“把方块拿出来”和“把方块放进碗里”两个按钮；说一句话还没接）。
-- **12-30：两只手在空中递东西，2 次都成**（圆饼、六边形；第二次前主人给四根手指内侧贴了防滑胶带，空夹读数没变）：右手捏柄，左手横躺着夹薄边，接过去放到盒子左边。姿势是主人手摆出来的，做法和数字在 `tools/llm/step.py` 开头。
+- **12-30：两只手在空中递东西，2 次都成**（圆饼、六边形；第二次前主人给四根手指内侧贴了防滑胶带，空夹读数没变）：右手捏柄，左手横躺着夹薄边，接过去放到盒子左边。姿势是主人手摆出来的，做法在 skill `robot-hands`，数字在它旁边的 `details.md`。
 - **12-29：新臂用新零位上力，拿出、放回各成 2 次**（见 ISSUES 的 P24）。启动：`arm_server.py --robot cart_arm_2`；命令同样是 `tool.py take_out`、`put_in`。控制台还没加 `cart_arm_2`。
   头部相机换了 USB 口，`cart_arm.json` 已跟着改。老臂（第二节改过零位以后）同一天也试了：拿出、放回各成 2 次，桌面和相机参数没重新量。
 - **老臂的 `take_out`、`put_in` 现在先看头部相机**（没对上或看不到就照旧用手腕看）。头转过以后要重新配对：`head_to_arm` 的四个数，做法见 ISSUES 的 P24。
@@ -121,7 +121,7 @@
 
 ## 6. 本次决定与主人新规矩
 
-- 主人对手臂动作的七条硬规矩已写进 `CLAUDE.md`，例如「At most two looks per cube」→ `CLAUDE.md`、「Hide latency」→ `CLAUDE.md`。
+- 主人教的动手经验（含原来 `CLAUDE.md` 里的九条动作规矩）12-30 并成一个 skill：`.claude/skills/robot-hands/SKILL.md`，是建议，不往程序里写死。
 - 「An independent reviewer judges the work, not you」→ `CLAUDE.md`，实现在 `tools/llm/review.py` 和 `tools/llm/reviewer.md`。
 - 「Test what you demo: one code path per job」→ `CLAUDE.md`。
 - 路线图写了时间目标：「缺了“时间”这一列」→ `ISSUES.md`。

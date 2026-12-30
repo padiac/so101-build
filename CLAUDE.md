@@ -8,20 +8,9 @@ demos). Big problems before small ones. The worker (you) cannot judge its own wo
 lose sight of the rest (2026-12-17: a whole day on four-high towers while the owner saw at a glance a cable in the
 gripper, cubes put against the bowl's rim, and a demo on an untested code path). Hence the rules below.
 
-- **The owner's rules for how the arm moves (2026-12-17). Hard limits, enforced in code and counted in the ledger:**
-  1. At most two looks per cube. Every arm move that is not grabbing or carrying counts as a look
-     (hovering to measure, swinging aside, going in and out of the bowl to view).
-  2. Never grab a cube and put it down again (no "nip to calibrate"); once held, carry it to where it goes.
-  3. No moving a cube to a "good position" first and grabbing it again, unless a very high layer truly needs it.
-  4. No looking back and forth (bowl, outside the bowl, bowl again).
-  5. No waiting or checking whether a placed cube is steady: if it was not, it has already fallen; go on.
-  6. Hide latency, nothing strictly in sequence: look and plan while the arm moves (the top camera sees the table
-     while the arm is over the bowl: find the next cube while placing this one). Never stop the arm just to look.
-  7. Do not fly the wrist camera close to a cube just to look at it. The top camera sees everything; the wrist
-     camera only uses what it sees on the way down to grab.
-  8. A cube is picked up lying flat, so let it go lying flat: same tilt of the hand at both ends, not put on askew (2026-12-29).
-  9. Of cubes that touch, take an outer one by two free parallel sides, never the one squeezed in between.
-  Before adding any step to a skill, it must show from the attempts database that it pays for its time.
+- **Before a hand touches anything, read the skill `robot-hands`** (`.claude/skills/robot-hands/SKILL.md`): the owner's experience, as advice to
+  apply with judgement, not as rules to put into code. New lessons go there, one plain sentence each.
+  Before adding any step to a program that moves the arm, show from the attempts database that it pays for its time.
 - **An independent reviewer judges the work, not you.** `python tools\llm\review.py` (rules: `tools/llm/reviewer.md`) runs
   daily: what did the time buy the owner, what should stop. It, not you, closes findings. You only
   `review.py claim F49 "commit, run ids"` or `dispute F49 "why"`; "later" leaves it open. Reports: `docs/review/`.
