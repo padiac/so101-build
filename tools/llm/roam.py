@@ -24,7 +24,7 @@ from eyes import head
 
 FILE = eyes.HERE.parents[1] / "figures/llm/roam.npz"
 CELL, N = 5., 400                                           # cm, cells: 20 m square, the start in the middle
-FRONT, SIDE, SPARE, NEAR, FAR = 50., 32., 15., 100., 350.  # cm from the middle between the wheels: where the cart ends, half its breadth, what stays free, seen from here on, trusted to here
+FRONT, SIDE, SPARE, NEAR, FAR = 20., 32., 15., 100., 350.  # cm from the middle between the wheels: where the cart ends, half its breadth, what stays free, seen from here on, trusted to here
 LEG = .5
 YAW, AHEAD = 5.5, 3.                                       # with the head at pan 0 the camera looks this many degrees left of where the cart drives, and stands this many cm ahead of the wheels
 PITCH, DRIVE = 22., 25.                                     # degrees the camera looks down at tilt 0; the tilt for driving: floor from the bumper to some metres away in one look
