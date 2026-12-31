@@ -19,6 +19,7 @@ import urllib.request
 import cv2
 import numpy as np
 
+import arm
 import eyes
 from eyes import head
 
@@ -32,7 +33,7 @@ PAN = [0., 0.]
 
 
 def post(k, **b):
-    return json.loads(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8765/" + k, json.dumps(b).encode(), method="POST"), timeout=60).read())
+    return json.loads(arm.ask(k, b, timeout=60))
 
 
 def shots():

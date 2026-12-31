@@ -1,0 +1,102 @@
+{
+ "about": "The light switch at the hallway corner (2026-12-30). Pictures are the left wrist camera's, taken from `ready`, one with the light on, one off; corners: the frame round the rocker, top left first, clockwise. New pictures when the cart stands elsewhere. aim: cm right, down of the middle where the finger goes in (it slides left and up while it pushes); slide: cm down (- up) it then goes while pressing; deep: cm asked into the wall. head: where it looks, its two pictures and the rocker in them (x0 y0 x1 y1).",
+ "arm": "left",
+ "way": [
+  5.0,
+  -48.0,
+  -1.3,
+  49.3,
+  -88.0
+ ],
+ "ready": [
+  -40.6,
+  -22,
+  -40,
+  62,
+  -88
+ ],
+ "size": [
+  3.3,
+  6.66
+ ],
+ "pictures": {
+  "on": [
+   "figures/llm/switch_ref.jpg",
+   [
+    [
+     294,
+     102
+    ],
+    [
+     391,
+     112
+    ],
+    [
+     370,
+     316
+    ],
+    [
+     283,
+     293
+    ]
+   ]
+  ],
+  "off": [
+   "figures/llm/switch_ref_dark.jpg",
+   [
+    [
+     296,
+     73
+    ],
+    [
+     387,
+     85
+    ],
+    [
+     363,
+     284
+    ],
+    [
+     281,
+     260
+    ]
+   ]
+  ]
+ },
+ "lamp": [
+  90,
+  -58
+ ],
+ "head": {
+  "look": [
+   43,
+   -14
+  ],
+  "on": "figures/llm/switch_head_on.jpg",
+  "off": "figures/llm/switch_head_off.jpg",
+  "rocker": [
+   530,
+   166,
+   602,
+   322
+  ]
+ },
+ "slide": {
+  "on": {
+   "aim": [
+    0.4,
+    0
+   ],
+   "slide": -3.2,
+   "deep": 2.6
+  },
+  "off": {
+   "aim": [
+    0.4,
+    0
+   ],
+   "slide": 3.2,
+   "deep": 2.6
+  }
+ }
+}
