@@ -57,7 +57,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "kinematics")]
 from so101_kinematics import RobotKinematics  # noqa: E402
 from cart_motion import CartMotion  # noqa: E402
 from devices import config, open_robot  # noqa: E402
-from devices.cameras import DepthCam, FakeCam  # noqa: E402
+from devices.cameras import DepthCam, FakeCam, Jpeg  # noqa: E402
 
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 # gripper_shut in robots/*.json: 0 is the calibrated minimum (August), but the fingers only touch at about -3 (measured by hand
@@ -180,13 +180,14 @@ class Cam(threading.Thread):
     def __init__(self, i, intact=lambda f: True, size=(640, 480)):
         super().__init__(daemon=True); self.size = size
         self.i, self.f, self.t, self.drops, self.seen, self.good = i, None, 0.0, 0, 0, 0
-        self.raw, self.traw = None, 0.0
-        self.intact = intact
+        self.raw, self.traw, self.torn = None, 0.0, 0
+        self.intact = intact; self.decode = Jpeg() if isinstance(i, str) else None
         self.open(); self.start()
 
     def open(self):
         if isinstance(self.i, str):                         # Linux: a path under /dev/v4l/by-path, the same after replugging
             self.c = cv2.VideoCapture(os.path.realpath(self.i), cv2.CAP_V4L2); self.c.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+            self.c.set(cv2.CAP_PROP_CONVERT_RGB, 0)         # the JPEG itself, so that a damaged one can be told
         else:
             self.c = cv2.VideoCapture(self.i, cv2.CAP_MSMF)
         self.c.set(3, self.size[0]); self.c.set(4, self.size[1])
@@ -194,11 +195,17 @@ class Cam(threading.Thread):
     def run(self):
         bad = 0
         while True:
-            ok, f = self.c.read()
+            ok, f = self.c.read(); whole = True
+            if ok and self.decode:
+                f, whole = self.decode(f)
             if ok:
                 bad = 0
+                if not whole:
+                    self.torn += 1; print(f"{time.strftime('%H:%M:%S')} [cam {self.i[-32:]}] damaged picture thrown away, {self.torn} of {self.seen + 1}", flush=True)
+                if f is None:
+                    self.seen += 1; continue
                 self.seen += 1; self.raw, self.traw = f, time.time()     # kept to show what a rejected frame looked like
-                if self.intact(f):
+                if whole if self.decode and self.decode.lib else self.intact(f):      # `intact` guesses by the light: with the lamps off it threw whole wrist pictures away (2026-12-31)
                     self.f, self.t = f, time.time(); self.good += 1
                 continue
             bad += 1; time.sleep(0.05)
@@ -463,7 +470,8 @@ def main():
                      event=" | ".join(x["event"] for x in [*each.values(), c] if x["event"]),
                      temp=[t for x in each.values() for t in x["temp"]] + c["temp"],
                      cooling=any(x["cooling"] for x in each.values()))
-        return {**r, "robot": (arm or arms[parts.main]).robot or parts.name, "arms_on": list(arms), "motors": parts.motors, "fake": a.fake, "cameras": list(cams)}
+        return {**r, "robot": (arm or arms[parts.main]).robot or parts.name, "arms_on": list(arms), "motors": parts.motors, "fake": a.fake, "cameras": list(cams),
+                "damaged": {n: [getattr(c, "torn", 0), c.seen] for n, c in cams.items()}}       # pictures thrown away, of all
 
     def arm_state(arm):
         T = tip(arm.q)

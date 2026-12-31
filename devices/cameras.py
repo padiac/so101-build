@@ -6,6 +6,34 @@ import time
 import numpy as np
 
 
+class Jpeg:
+    """Decodes a camera's JPEG, and says no to a damaged one. OpenCV only warns and hands over a picture whose lower part is black or
+    coloured noise (156 such in one evening, 2026-12-31, 149 of them around moves of the head or the cart). One per thread."""
+
+    def __init__(self):
+        import ctypes
+        try:
+            L = self.lib = ctypes.CDLL("libturbojpeg.so.0")
+        except OSError:
+            self.lib = None; print("[jpeg] no libturbojpeg here: damaged pictures are not noticed", flush=True); return
+        L.tjInitDecompress.restype = ctypes.c_void_p; self.h = ctypes.c_void_p(L.tjInitDecompress()); self.size = [ctypes.c_int() for _ in range(4)]; self.ref = ctypes.byref
+
+    def __call__(self, data):
+        """(picture, whole?)"""
+        import ctypes
+
+        import cv2
+        data = np.ascontiguousarray(data, np.uint8).reshape(-1)
+        if self.lib is None:
+            f = cv2.imdecode(data, cv2.IMREAD_COLOR); return f, f is not None
+        p, n = ctypes.c_void_p(data.ctypes.data), ctypes.c_ulong(data.size); w, h = self.size[:2]
+        if self.lib.tjDecompressHeader3(self.h, p, n, *map(self.ref, self.size)):
+            return None, False
+        f = np.zeros((h.value, w.value, 3), np.uint8)
+        bad = self.lib.tjDecompress2(self.h, p, n, ctypes.c_void_p(f.ctypes.data), w, 0, h, 1, 8192)      # 1: blue green red; 8192: stop at the first warning
+        return f, bad == 0
+
+
 class DepthCam(threading.Thread):
     """Colour and depth, depth lined up with the colour picture. point(u, v) says where a pixel is."""
 
@@ -23,9 +51,8 @@ class DepthCam(threading.Thread):
                 self.error = str(e); self.drops += 1; print("[depth camera]", e, flush=True); time.sleep(5)
 
     def stream(self):
-        import cv2
         import pyorbbecsdk as ob
-        p, c = ob.Pipeline(), ob.Config()
+        p, c, decode = ob.Pipeline(), ob.Config(), Jpeg()
         for sensor, w, h, fmt in ((ob.OBSensorType.COLOR_SENSOR, 1280, 720, ob.OBFormat.MJPG), (ob.OBSensorType.DEPTH_SENSOR, 848, 480, ob.OBFormat.Y16)):
             c.enable_stream(p.get_stream_profile_list(sensor).get_video_stream_profile(w, h, fmt, 30))
         align = ob.AlignFilter(align_to_stream=ob.OBStreamType.COLOR_STREAM)
@@ -41,8 +68,8 @@ class DepthCam(threading.Thread):
                         raise RuntimeError("no frames")
                     continue
                 misses = 0; self.seen += 1
-                f = cv2.imdecode(np.frombuffer(col.get_data(), np.uint8), cv2.IMREAD_COLOR)
-                if f is None:
+                f, whole = decode(np.frombuffer(col.get_data(), np.uint8))
+                if not whole:
                     continue
                 if self.k is None:
                     i = p.get_camera_param().rgb_intrinsic; self.k = (i.fx, i.fy, i.cx, i.cy)

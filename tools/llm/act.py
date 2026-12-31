@@ -71,23 +71,28 @@ class Wall:
     """Follows a surface by all that is to be seen on it; the thing on it is a rectangle, `corners` (undistorted) in the first picture, `size` in cm."""
 
     def __init__(self, ref, corners, size):
-        self.sift = cv2.SIFT_create(4000); self.k, self.d = self.find(ref); w, h = size[0] / 2, size[1] / 2
-        self.px = np.float64(corners); self.cm = np.array([[-w, -h, 0], [w, -h, 0], [w, h, 0], [-w, h, 0]])
+        self.sift = cv2.SIFT_create(4000, contrastThreshold=.02); self.k, self.d = self.find(ref); w, h = size[0] / 2, size[1] / 2
+        self.px = np.float64(corners); self.last = None; self.cm = np.array([[-w, -h, 0], [w, -h, 0], [w, h, 0], [-w, h, 0]])
 
     def find(self, im):
         """What to follow; not the fingers, they go along with the camera."""
         m = np.full(im.shape[:2], 255, np.uint8); cv2.fillPoly(m, [np.array([[0, 479], [150, 340], [225, 300], [310, 285], [350, 350], [450, 479]])], 0)
-        k, d = self.sift.detectAndCompute(cv2.createCLAHE(3, (8, 8)).apply(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)), m); return np.array([p.pt for p in k]), d
+        k, d = self.sift.detectAndCompute(cv2.createCLAHE(3, (8, 8)).apply(cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (0, 0), 1.5)), m); return np.array([p.pt for p in k]), d
 
     def corners(self, im):
-        """The rectangle's corners in this picture (undistorted), how many points agreed."""
-        k, d = self.find(im); g = [a for a, b in cv2.BFMatcher().knnMatch(self.d, d, k=2) if a.distance < .8 * b.distance]
-        if len(g) < 12:
-            return None
-        H, ok = cv2.findHomography(flat(self.k[[a.queryIdx for a in g]]), flat(k[[a.trainIdx for a in g]]), cv2.RANSAC, .006)
-        if H is None or ok.sum() < 12:
-            return None
-        return cv2.perspectiveTransform(self.px.reshape(-1, 1, 2), H), int(ok.sum())
+        """The rectangle's corners in this picture (undistorted), how many points agreed. Compared with the first picture and with the last one
+        it was found in, the better counts: in the dark from 6 cm to 2 cm in one go only 6 points agreed, between two near ones 60 to 260 (2026-12-31)."""
+        k, d = self.find(im); best = None
+        for k0, d0, px in [(self.k, self.d, self.px)] + ([self.last] if self.last else []):
+            g = [a for a, b in cv2.BFMatcher().knnMatch(d0, d, k=2) if a.distance < .8 * b.distance]
+            if len(g) < 12:
+                continue
+            H, ok = cv2.findHomography(flat(k0[[a.queryIdx for a in g]]), flat(k[[a.trainIdx for a in g]]), cv2.RANSAC, .006)
+            if H is not None and ok.sum() >= 12 and (best is None or ok.sum() > best[1]):
+                best = cv2.perspectiveTransform(px.reshape(-1, 1, 2), H), int(ok.sum())
+        if best:
+            self.last = k, d, best[0].reshape(4, 2)
+        return best
 
     def under(self, im):
         """Where on the surface the fingers stand, touching it: cm right and down of the thing's middle. By this picture alone."""
@@ -250,7 +255,7 @@ class Robot:
                     before(np.array([x, *s["at"][1:]]) - BASE, s["into"], to, deep)
                 except hand.Stop:
                     continue
-                go = s["at"][0] - x + 1; no = f"{go:.1f} cm to go, {free:.1f} free" if not -8 < go < min(100 * roam.LEG, free - 2) else None; break
+                go = s["at"][0] - x + 1; no = f"{go:.1f} cm to go, {free:.1f} free" if not -8 < go < min(100 * roam.LEG, free - 1) else None; break
             if no:
                 raise hand.Stop(f"not up to it: {no}")
             if go > 1 or go < -1:                          # there is there only when the arm reaches it: .9 cm too far was once taken for arrived; hence also the 1 cm to spare
@@ -304,7 +309,9 @@ class Robot:
         lead = np.array([a[0] + ASIDE[0], a[1], 0.]); at = None; n = self.n; self.n += 1; q = self.at()
         for i in range(6):                                 # in line first, then straight in; under .9 cm is enough, the rest is put right while pushing: at .54 one more move made it 1.6 (2026-12-31)
             if i:
-                im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_near.jpg"), im); saw = wall.see(im, T) or saw
+                im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_near{i}.jpg"), im); saw = wall.see(im, T)
+                if saw is None:                            # went on by the last look once: beside the button, pushing the plate (2026-12-31)
+                    raise hand.Stop("lost sight of it on the way in; did not push")
             R, o = saw; n_ = R[:, 2]; to = o + R @ lead; e, raw = ends(q, T); d = (to - e) @ n_; miss = to - e - d * n_; x, y = (R[:, :2].T @ miss).round(1); self.say(f"{d:.1f} cm before it, off right {x} down {y}")
             if at is None:
                 self.level = reach.axes(q)[3] * [1, 1, 0] - [0, 0, .1]; at = raw - LOW * R[:, 1]
@@ -312,10 +319,12 @@ class Robot:
                 break
             elif i == 5:
                 raise hand.Stop("does not get in line with it; did not push")
-            at = at + miss + n_ * (d - CLEAR); q = self.reach(at, q)
+            at = at + miss + n_ * (d / 2 if d > 4.5 else d - CLEAR); q = self.reach(at, q)
         most = deep; deep = min(slide, most); g = at + n_ * (d + deep) + UP * R[:, 1]; end = np.array([b[0] + ASIDE[1], b[1]])
         for i in range(int(most) + 3):                     # along it to TO, then harder and harder there, by where the fingers are seen to stand
             q = self.reach(g, q); im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_in{i}.jpg"), im); v = wall.under(im); self.say(f"{deep:.1f} cm in: fingers {None if v is None else v.round(1)} right, down of the middle, wanted {end}")
+            if v is None and i == 0:
+                raise hand.Stop("does not see where the fingers touch; did not push")
             if deep >= most:
                 break
             by = np.zeros(2) if v is None else np.clip(end - v, -2.5, 2.5); more = 1. if np.abs(by).max() < 1 else 0.; more = min(more, most - deep) if i < 4 else min(1., most - deep)
@@ -337,8 +346,9 @@ def ik(g, q, level):
 
 
 def before(o, into, to=(0, 0), deep=5.):
-    """Joints with the finger ends 7 cm before a thing at o (arm, cm), and whether the arm can push it at `to` from there."""
-    t, u, _, p = reach.axes(np.array(READY, float)); by = into - FACING; g = o + turned(t + reach.ENDS * p - np.array(AT), by); u, p = turned(u, by), turned(p, by); lo, hi = reach.LOW, reach.HIGH[ARM]
+    """Joints with the finger ends 7 cm before a thing at o (arm, cm), and whether the arm can push it at `to` from there. 1.5 higher than READY
+    was: seven times running a button stood at the upper edge of the wrist picture, twice cut off by it (2026-12-31)."""
+    t, u, _, p = reach.axes(np.array(READY, float)); by = into - FACING; g = o + turned(t + reach.ENDS * p - np.array(AT), by) + [0, 0, 1.5]; u, p = turned(u, by), turned(p, by); lo, hi = reach.LOW, reach.HIGH[ARM]
     def e(q):
         t, a, _, c = reach.axes(q); return np.r_[3 * (t + reach.ENDS * c - g), 4 * (a - u), 4 * (c - p)]
     r = least_squares(e, np.clip(READY, lo + .1, hi - .1), bounds=(lo, hi)); t, a, _, c = reach.axes(r.x); off = float(np.linalg.norm(t + reach.ENDS * c - g)); level = c * [1, 1, 0] - [0, 0, .1]; n, right = turned(np.array([1., 0, 0]), into), turned(np.array([0, -1., 0]), into)
