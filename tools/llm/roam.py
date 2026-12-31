@@ -105,7 +105,8 @@ class Map:
         return now
 
     def see(self, z):
-        p, h = floor(z); self.settle(p[(p[:, 0] < FAR) & (p[:, 2] > 15) & (p[:, 2] < 150) & (np.hypot(p[:, 0], p[:, 1]) > 45)][:, :2]); p = p[(p[:, 0] < FAR) & ~((p[:, 0] > -30) & (p[:, 0] < FRONT + 4) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4))]; low, up = p[np.abs(p[:, 2]) < 3 + p[:, 0] / 100], p[(p[:, 2] > 4 + p[:, 0] / 70) & (p[:, 2] < 150)]
+        # looking level, the floor some metres off comes out a few cm too high: there only what is higher than 15 cm is something
+        p, h = floor(z); self.settle(p[(p[:, 0] < FAR) & (p[:, 2] > 15) & (p[:, 2] < 150) & (np.hypot(p[:, 0], p[:, 1]) > 45)][:, :2]); p = p[(p[:, 0] < FAR) & ~((p[:, 0] > -30) & (p[:, 0] < FRONT + 4) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4))]; low, up = p[np.abs(p[:, 2]) < 3 + p[:, 0] / 100], p[(p[:, 2] > (15 if PAN[1] < 10 else 4 + p[:, 0] / 70)) & (p[:, 2] < 150)]
         f, o = np.zeros((N, N), int), np.zeros((N, N), int); np.add.at(f, tuple(self.cells(low[:, :2]).T), 1); np.add.at(o, tuple(self.cells(up[:, :2]).T), 1)
         self.g[f >= 2] = 1; self.g[o >= 3] = 2; return h
 
@@ -224,8 +225,8 @@ def main(words):
         m = Map("new" in words); m.g[:] = 0                  # what was seen before may have moved; the place stays
         if "new" in words:                                   # remembered places count from the old map's start
             FILE.with_name("places.json").unlink(missing_ok=True)
-        for a, b in ((150, 34), (90, 34), (30, 34), (-30, 34), (-90, 34), (-150, 34)):
-            post("head", pan=a, tilt=b); im, z = shots(); m.see(z); cv2.imwrite(str(FILE.with_name(f"glance{a}.jpg")), im)
+        for a, b in [(a, -6) for a in range(150, -151, -60)] + [(a, 34) for a in range(-150, 151, 60)]:      # level for the walls, then down for the floor near by
+            post("head", pan=a, tilt=b); im, z = shots(); m.see(z); cv2.imwrite(str(FILE.with_name(f"glance{a}{'_down' * (b > 0)}.jpg")), im)
         m.room = m.g.copy() if m.room is None else np.where(m.g > 0, m.g, m.room); m.save(); m.picture(im, z); return
     eyes_front(); m = Map("new" in words); near = "near" in words; legs = [w for w in words if w not in ("new", "look", "near")]
     for w in [*legs, None]:
