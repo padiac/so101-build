@@ -4,7 +4,10 @@ r"""Tell the arm what to do in plain words; a language model works out the steps
     .venv-win\Scripts\python.exe robot.py "stack the green cube on the blue one"
     .venv-win\Scripts\python.exe robot.py --model claude-sonnet-5-5 把所有方块放进碗里
 
-The model (Claude, through the `claude` command line, already logged in) gets
+On the cart with both arms one sentence is one job: a fresh agent (.claude/agents/robot-job.md) looks, drives, uses the hands through the general
+programs in tools/llm (act.py, eyes.py, step.py, reach.py, roam.py), judges the pictures and reports. The console shows what it thinks and does.
+
+On the desk the model (Claude, through the `claude` command line, already logged in) gets
 only the skills in tools/llm/tool.py (tools/llm/cart_skills.py when the server runs the cart), called as ./bot. It looks, acts one skill at
 a time, reads what each one reports, and retries or works around failures.
 tools/llm/arm_server.py must be running. Each run is logged in figures/llm/brain/.
@@ -75,6 +78,11 @@ How to work:
   is where now."""
 
 
+def job_rules():
+    """What the agent for one job is told: its description and the owner's experience with the hands, both without their headers."""
+    return "\n\n".join((ROOT / f).read_text(encoding="utf-8").split("---", 2)[2].strip() for f in (".claude/agents/robot-job.md", ".claude/skills/robot-hands/SKILL.md"))
+
+
 def main():
     args = [a for a in sys.argv[1:]]
     model = "claude-opus-5-5"
@@ -94,7 +102,8 @@ def main():
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ANTHROPIC_BASE_URL")}
     env["SO101_RUN"] = ledger.run_id()                    # the skills it calls log under this task
     rules = LOG / "rules.txt"; LOG.mkdir(parents=True, exist_ok=True); on_cart = pf.get("robot") == "cart"
-    rules.write_text(cart_skills.RULES if on_cart else RULES, encoding="utf-8")
+    whole = (pf.get("robot") or "").startswith("cart_arm")   # cart and arms together
+    rules.write_text(job_rules() if whole else cart_skills.RULES if on_cart else RULES, encoding="utf-8")
     # A list of arguments goes through cmd.exe on Windows (claude is a .cmd): a line break in one
     # of them cut the rest off, so the rules travel in a file.
     cmd = [shutil.which("claude") or "claude", "-p", task, "--model", model, "--system-prompt-file", str(rules),
@@ -102,6 +111,9 @@ def main():
            *(["Read(figures/llm/head.jpg)", "Read(figures/llm/around.jpg)"] if on_cart else ["Read(figures/llm/look.jpg)"]),
            "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
            "--output-format", "stream-json", "--verbose"]
+    if whole:                                             # its record is kept: the console reads what it does from there (board.story)
+        i = cmd.index("--tools"); cmd[i:cmd.index("--strict-mcp-config")] = ["--tools", "PowerShell,Read", "--allowedTools", *(f"PowerShell(.venv-win/Scripts/python.exe tools/llm/{n}.py:*)" for n in ("act", "eyes", "step", "reach", "roam")), "Read"]      # started like this it has no Bash on Windows
+        cmd.remove("--no-session-persistence")
     LOG.mkdir(parents=True, exist_ok=True); stamp = time.strftime("%m%d_%H%M%S"); t0 = time.time(); calls = []
     goal, res = None, {}
     live = ROOT / "figures" / "llm" / "live.json"            # what the model is doing now, for the panel
@@ -145,8 +157,9 @@ def main():
     finally:
         live.unlink(missing_ok=True)
         try:
-            subprocess.run([sys.executable, str(ROOT / "tools" / "llm" / "tool.py"), "home"],
-                           cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+            if not whole:                                 # tool.py is the desk's; on the cart the agent brings the hands home, and act.py does whatever happens
+                subprocess.run([sys.executable, str(ROOT / "tools" / "llm" / "tool.py"), "home"],
+                               cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
         except Exception:
             pass
     ledger.record("task_end", ok=None, goal=goal, claim=res.get("result"), commands=calls, seconds=round(time.time() - t0),

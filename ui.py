@@ -70,18 +70,18 @@ def start_arm():
 
 def floor_map(w=1200, h=600):
     """The map roam.py keeps, as a PNG: always the same way up (the way the cart faced when the map was begun), the cart as an arrow,
-    the places in switches.json as numbers. Only reads files: nothing is asked of the robot."""
+    the places in places.json as numbers. Only reads files: nothing is asked of the robot."""
     import cv2
     import numpy as np
     f = ROOT / "figures/llm/roam.npz"; s = np.load(f); g, at = s["g"], s["at"]; n = len(g); cell = 5.                 # cm, as in roam.py
-    j = f.with_name("switches.json"); spots = json.loads(j.read_text()) if j.exists() else []
+    j = f.with_name("places.json"); spots = [[*p["at"][:2], k] for k, p in json.loads(j.read_text(encoding="utf-8")).items()] if j.exists() else []
     of = lambda x, y: np.array([x, y]) / cell + n / 2                                                                 # cm -> cell
     k = np.vstack([np.argwhere(g > 0), [of(*p[:2]) for p in [at, *spots]]]); lo, hi = k.min(0) - 8, k.max(0) + 9; mid = (lo + hi) / 2
     px = min(h / (hi - lo)[0], w / (hi - lo)[1], 12.); to = lambda c: (int(w / 2 - (c[1] - mid[1]) * px), int(h / 2 - (c[0] - mid[0]) * px))
     v, u = np.mgrid[0:h, 0:w]; a, b = np.floor(mid[0] - (v - h / 2) / px).astype(int), np.floor(mid[1] - (u - w / 2) / px).astype(int); ok = (a >= 0) & (a < n) & (b >= 0) & (b < n)
     im = np.array([[58, 50, 46], [238, 234, 230], [70, 70, 225]], np.uint8)[np.where(ok, g[a.clip(0, n - 1), b.clip(0, n - 1)], 0)]
     for i, p in enumerate(spots, 1):
-        c = to(of(*p[:2])); cv2.circle(im, c, 15, (40, 140, 30), -1, cv2.LINE_AA); cv2.putText(im, str(i), (c[0] - 7, c[1] + 7), 0, .7, (255, 255, 255), 2, cv2.LINE_AA)
+        c = to(of(*p[:2])); cv2.circle(im, c, 11, (40, 140, 30), -1, cv2.LINE_AA); cv2.putText(im, p[2] if p[2].isascii() else str(i), (c[0] + 14, c[1] + 6), 0, .6, (40, 140, 30), 2, cv2.LINE_AA)
     t = np.radians(at[2]); d, e = np.array([np.cos(t), np.sin(t)]), np.array([-np.sin(t), np.cos(t)])                 # ahead, left
     box = np.array([to(of(*(at[:2] + d * x + e * y))) for x, y in ((14, 32), (14, -32), (-20, -32), (-20, 32))]); cv2.polylines(im, [box], True, (200, 110, 20), 3, cv2.LINE_AA)
     cv2.arrowedLine(im, to(of(*at[:2])), to(of(*(at[:2] + d * 55))), (200, 110, 20), 4, cv2.LINE_AA, tipLength=.35)
@@ -228,7 +228,7 @@ class H(BaseHTTPRequestHandler):
             ok = job.run("恢复并归位", bot("home")); return self.send(200, {"ok": ok})
         if self.path == "/run":
             kind = b.get("kind")
-            if ROBOT.startswith("cart_arm") and kind not in ("look", "home", "put_in", "take_out", "stack", "shapes"):   # the others are measured for the desk
+            if ROBOT.startswith("cart_arm") and kind not in ("say", "look", "home", "put_in", "take_out", "stack", "shapes"):   # the others are measured for the desk
                 return self.send(200, {"ok": False, "why": "小车上还不会这个，现在只能用下面那几个按钮"})
             if kind == "say":
                 text = (b.get("text") or "").strip()
@@ -485,7 +485,7 @@ setInterval(tick,1000);setInterval(cams,500);setInterval(brd,2000);tick();cams()
 </script></body></html>"""
 CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head": "头部相机", "left_wrist": "左手腕", "right_wrist": "右手腕"},
         "cart_arms": {"head": "头部相机", "depth": "深度图（越红越高）", "left_wrist": "左手腕", "right_wrist": "右手腕",
-                      "map": "地图（白=能走，红=有东西，黑=没看过，蓝箭头=小车，绿=开关位置）"},
+                      "map": "地图（白=能走，红=有东西，黑=没看过，蓝箭头=小车，绿=记住的东西）"},
         "cart_arm": {"head": "头部相机", "depth": "深度图（越红越高）", "wrist": "手腕相机（在用的手臂）", "other_wrist": "手腕相机（另一条手臂）"}}[ROBOT.replace("_2", "")]
 CUBE_CARD = '<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>'
 CUBE_ACTS = """<button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>

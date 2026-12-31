@@ -107,8 +107,8 @@ def live():
 
 TALES = globals().get("TALES", {})                           # path -> what was read of it so far; kept when ui.py reloads this file
 LOCK = globals().get("LOCK") or threading.Lock()            # two open pages ask at the same time
-RUNS = re.compile(r"""(?:python(?:\.exe)?|\$\w+)["']?\s+(?:-u\s+)?\S*tools[\\/]+llm[\\/]+(press|roam|step|hand|cart_arm_skills|cart_skills|eyes)\.py([^\n|;]*)|(go)\.sh""")
-DOES = {"press": "找开关、按开关", "roam": "开车", "eyes": "看东西、抓东西"}
+RUNS = re.compile(r"""(?:python(?:\.exe)?|\$\w+)["']?\s+(?:-u\s+)?\S*tools[\\/]+llm[\\/]+(act|roam|step|hand|cart_arm_skills|cart_skills|eyes)\.py([^\n|;]*)|(go)\.sh""")
+DOES = {"act": "找东西、走过去、动手", "roam": "开车", "eyes": "看东西、抓东西"}
 MOVED = re.compile(r"^(joints|to|open|close|pinch|home|up|down|left|right|forward|back|turn|lean|STOP)\b")
 
 
@@ -125,15 +125,17 @@ def told(line):
 
 
 def told_cart(line):
-    """The same for a line of press.py or roam.py; None for a line that says nothing to a person."""
+    """The same for a line of act.py or roam.py; None for a line that says nothing to a person."""
     if m := re.match(r"\s*(deg|m) ([-+]?[\d.]+): (.*)", line):
         v = float(m[2]); x = (("左转" if v > 0 else "右转") + f" {abs(v):.0f} 度") if m[1] == "deg" else f"往前开 {v * 100:.0f} 厘米"; return ("do", x) if m[3].strip() == "ok" else ("bad", x + "，没走完：" + m[3][:60])
-    if m := re.search(r"\b(on|off): (\d+) press", line):
-        return "ok", f"{'开' if m[1] == 'on' else '关'}灯成了，按了 {m[2]} 下"
+    if m := re.match(r"\s*\d+ s, pushed (\w+)", line):
+        return "do", f"推完 {m[1]}，看结果"
+    if m := re.match(r"(?!STOP)(\w+): .* (?:cm, |cm away)", line):
+        return "do", f"找到 {m[1]}"
     if m := re.match(r"\s*STOP(?:PED)?[^:]*: (.*)", line):
-        w = m[1]; return "bad", "停下来了：" + next((z for k, z in (("does not see the switch", "手腕相机没看全开关"), ("reaches it from nowhere", "车没对准，手够不着"), ("something stands", "前面有东西"), ("not seen", "前面的地没看清"), ("get in line with", "手没对准开关，没按"), ("does not reach", "手够不着开关")) if k in w), w[:90])
-    for k, x in ((r"way: there", ("ok", "开到了")), (r"way: none", ("bad", "找不到能走的路")), (r"way: ", ("do", "想好了路线")), (r"\s*switch [-\d.]+ ahead", ("do", "看见开关")), (r"\s*there: ", ("do", "对准开关")),
-                 (r"\s*\d+ s, .*cm before it", ("do", "伸手靠近")), (r"\s*\d+ s, .*cm in:", ("do", "按住开关")), (r"\s*\d+ s, like on", ("do", "看按动了没有"))):
+        w = m[1]; return "bad", "停下来了：" + next((z for k, z in (("sees nothing whole", "手腕相机没看全它"), ("cm short", "手够不着，没推"), ("does not find", "头部相机没再找到它"), ("reaches it from nowhere", "车没对准，手够不着"), ("something stands", "前面有东西"), ("not seen", "前面的地没看清"), ("get in line with", "手没对准，没推"), ("does not reach", "手够不着")) if k in w), w[:90])
+    for k, x in ((r"way: there", ("ok", "开到了")), (r"way: none", ("bad", "找不到能走的路")), (r"way: ", ("do", "想好了路线")), (r"\s*\w+ [-\d.]+ ahead", ("do", "看见它了")), (r"\s*there: ", ("do", "车停到跟前")),
+                 (r"\s*\d+ s, .*cm before it", ("do", "伸手靠近")), (r"\s*\d+ s, .*cm in:", ("do", "用力推"))):
         if re.match(k, line):
             return x
     return None
@@ -166,7 +168,7 @@ def read_on(f):
         except (ValueError, KeyError, TypeError):
             continue
         if c["hands"] is None:                               # a sub-agent's first message is its job
-            c["hands"] = "subagents" in f.parts and "robot-hands.md" in (body if isinstance(body, str) else " ".join(b.get("text", "") for b in body))
+            c["hands"] = "subagents" in f.parts and "robot-job.md" in (body if isinstance(body, str) else " ".join(b.get("text", "") for b in body))
         if isinstance(body, str):                            # "background command finished" comes as a message
             [c["bg"].pop(k) for k in list(c["bg"]) if k in body and "<status>" in body]; continue
         for b in body:

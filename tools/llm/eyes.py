@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import head  # noqa: E402
 
-os.environ.setdefault("HF_HOME", str(HERE.parents[2] / "hf-cache")); os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("HF_HOME", str(HERE.parents[2] / "hf-cache")); os.environ.setdefault("HF_HUB_OFFLINE", "1"); os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
 MODEL = "facebook/sam2.1-hiera-large"
 ROBOT = {"left": "cart_arm", "right": "cart_arm_2"}
 # the colour lens against the depth picture: turn (rad), move (cm), focal length, middle. Fitted on two pictures (2026-12-30), 2 px

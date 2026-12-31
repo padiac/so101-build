@@ -2,7 +2,8 @@
 
     roam.py new              forget the map, look
     roam.py look             a picture for whoever decides: head camera, map (cart in the middle, ahead is up), both wrist cameras
-    roam.py glance           turns only the head, all the way round, and puts all it sees into the map
+    roam.py glance           turns only the head, all the way round, and puts all it sees into the map and into the room, which it then finds its place by;
+                             "new glance" starts the room anew, and a glance from every corner of it makes it whole
     roam.py M [M|DEGd ...]   e.g. "0.4 30d 0.3": forward metres, or degrees to the left with a d; looks before every leg, stops at the first refusal
     roam.py to U V           drive to that spot of the floor in the head picture (add "dry" to only see the way, "legs N" for at most N legs):
                              it finds a way round what stands there, looks again and plans anew after every leg
@@ -14,6 +15,7 @@ Nothing watches while a leg is driven, so legs are short. Runs on the PC, depth 
 import heapq
 import json
 import sys
+import time
 import urllib.request
 
 import cv2
@@ -37,7 +39,12 @@ def post(k, **b):
 
 
 def shots():
-    c = post("state")["cart"]; PAN[:] = c["pan"], c["tilt"]; return eyes.shots()
+    for _ in range(20):                                    # the head swings on for a moment after a turn: read at once it was up to 2.4 degrees wrong (2026-12-31)
+        c = post("state")["cart"]; still = abs(c["pan"] - PAN[0]) < .3 and abs(c["tilt"] - PAN[1]) < .3; PAN[:] = c["pan"], c["tilt"]
+        if still:
+            break
+        time.sleep(.12)
+    return eyes.shots()
 
 
 def solid(z):
@@ -70,15 +77,35 @@ class Map:
     def __init__(self, fresh=False):
         s = None if fresh or not FILE.exists() else np.load(FILE)
         self.g, self.at = (np.zeros((N, N), np.uint8), np.zeros(3)) if s is None else (s["g"], s["at"])      # 0 unknown, 1 free floor, 2 something; x, y cm, degrees left
+        self.room = None if s is None or "room" not in s else s["room"]      # the same as it was when the head last went all the way round: what `settle` compares with, not painted over in passing
 
     def save(self):
-        np.savez_compressed(FILE, g=self.g, at=self.at)
+        np.savez_compressed(FILE, g=self.g, at=self.at, **({} if self.room is None else {"room": self.room}))
 
     def cells(self, p):                                      # from (ahead, left) of the cart to the map
         t = np.radians(self.at[2]); c, s = np.cos(t), np.sin(t); return (np.c_[p[:, 0] * c - p[:, 1] * s + self.at[0], p[:, 0] * s + p[:, 1] * c + self.at[1]] / CELL + N / 2).astype(int).clip(0, N - 1)
 
+    def settle(self, p):
+        """Puts the cart's place right by what it sees: the wheels lose up to 14 degrees in a few turns, and then the walls were painted anew, askew, over
+        the right ones (the owner saw it, 2026-12-31). p: things seen, (ahead, left) in cm. Along a bare wall nothing says how far: there the wheels keep their word."""
+        if self.room is None or len(p) < 200:
+            return None
+        q = np.unique((p / CELL).round().astype(int), axis=0) * CELL
+        d = np.minimum(cv2.distanceTransform((self.room != 2).astype(np.uint8), cv2.DIST_L2, 5) * CELL, 60).astype(np.float32); q = q[:: max(len(q) // 400, 1)]
+        def fit(at, wide):
+            t = np.radians(at[:, 2])[:, None]; c, s = np.cos(t), np.sin(t); x, y = (q[:, 0] * c - q[:, 1] * s + at[:, :1]) / CELL + N / 2 - .5, (q[:, 0] * s + q[:, 1] * c + at[:, 1:2]) / CELL + N / 2 - .5
+            return np.exp(-(cv2.remap(d, y.astype(np.float32), x.astype(np.float32), cv2.INTER_LINEAR, borderValue=60) / wide) ** 2 / 2).mean(1)
+        old = self.at.copy(); best = old.copy()
+        for step, turn, n, wide, hold in ((10, 3, 5, 12., .06), (4, 1, 3, 7., .02), (4, 1, 3, 7., .01), (1.5, .4, 3, 5., .005), (1.5, .4, 3, 5., .005)):
+            k = np.arange(-n, n + 1); a = np.stack(np.meshgrid(k * step, k * step, k * turn, indexing="ij"), -1).reshape(-1, 3) + best; off = a - old
+            best = a[np.argmax(fit(a, wide) - hold * ((off[:, 0] ** 2 + off[:, 1] ** 2) / 900 + off[:, 2] ** 2 / 100))]
+        was, now = fit(np.array([old, best]), 6.)
+        if now > .45 and now > was + .03:
+            self.at = best; print(f"  put right by the walls: {np.hypot(*(best - old)[:2]):.0f} cm, {best[2] - old[2]:+.1f} deg (fits {was:.2f} -> {now:.2f})", flush=True)
+        return now
+
     def see(self, z):
-        p, h = floor(z); p = p[(p[:, 0] < FAR) & ~((p[:, 0] > -30) & (p[:, 0] < FRONT + 4) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4))]; low, up = p[np.abs(p[:, 2]) < 3 + p[:, 0] / 100], p[(p[:, 2] > 4 + p[:, 0] / 70) & (p[:, 2] < 150)]
+        p, h = floor(z); self.settle(p[(p[:, 0] < FAR) & (p[:, 2] > 15) & (p[:, 2] < 150) & (np.hypot(p[:, 0], p[:, 1]) > 45)][:, :2]); p = p[(p[:, 0] < FAR) & ~((p[:, 0] > -30) & (p[:, 0] < FRONT + 4) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4))]; low, up = p[np.abs(p[:, 2]) < 3 + p[:, 0] / 100], p[(p[:, 2] > 4 + p[:, 0] / 70) & (p[:, 2] < 150)]
         f, o = np.zeros((N, N), int), np.zeros((N, N), int); np.add.at(f, tuple(self.cells(low[:, :2]).T), 1); np.add.at(o, tuple(self.cells(up[:, :2]).T), 1)
         self.g[f >= 2] = 1; self.g[o >= 3] = 2; return h
 
@@ -195,9 +222,11 @@ def main(words):
         m = Map(); i = words.index("to"); most = int(words[words.index("legs") + 1]) if "legs" in words else 12; im, z = travel(m, float(words[i + 1]), float(words[i + 2]), "dry" in words, most); m.save(); m.picture(im, z); print(f"at {m.at.round(0).tolist()}"); return
     if "glance" in words:
         m = Map("new" in words); m.g[:] = 0                  # what was seen before may have moved; the place stays
+        if "new" in words:                                   # remembered places count from the old map's start
+            FILE.with_name("places.json").unlink(missing_ok=True)
         for a, b in ((150, 34), (90, 34), (30, 34), (-30, 34), (-90, 34), (-150, 34)):
             post("head", pan=a, tilt=b); im, z = shots(); m.see(z); cv2.imwrite(str(FILE.with_name(f"glance{a}.jpg")), im)
-        m.save(); m.picture(im, z); return
+        m.room = m.g.copy() if m.room is None else np.where(m.g > 0, m.g, m.room); m.save(); m.picture(im, z); return
     eyes_front(); m = Map("new" in words); near = "near" in words; legs = [w for w in words if w not in ("new", "look", "near")]
     for w in [*legs, None]:
         im, z = shots(); h = m.see(z); m.save(); cv2.imwrite(str(FILE.with_name(f"roam_{m.at[2] % 360:03.0f}.jpg")), im)
