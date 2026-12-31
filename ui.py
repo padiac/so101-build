@@ -68,6 +68,28 @@ def start_arm():
 
 
 
+def floor_map(w=1200, h=600):
+    """The map roam.py keeps, as a PNG: always the same way up (the way the cart faced when the map was begun), the cart as an arrow,
+    the places in switches.json as numbers. Only reads files: nothing is asked of the robot."""
+    import cv2
+    import numpy as np
+    f = ROOT / "figures/llm/roam.npz"; s = np.load(f); g, at = s["g"], s["at"]; n = len(g); cell = 5.                 # cm, as in roam.py
+    j = f.with_name("switches.json"); spots = json.loads(j.read_text()) if j.exists() else []
+    of = lambda x, y: np.array([x, y]) / cell + n / 2                                                                 # cm -> cell
+    k = np.vstack([np.argwhere(g > 0), [of(*p[:2]) for p in [at, *spots]]]); lo, hi = k.min(0) - 8, k.max(0) + 9; mid = (lo + hi) / 2
+    px = min(h / (hi - lo)[0], w / (hi - lo)[1], 12.); to = lambda c: (int(w / 2 - (c[1] - mid[1]) * px), int(h / 2 - (c[0] - mid[0]) * px))
+    v, u = np.mgrid[0:h, 0:w]; a, b = np.floor(mid[0] - (v - h / 2) / px).astype(int), np.floor(mid[1] - (u - w / 2) / px).astype(int); ok = (a >= 0) & (a < n) & (b >= 0) & (b < n)
+    im = np.array([[58, 50, 46], [238, 234, 230], [70, 70, 225]], np.uint8)[np.where(ok, g[a.clip(0, n - 1), b.clip(0, n - 1)], 0)]
+    for i, p in enumerate(spots, 1):
+        c = to(of(*p[:2])); cv2.circle(im, c, 15, (40, 140, 30), -1, cv2.LINE_AA); cv2.putText(im, str(i), (c[0] - 7, c[1] + 7), 0, .7, (255, 255, 255), 2, cv2.LINE_AA)
+    t = np.radians(at[2]); d, e = np.array([np.cos(t), np.sin(t)]), np.array([-np.sin(t), np.cos(t)])                 # ahead, left
+    box = np.array([to(of(*(at[:2] + d * x + e * y))) for x, y in ((14, 32), (14, -32), (-20, -32), (-20, 32))]); cv2.polylines(im, [box], True, (200, 110, 20), 3, cv2.LINE_AA)
+    cv2.arrowedLine(im, to(of(*at[:2])), to(of(*(at[:2] + d * 55))), (200, 110, 20), 4, cv2.LINE_AA, tipLength=.35)
+    m = int(100 / cell * px); cv2.line(im, (w - 30 - m, h - 25), (w - 30, h - 25), (255, 255, 255), 3); cv2.putText(im, "1 m", (w - 30 - m, h - 35), 0, .6, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.putText(im, time.strftime("%m-%d %H:%M", time.localtime(f.stat().st_mtime)), (20, h - 20), 0, .6, (255, 255, 255), 1, cv2.LINE_AA)
+    return cv2.imencode(".png", im)[1].tobytes()
+
+
 def readable(line):
     """A skill's JSON result as one line a person can read; anything else unchanged."""
     try:
@@ -156,6 +178,11 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/":
             return self.send(200, PAGE, "text/html; charset=utf-8")
+        if self.path.startswith("/frame/map"):             # drawn here, from the file roam.py writes
+            try:
+                return self.send(200, floor_map(), "image/png")
+            except Exception:                              # no map yet, or just being written
+                return self.send(404, b"", "image/png")
         if self.path.startswith("/frame/"):
             try:
                 data = urllib.request.urlopen(ARM + self.path.split("?")[0] + "?small", timeout=3).read()
@@ -326,6 +353,7 @@ section>.card+.card{margin-top:18px}
 .cam{position:relative;margin:0;border-radius:12px;overflow:hidden;background:#05070b;border:1px solid var(--line2);
  box-shadow:0 0 0 1px rgba(0,0,0,.5),0 10px 26px rgba(0,0,0,.45)}
 .cam img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:radial-gradient(circle at 50% 45%,#141a27,#06080d)}
+#map{aspect-ratio:2/1}.cam:has(#map){grid-column:1/-1}
 .cam figcaption{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:7px;padding:4px 10px 4px 9px;border-radius:999px;
  font-size:12px;font-weight:600;color:#eef1f7;background:rgba(8,10,16,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.12)}
 .cam figcaption::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 6px rgba(240,82,74,.9)}
@@ -456,7 +484,8 @@ function brd(){fetch('/board').then(r=>r.json()).then(b=>{if(b.error)return;
 setInterval(tick,1000);setInterval(cams,500);setInterval(brd,2000);tick();cams();brd();
 </script></body></html>"""
 CAMS = {"desk": {"top": "头顶相机", "wrist": "手腕相机"}, "cart": {"head": "头部相机", "left_wrist": "左手腕", "right_wrist": "右手腕"},
-        "cart_arms": {"head": "头部相机", "depth": "深度图（越红越高）", "left_wrist": "左手腕", "right_wrist": "右手腕"},
+        "cart_arms": {"head": "头部相机", "depth": "深度图（越红越高）", "left_wrist": "左手腕", "right_wrist": "右手腕",
+                      "map": "地图（白=能走，红=有东西，黑=没看过，蓝箭头=小车，绿=开关位置）"},
         "cart_arm": {"head": "头部相机", "depth": "深度图（越红越高）", "wrist": "手腕相机（在用的手臂）", "other_wrist": "手腕相机（另一条手臂）"}}[ROBOT.replace("_2", "")]
 CUBE_CARD = '<div class="card"><h2>单块（直接执行，最快）</h2><table id="cubes"></table></div>'
 CUBE_ACTS = """<button onclick="act('all_out')">全部拿出来</button><button onclick="act('all_in')">全部放进碗里</button>
