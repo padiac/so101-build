@@ -2,7 +2,7 @@
 
     roam.py new              forget the map, look
     roam.py look             a picture for whoever decides: head camera, map (cart in the middle, ahead is up), both wrist cameras
-    roam.py glance           turns only the head: right, left, straight, and puts all it sees into the map
+    roam.py glance           turns only the head, all the way round, and puts all it sees into the map
     roam.py M [M|DEGd ...]   e.g. "0.4 30d 0.3": forward metres, or degrees to the left with a d; looks before every leg, stops at the first refusal
     roam.py to U V           drive to that spot of the floor in the head picture (add "dry" to only see the way, "legs N" for at most N legs):
                              it finds a way round what stands there, looks again and plans anew after every leg
@@ -25,10 +25,10 @@ from eyes import head
 
 FILE = eyes.HERE.parents[1] / "figures/llm/roam.npz"
 CELL, N = 5., 400                                           # cm, cells: 20 m square, the start in the middle
-FRONT, SIDE, SPARE, NEAR, FAR = 20., 32., 15., 100., 350.  # cm from the middle between the wheels: where the cart ends, half its breadth, what stays free, seen from here on, trusted to here
+FRONT, SIDE, SPARE, NEAR, FAR = 14., 32., 15., 100., 350.  # cm from the middle between the wheels: where the cart ends, half its breadth, what stays free, seen from here on, trusted to here
 LEG = .5
 YAW, AHEAD = 5.5, 3.                                       # with the head at pan 0 the camera looks this many degrees left of where the cart drives, and stands this many cm ahead of the wheels
-PITCH, DRIVE = 22., 25.                                     # degrees the camera looks down at tilt 0; the tilt for driving: floor from the bumper to some metres away in one look
+PITCH, DRIVE, HIGH = 22., 25., 112.                                     # degrees the camera looks down at tilt 0; the tilt for driving: floor from the bumper to some metres away in one look; the camera over the floor, cm
 PAN = [0., 0.]
 
 
@@ -59,9 +59,10 @@ def floor(z):
         k = (np.abs(P @ n + h) < 2).sum()
         if k > best[0]:
             best = k, n, h
-    if best[0] < 1500:
-        raise SystemExit("no floor in sight")
-    k = np.abs(P @ best[1] + best[2]) < 2; q = P[k]; m = q.mean(0); n = np.linalg.svd(q - m, full_matrices=False)[2][2]; n = n * (-1 if n @ up < 0 else 1); h = -n @ m
+    if best[0] < 1500:                                     # close before a wall there is none in sight: by the head's own angles
+        n, h = up, HIGH
+    else:
+        k = np.abs(P @ best[1] + best[2]) < 2; q = P[k]; m = q.mean(0); n = np.linalg.svd(q - m, full_matrices=False)[2][2]; n = n * (-1 if n @ up < 0 else 1); h = -n @ m
     ahead = np.array([0, 0, 1.]) - n[2] * n; ahead /= np.linalg.norm(ahead); left = np.cross(n, ahead); a = np.radians(YAW + PAN[0]); x, y = P @ ahead, P @ left; return np.c_[x * np.cos(a) - y * np.sin(a) + AHEAD, x * np.sin(a) + y * np.cos(a), P @ n + h], h
 
 
@@ -145,6 +146,11 @@ class Map:
         cv2.imwrite(str(FILE.with_name("roam.jpg")), np.hstack([im, m, np.vstack([cv2.resize(k, (480, 360)) for k in w])]))
 
 
+def gap(z):
+    """cm free before the front, by this look alone: the map's cells of 5 cm are too coarse close to a wall."""
+    p, _ = floor(z); x = np.sort(p[(p[:, 0] > FRONT + 1) & (p[:, 0] < 150) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4) & (p[:, 2] < 130), 0]); return float(x[20]) - FRONT if len(x) > 20 else 99.
+
+
 def spot(z, u, v):
     """Where the floor at this pixel of the head picture is: cm ahead, cm left."""
     y, x = np.mgrid[0:head.H:4, 0:head.W:4]; d = np.nan_to_num(z[::4, ::4]); P = np.dstack([(x - head.W / 2) * d / head.FX, (y - head.H / 2) * d / head.FY, d]); off = np.hypot(*np.moveaxis(eyes.lens(P) - [u, v], 2, 0)) + 999 * (d < 20); k = np.unravel_index(off.argmin(), off.shape)
@@ -189,7 +195,7 @@ def main(words):
         m = Map(); i = words.index("to"); most = int(words[words.index("legs") + 1]) if "legs" in words else 12; im, z = travel(m, float(words[i + 1]), float(words[i + 2]), "dry" in words, most); m.save(); m.picture(im, z); print(f"at {m.at.round(0).tolist()}"); return
     if "glance" in words:
         m = Map("new" in words); m.g[:] = 0                  # what was seen before may have moved; the place stays
-        for a, b in ((-45, 40), (30, 40), (-45, DRIVE), (30, DRIVE), (0, DRIVE)):
+        for a, b in ((150, 34), (90, 34), (30, 34), (-30, 34), (-90, 34), (-150, 34)):
             post("head", pan=a, tilt=b); im, z = shots(); m.see(z); cv2.imwrite(str(FILE.with_name(f"glance{a}.jpg")), im)
         m.save(); m.picture(im, z); return
     eyes_front(); m = Map("new" in words); near = "near" in words; legs = [w for w in words if w not in ("new", "look", "near")]

@@ -258,7 +258,7 @@ def stands(z, k, top):
 
 def shots():
     """Colour and depth of the head camera now. Depth comes over ssh from the Pi."""
-    jpg = urllib.request.urlopen("http://127.0.0.1:8765/frame/head", timeout=5).read()
+    import arm; jpg = arm.ask("frame/head", timeout=5)
     code = "import sys;sys.path.insert(0,'so101/repo/tools/llm');import head,numpy as np;sys.stdout.buffer.write((np.nan_to_num(head.snap('cart_arm'))*10).astype(np.uint16).tobytes())"
     for last in (0, 0, 1):                                 # Wi-Fi drops packets now and then
         try:

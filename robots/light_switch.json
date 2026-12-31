@@ -1,102 +1,34 @@
 {
- "about": "The light switch at the hallway corner (2026-12-30). Pictures are the left wrist camera's, taken from `ready`, one with the light on, one off; corners: the frame round the rocker, top left first, clockwise. New pictures when the cart stands elsewhere. aim: cm right, down of the middle where the finger goes in (it slides left and up while it pushes); slide: cm down (- up) it then goes while pressing; deep: cm asked into the wall. head: where it looks, its two pictures and the rocker in them (x0 y0 x1 y1).",
+ "about": "How the left arm presses a rocker light switch (2026-12-30). pictures: how a rocker looks to the wrist camera switched on and off, on two walls in two lights (kept on this PC, not in git). ready: the arm 7 cm before a switch whose rocker was at from.rocker (cm, arm), the wall lying from.into degrees left; turned and moved to every other. aim: cm right, down of the middle where the fingers touch down; end: cm below the middle (- above) where they push; slide, deep: cm asked into the wall while sliding, and for the push at the end.",
  "arm": "left",
- "way": [
-  5.0,
-  -48.0,
-  -1.3,
-  49.3,
-  -88.0
- ],
- "ready": [
-  -40.6,
-  -22,
-  -40,
-  62,
-  -88
- ],
- "size": [
-  3.3,
-  6.66
- ],
+ "way": [5.0, -48.0, -1.3, 49.3, -88.0],
+ "ready": [-40.6, -22, -40, 62, -88],
  "pictures": {
   "on": [
    "figures/llm/switch_ref.jpg",
-   [
-    [
-     294,
-     102
-    ],
-    [
-     391,
-     112
-    ],
-    [
-     370,
-     316
-    ],
-    [
-     283,
-     293
-    ]
-   ]
+   "figures/llm/switch_b_on.jpg"
   ],
   "off": [
    "figures/llm/switch_ref_dark.jpg",
-   [
-    [
-     296,
-     73
-    ],
-    [
-     387,
-     85
-    ],
-    [
-     363,
-     284
-    ],
-    [
-     281,
-     260
-    ]
-   ]
-  ]
- },
- "lamp": [
-  90,
-  -58
- ],
- "head": {
-  "look": [
-   43,
-   -14
-  ],
-  "on": "figures/llm/switch_head_on.jpg",
-  "off": "figures/llm/switch_head_off.jpg",
-  "rocker": [
-   530,
-   166,
-   602,
-   322
+   "figures/llm/switch_b_off.jpg"
   ]
  },
  "slide": {
   "on": {
-   "aim": [
-    0.4,
-    0
-   ],
-   "slide": -3.2,
-   "deep": 2.6
+   "aim": [0.4, 0],
+   "end": -2.3,
+   "slide": 2.0,
+   "deep": 5.0
   },
   "off": {
-   "aim": [
-    0.4,
-    0
-   ],
-   "slide": 3.2,
-   "deep": 2.6
+   "aim": [0.4, 0],
+   "end": 2.3,
+   "slide": 2.0,
+   "deep": 5.0
   }
+ },
+ "from": {
+  "rocker": [29.8, 20.3, 35.0],
+  "into": 5.4
  }
 }

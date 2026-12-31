@@ -42,12 +42,12 @@ class CartMotion(threading.Thread):
         self.frozen, self.event = False, ""
 
     # ---- commands (called from the server's threads) ----
-    def look(self, pan=None, tilt=None, wait=6.0):
+    def look(self, pan=None, tilt=None):
         if self.frozen:
             return "frozen: " + self.event
         want = [self.goal[0] if pan is None else float(pan), self.goal[1] if tilt is None else float(tilt)]
         self.goal = [min(max(v, lo), hi) for v, (lo, hi) in zip(want, (self.h["pan"], self.h["tilt"]))]
-        end = time.time() + wait
+        end = time.time() + 4 + max(abs(g - a) for g, a in zip(self.goal, self.at)) / 10      # these motors turn 13 degrees/s whatever speed they are given; 6 s for any turn called a long one stuck (2026-12-30)
         while time.time() < end and not self.frozen and max(abs(g - a) for g, a in zip(self.goal, self.at)) > 3:
             time.sleep(0.02)
         off = max(abs(g - a) for g, a in zip(self.goal, self.at))
