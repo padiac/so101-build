@@ -100,15 +100,23 @@ class Map:
             k = np.arange(-n, n + 1); a = np.stack(np.meshgrid(k * step, k * step, k * turn, indexing="ij"), -1).reshape(-1, 3) + best; off = a - old
             best = a[np.argmax(fit(a, wide) - hold * ((off[:, 0] ** 2 + off[:, 1] ** 2) / 900 + off[:, 2] ** 2 / 100))]
         was, now = fit(np.array([old, best]), 6.)
-        if now > .45 and now > was + .03:
+        far = np.hypot(*(best - old)[:2]) + 1.5 * abs(best[2] - old[2])          # the farther, the clearer it must be: legs beside a bare wall once moved a standing cart 33 cm for .15 (2026-12-31)
+        if now > .45 and now > was + .03 + .006 * far:
             self.at = best; print(f"  put right by the walls: {np.hypot(*(best - old)[:2]):.0f} cm, {best[2] - old[2]:+.1f} deg (fits {was:.2f} -> {now:.2f})", flush=True)
         return now
 
-    def see(self, z):
+    def look(self, z):
+        """What one look shows, (ahead, left) in cm: things to find the place by, free floor, things in the way; and the camera's height."""
         # looking level, the floor some metres off comes out a few cm too high: there only what is higher than 15 cm is something
-        p, h = floor(z); self.settle(p[(p[:, 0] < FAR) & (p[:, 2] > 15) & (p[:, 2] < 150) & (np.hypot(p[:, 0], p[:, 1]) > 45)][:, :2]); p = p[(p[:, 0] < FAR) & ~((p[:, 0] > -30) & (p[:, 0] < FRONT + 4) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4))]; low, up = p[np.abs(p[:, 2]) < 3 + p[:, 0] / 100], p[(p[:, 2] > (15 if PAN[1] < 10 else 4 + p[:, 0] / 70)) & (p[:, 2] < 150)]
-        f, o = np.zeros((N, N), int), np.zeros((N, N), int); np.add.at(f, tuple(self.cells(low[:, :2]).T), 1); np.add.at(o, tuple(self.cells(up[:, :2]).T), 1)
-        self.g[f >= 2] = 1; self.g[o >= 3] = 2; return h
+        p, h = floor(z); walls = p[(p[:, 0] < FAR) & (p[:, 2] > 15) & (p[:, 2] < 150) & (np.hypot(p[:, 0], p[:, 1]) > 45)]; p = p[(p[:, 0] < FAR) & ~((p[:, 0] > -30) & (p[:, 0] < FRONT + 4) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4))]
+        return walls[:, :2], p[np.abs(p[:, 2]) < 3 + p[:, 0] / 100][:, :2], p[(p[:, 2] > (15 if PAN[1] < 10 else 4 + p[:, 0] / 70)) & (p[:, 2] < 150)][:, :2], h
+
+    def paint(self, low, up):
+        f, o = np.zeros((N, N), int), np.zeros((N, N), int); np.add.at(f, tuple(self.cells(low).T), 1); np.add.at(o, tuple(self.cells(up).T), 1)
+        self.g[f >= 2] = 1; self.g[o >= 3] = 2
+
+    def see(self, z):
+        walls, low, up, h = self.look(z); self.settle(walls); self.paint(low, up); return h
 
     def why_not(self, a, b, half, near):
         """What speaks against the floor between a and b cm ahead, half to each side; None if it is free."""
@@ -222,12 +230,15 @@ def main(words):
     if "to" in words:
         m = Map(); i = words.index("to"); most = int(words[words.index("legs") + 1]) if "legs" in words else 12; im, z = travel(m, float(words[i + 1]), float(words[i + 2]), "dry" in words, most); m.save(); m.picture(im, z); print(f"at {m.at.round(0).tolist()}"); return
     if "glance" in words:
-        m = Map("new" in words); m.g[:] = 0                  # what was seen before may have moved; the place stays
+        m = Map("new" in words); m.g[:] = 0; seen = []                  # what was seen before may have moved; the place stays
         if "new" in words:                                   # remembered places count from the old map's start
             FILE.with_name("places.json").unlink(missing_ok=True)
         for a, b in [(a, -6) for a in range(150, -151, -60)] + [(a, 34) for a in range(-150, 151, 60)]:      # level for the walls, then down for the floor near by
-            post("head", pan=a, tilt=b); im, z = shots(); m.see(z); cv2.imwrite(str(FILE.with_name(f"glance{a}{'_down' * (b > 0)}.jpg")), im)
-        m.room = m.g.copy() if m.room is None else np.where(m.g > 0, m.g, m.room); m.save(); m.picture(im, z); return
+            post("head", pan=a, tilt=b); im, z = shots(); seen.append(m.look(z)[:3]); cv2.imwrite(str(FILE.with_name(f"glance{a}{'_down' * (b > 0)}.jpg")), im)
+        m.settle(np.vstack([w for w, _, _ in seen]))         # once, by all of it: put right half way round, the walls came out double
+        for _, low, up in seen:
+            m.paint(low, up)
+        m.room = m.g.copy() if m.room is None else np.where(m.g > 0, m.g, m.room); m.g = m.room.copy(); m.save(); m.picture(im, z); return
     eyes_front(); m = Map("new" in words); near = "near" in words; legs = [w for w in words if w not in ("new", "look", "near")]
     for w in [*legs, None]:
         im, z = shots(); h = m.see(z); m.save(); cv2.imwrite(str(FILE.with_name(f"roam_{m.at[2] % 360:03.0f}.jpg")), im)
