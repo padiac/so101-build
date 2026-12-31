@@ -13,6 +13,7 @@ the ledger, the last look and ISSUES.md / NEXT.md.
 import json
 import re
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -104,7 +105,10 @@ def live():
     return out
 
 
-STORY = globals().get("STORY", {})                           # path -> [bytes read, events, title]; kept when ui.py reloads this file
+TALES = globals().get("TALES", {})                           # path -> what was read of it so far; kept when ui.py reloads this file
+LOCK = globals().get("LOCK") or threading.Lock()            # two open pages ask at the same time
+RUNS = re.compile(r"""(?:python(?:\.exe)?|\$\w+)["']?\s+(?:-u\s+)?\S*tools[\\/]+llm[\\/]+(press|roam|step|hand|cart_arm_skills|cart_skills|eyes)\.py([^\n|;]*)|(go)\.sh""")
+DOES = {"press": "找开关、按开关", "roam": "开车", "eyes": "看东西、抓东西"}
 MOVED = re.compile(r"^(joints|to|open|close|pinch|home|up|down|left|right|forward|back|turn|lean|STOP)\b")
 
 
@@ -120,6 +124,21 @@ def told(line):
     return "do", {"open": "张开爪子", "home": "回家", "joints": "换姿势", "to": "移过去", "up": "抬高", "down": "往下", "turn": "转手腕", "lean": "斜着手"}.get(w, "挪一点")
 
 
+def told_cart(line):
+    """The same for a line of press.py or roam.py; None for a line that says nothing to a person."""
+    if m := re.match(r"\s*(deg|m) ([-+]?[\d.]+): (.*)", line):
+        v = float(m[2]); x = (("左转" if v > 0 else "右转") + f" {abs(v):.0f} 度") if m[1] == "deg" else f"往前开 {v * 100:.0f} 厘米"; return ("do", x) if m[3].strip() == "ok" else ("bad", x + "，没走完：" + m[3][:60])
+    if m := re.search(r"\b(on|off): (\d+) press", line):
+        return "ok", f"{'开' if m[1] == 'on' else '关'}灯成了，按了 {m[2]} 下"
+    if m := re.match(r"\s*STOP(?:PED)?[^:]*: (.*)", line):
+        w = m[1]; return "bad", "停下来了：" + next((z for k, z in (("does not see the switch", "手腕相机没看全开关"), ("reaches it from nowhere", "车没对准，手够不着"), ("something stands", "前面有东西"), ("not seen", "前面的地没看清"), ("get in line with", "手没对准开关，没按"), ("does not reach", "手够不着开关")) if k in w), w[:90])
+    for k, x in ((r"way: there", ("ok", "开到了")), (r"way: none", ("bad", "找不到能走的路")), (r"way: ", ("do", "想好了路线")), (r"\s*switch [-\d.]+ ahead", ("do", "看见开关")), (r"\s*there: ", ("do", "对准开关")),
+                 (r"\s*\d+ s, .*cm before it", ("do", "伸手靠近")), (r"\s*\d+ s, .*cm in:", ("do", "按住开关")), (r"\s*\d+ s, like on", ("do", "看按动了没有"))):
+        if re.match(k, line):
+            return x
+    return None
+
+
 def lines(ev):
     """The events as short lines: moves in a row in one line, no lead-in words."""
     out = []
@@ -129,44 +148,69 @@ def lines(ev):
         if k == "say":
             x = re.sub(r"^(一句话|One sentence)\s*[:：]\s*", "", x)
         if k == "do" and out and out[-1]["k"] == "do":
-            out[-1]["x"] += "" if out[-1]["x"].endswith(x) else " → " + x
+            out[-1]["x"] += "" if out[-1]["x"].endswith(x) and not re.search(r"\d", x) else " → " + x
         else:
             out.append({"t": time.strftime("%H:%M:%S", time.localtime(t)), "k": k, "x": x})
     return out
 
 
+def read_on(f):
+    """Read what was added to one record of Claude Code. Of a long one only the end."""
+    c = TALES.setdefault(str(f), {"at": max(0, f.stat().st_size - 12_000_000), "ev": [], "hands": None, "drives": 0., "runs": {}, "bg": {}, "seen": set()})
+    with open(f, "rb") as h:
+        h.seek(c["at"]); data = h.read(); data = data[:data.rfind(b"\n") + 1]
+    c["at"] += len(data); say = lambda *e: c["ev"].append(e)
+    for l in data.splitlines():
+        try:
+            m = json.loads(l); body = m["message"]["content"]; t = datetime.fromisoformat(m["timestamp"].replace("Z", "+00:00")).timestamp()
+        except (ValueError, KeyError, TypeError):
+            continue
+        if c["hands"] is None:                               # a sub-agent's first message is its job
+            c["hands"] = "subagents" in f.parts and "robot-hands.md" in (body if isinstance(body, str) else " ".join(b.get("text", "") for b in body))
+        if isinstance(body, str):                            # "background command finished" comes as a message
+            [c["bg"].pop(k) for k in list(c["bg"]) if k in body and "<status>" in body]; continue
+        for b in body:
+            if b.get("type") == "text" and m["type"] == "assistant" and b["text"].strip():
+                x = b["text"].strip().replace("**", ""); say(t, "say", x[:400] if "subagents" in f.parts else x.split("\n\n")[0][:200])
+            elif b.get("type") == "tool_use":
+                q = b["input"]; x = str(q.get("command", "")); r = RUNS.search(x); old = next((k for k in c["bg"] if k in x), None); c["bg"].pop(q.get("task_id"), None)
+                if r and "dry" not in (r[2] or ""):
+                    x = "转头看一圈" if r[1] == "roam" and "glance" in r[2] else DOES.get(r[1], "动手"); c["runs"][b["id"]] = x; c["drives"] = t; say(t, "now", x)
+                else:
+                    if old:
+                        c["runs"][b["id"]] = c["bg"][old]
+                    say(t, "now", c["bg"][old] if old else "看照片" if str(q.get("file_path", "")).endswith((".jpg", ".png")) else "在算" + (f"（{q['description'][:40]}）" if q.get("description") else ""))
+            elif b.get("type") == "tool_result":
+                r = b.get("content"); r = r if isinstance(r, str) else " ".join(q.get("text", "") for q in r or [] if isinstance(q, dict)); x = c["runs"].pop(b.get("tool_use_id"), None)
+                if x and (k := re.search(r"background.{0,40}ID: (\w+)", r)):
+                    c["bg"][k[1]] = x; c["seen"].clear()
+                if x and "exited with code" in r:
+                    c["bg"].clear()
+                for z in r.splitlines():
+                    e = None if not (x or c["hands"]) or z in c["seen"] else told(z) if MOVED.match(z) and re.match(r"STOP\b|.*:", z) and not z.startswith("STOP before") else told_cart(z)
+                    if e:
+                        say(t, *e); c["drives"] = t
+                    if c["bg"]:                              # its output is read again and again
+                        c["seen"].add(z)
+    del c["ev"][:-400]; return c
+
+
 def story():
-    """What the sub-agent that moves the arms says and does (.claude/agents/robot-hands.md), read from Claude Code's own record of it, so
-    that it needs no help from the agent. None when there was none in the last 20 minutes."""
-    now = time.time(); fs = sorted((Path.home() / ".claude" / "projects").glob("*/*/subagents/agent-*.jsonl"), key=lambda f: -f.stat().st_mtime)
-    for f in fs[:4]:
-        if now - f.stat().st_mtime > 1200:
+    """What whoever moves the robot says and does, sub-agent or main session, read from Claude Code's own records, so that it needs
+    no help from them: the one that moved it last. None when nobody did in the last 20 minutes."""
+    now = time.time(); d = Path.home() / ".claude" / "projects"; best = None
+    with LOCK:
+        for f in [*d.glob("*/*/subagents/agent-*.jsonl"), *d.glob("*/*.jsonl")]:
+            if now - f.stat().st_mtime < 1200:
+                c = read_on(f)
+                if now - c["drives"] < 1200 and (best is None or c["drives"] > best["drives"]):
+                    best = c
+        if not best or not best["ev"]:
             return None
-        c = STORY.setdefault(str(f), [0, [], None])
-        with open(f, "rb") as h:
-            h.seek(c[0]); data = h.read(); data = data[:data.rfind(b"\n") + 1]
-        c[0] += len(data)
-        for l in data.splitlines():
-            try:
-                m = json.loads(l); body = m["message"]["content"]; t = datetime.fromisoformat(m["timestamp"].replace("Z", "+00:00")).timestamp()
-            except (ValueError, KeyError, TypeError):
-                continue
-            if c[2] is None:                                 # the first message is the job
-                txt = body if isinstance(body, str) else " ".join(b.get("text", "") for b in body); c[2] = "robot-hands.md" in txt
-            for b in body if isinstance(body, list) else []:
-                if b.get("type") == "text" and m["type"] == "assistant" and b["text"].strip():
-                    c[1].append((t, "say", b["text"].strip()[:400]))
-                elif b.get("type") == "tool_use":
-                    x = str(b["input"].get("command", "")); c[1].append((t, "now", "看照片" if str(b["input"].get("file_path", "")).endswith((".jpg", ".png")) else "动手" if "step.py" in x or "go.sh" in x else "在算" + (f"（{b['input']['description'][:40]}）" if b["input"].get("description") else "")))
-                elif b.get("type") == "tool_result":
-                    r = b.get("content"); r = r if isinstance(r, str) else " ".join(q.get("text", "") for q in r or [] if isinstance(q, dict))
-                    c[1] += [(t, *told(z)) for z in r.splitlines() if MOVED.match(z) and (":" in z or z.startswith("STOP"))]
-        if c[2] and c[1]:
-            ev = c[1]; moved = [e for e in ev if e[1] in ("do", "ok", "bad")]; last = ev[-1]
-            return {"start": time.strftime("%H:%M", time.localtime(ev[0][0])), "seconds": round(now - ev[0][0]), "idle": round(now - (moved[-1][0] if moved else ev[0][0])),
-                    "now": "想下一步" if last[1] != "now" else last[2], "done": last[1] == "say" and now - last[0] > 45,
-                    "events": lines(ev)[-40:]}
-    return None
+        ev = best["ev"]; i = max((k for k in range(1, len(ev)) if ev[k][0] - ev[k - 1][0] > 600), default=0); ev = ev[i:]; last = ev[-1]     # since the last long pause
+        busy = next(iter([*best["runs"].values(), *best["bg"].values()]), None); moved = [e[0] for e in ev if e[1] in ("do", "ok", "bad")]
+        return {"start": time.strftime("%H:%M", time.localtime(ev[0][0])), "seconds": round(now - ev[0][0]), "idle": 0 if busy else round(now - (moved[-1] if moved else ev[0][0])),
+                "now": busy or ("想下一步" if last[1] != "now" else last[2]), "done": not busy and last[1] == "say" and now - last[0] > 45, "events": lines(ev)[-40:]}
 
 
 def needs():
