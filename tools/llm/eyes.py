@@ -31,6 +31,7 @@ MODEL = "facebook/sam2.1-hiera-large"
 ROBOT = {"left": "cart_arm", "right": "cart_arm_2"}
 # the colour lens against the depth picture: turn (rad), move (cm), focal length, middle. Fitted on two pictures (2026-12-30), 2 px
 LENS = [0.013, -0.011, 0.018, -0.398, 0.442, 0.52, 686.419, 635.896, 362.8]
+SSH = r"C:\Windows\System32\OpenSSH\ssh.exe" if os.path.exists(r"C:\Windows\System32\OpenSSH\ssh.exe") else "ssh"      # Git's own ssh, first in a Git Bash window, spoils the quotes and hangs
 LOW = .5                                                    # cm over the table: lower is table
 CELL = .2                                                   # cm, grid of the height map
 WIDEST, ROOM, PAD, THICK = 6.5, .5, .8, 1.2                 # cm: jaw opening, room beside the thing, half breadth and thickness of a finger
@@ -259,7 +260,16 @@ def shots():
     """Colour and depth of the head camera now. Depth comes over ssh from the Pi."""
     jpg = urllib.request.urlopen("http://127.0.0.1:8765/frame/head", timeout=5).read()
     code = "import sys;sys.path.insert(0,'so101/repo/tools/llm');import head,numpy as np;sys.stdout.buffer.write((np.nan_to_num(head.snap('cart_arm'))*10).astype(np.uint16).tobytes())"
-    r = subprocess.run(["ssh", "pi", f'so101/venv/bin/python -c "{code}"'], capture_output=True, timeout=30); z = np.frombuffer(r.stdout, np.uint16).reshape(head.H, head.W) / 10.
+    for last in (0, 0, 1):                                 # Wi-Fi drops packets now and then
+        try:
+            r = subprocess.run([SSH, "pi", f'timeout 8 so101/venv/bin/python -c "{code}"'], capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
+            if len(r.stdout) == head.H * head.W * 2:
+                break
+        except subprocess.TimeoutExpired:
+            pass
+        if last:
+            raise RuntimeError("no depth picture from the Pi")
+    z = np.frombuffer(r.stdout, np.uint16).reshape(head.H, head.W) / 10.
     return cv2.imdecode(np.frombuffer(jpg, np.uint8), 1), np.where(z > 0, z, np.nan)
 
 

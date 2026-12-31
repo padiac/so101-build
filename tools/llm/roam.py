@@ -1,0 +1,207 @@
+"""Drive the cart around with open eyes: every look goes into a map of the floor, and it only drives where the map shows free floor.
+
+    roam.py new              forget the map, look
+    roam.py look             a picture for whoever decides: head camera, map (cart in the middle, ahead is up), both wrist cameras
+    roam.py glance           turns only the head: right, left, straight, and puts all it sees into the map
+    roam.py M [M|DEGd ...]   e.g. "0.4 30d 0.3": forward metres, or degrees to the left with a d; looks before every leg, stops at the first refusal
+    roam.py to U V           drive to that spot of the floor in the head picture (add "dry" to only see the way, "legs N" for at most N legs):
+                             it finds a way round what stands there, looks again and plans anew after every leg
+    roam.py at X Y DEG       to that place of the map (cm, as printed after "at") and turned that way; "dry", "legs N" as above
+    near                     as a word before the legs: the floor right in front, which the head camera cannot see, was checked in the wrist pictures
+
+Nothing watches while a leg is driven, so legs are short. Runs on the PC, depth comes over ssh (eyes.shots).
+"""
+import heapq
+import json
+import sys
+import urllib.request
+
+import cv2
+import numpy as np
+
+import eyes
+from eyes import head
+
+FILE = eyes.HERE.parents[1] / "figures/llm/roam.npz"
+CELL, N = 5., 400                                           # cm, cells: 20 m square, the start in the middle
+FRONT, SIDE, SPARE, NEAR, FAR = 50., 32., 15., 100., 350.  # cm from the middle between the wheels: where the cart ends, half its breadth, what stays free, seen from here on, trusted to here
+LEG = .5
+YAW, AHEAD = 5.5, 3.                                       # with the head at pan 0 the camera looks this many degrees left of where the cart drives, and stands this many cm ahead of the wheels
+PITCH, DRIVE = 22., 25.                                     # degrees the camera looks down at tilt 0; the tilt for driving: floor from the bumper to some metres away in one look
+PAN = [0., 0.]
+
+
+def post(k, **b):
+    return json.loads(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8765/" + k, json.dumps(b).encode(), method="POST"), timeout=60).read())
+
+
+def shots():
+    c = post("state")["cart"]; PAN[:] = c["pan"], c["tilt"]; return eyes.shots()
+
+
+def solid(z):
+    """Which of every fourth pixel to believe: at the rims of things the camera makes up points between front and back."""
+    a = np.nan_to_num(z).astype(np.float32); k = np.ones((9, 9)); d = a[::4, ::4]; return (d > 20) & (d < FAR * 1.3) & ((cv2.dilate(a, k) - cv2.erode(a, k))[::4, ::4] < 3 + d * .06)
+
+
+def floor(z):
+    """(points ahead, left, height over the floor; the same for the camera's height). The floor is the widest plane roughly under the camera."""
+    v, u = np.mgrid[0:head.H:4, 0:head.W:4]; d = z[::4, ::4]; ok = solid(z); P = np.c_[(u[ok] - head.W / 2) * d[ok] / head.FX, (v[ok] - head.H / 2) * d[ok] / head.FY, d[ok]]
+    r = np.random.default_rng(0); best = (0, None, 0.); d = np.radians(PITCH + PAN[1]); up = np.array([0, -np.cos(d), -np.sin(d)])
+    for _ in range(400):
+        a, b, c = P[r.choice(len(P), 3, replace=False)]; n = np.cross(b - a, c - a); s = np.linalg.norm(n)
+        if s < 1:
+            continue
+        n = n / s * (-1 if n @ up < 0 else 1); h = -n @ a            # n points up, h: camera over the plane
+        if n @ up < .985 or not 80 < h < 150:
+            continue
+        k = (np.abs(P @ n + h) < 2).sum()
+        if k > best[0]:
+            best = k, n, h
+    if best[0] < 1500:
+        raise SystemExit("no floor in sight")
+    k = np.abs(P @ best[1] + best[2]) < 2; q = P[k]; m = q.mean(0); n = np.linalg.svd(q - m, full_matrices=False)[2][2]; n = n * (-1 if n @ up < 0 else 1); h = -n @ m
+    ahead = np.array([0, 0, 1.]) - n[2] * n; ahead /= np.linalg.norm(ahead); left = np.cross(n, ahead); a = np.radians(YAW + PAN[0]); x, y = P @ ahead, P @ left; return np.c_[x * np.cos(a) - y * np.sin(a) + AHEAD, x * np.sin(a) + y * np.cos(a), P @ n + h], h
+
+
+class Map:
+    def __init__(self, fresh=False):
+        s = None if fresh or not FILE.exists() else np.load(FILE)
+        self.g, self.at = (np.zeros((N, N), np.uint8), np.zeros(3)) if s is None else (s["g"], s["at"])      # 0 unknown, 1 free floor, 2 something; x, y cm, degrees left
+
+    def save(self):
+        np.savez_compressed(FILE, g=self.g, at=self.at)
+
+    def cells(self, p):                                      # from (ahead, left) of the cart to the map
+        t = np.radians(self.at[2]); c, s = np.cos(t), np.sin(t); return (np.c_[p[:, 0] * c - p[:, 1] * s + self.at[0], p[:, 0] * s + p[:, 1] * c + self.at[1]] / CELL + N / 2).astype(int).clip(0, N - 1)
+
+    def see(self, z):
+        p, h = floor(z); p = p[(p[:, 0] < FAR) & ~((p[:, 0] > -30) & (p[:, 0] < FRONT + 4) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4))]; low, up = p[np.abs(p[:, 2]) < 3 + p[:, 0] / 100], p[(p[:, 2] > 4 + p[:, 0] / 70) & (p[:, 2] < 150)]
+        f, o = np.zeros((N, N), int), np.zeros((N, N), int); np.add.at(f, tuple(self.cells(low[:, :2]).T), 1); np.add.at(o, tuple(self.cells(up[:, :2]).T), 1)
+        self.g[f >= 2] = 1; self.g[o >= 3] = 2; return h
+
+    def why_not(self, a, b, half, near):
+        """What speaks against the floor between a and b cm ahead, half to each side; None if it is free."""
+        x, y = np.mgrid[a:b:CELL / 2, -half:half + 1:CELL / 2]; p = np.c_[x.ravel(), y.ravel()]; k = self.g[tuple(self.cells(p).T)]
+        if (k == 2).sum() > 1:
+            return f"something stands {p[k == 2][:, 0].min():.0f} cm ahead"
+        blind = (k == 0) & (p[:, 0] > (NEAR if near else 0)); return f"{blind.mean():.0%} of the floor there was not seen, from {p[blind][:, 0].min():.0f} cm on" if blind.mean() > .1 else None
+
+    def leg(self, w, near):
+        deg = w.endswith("d"); v = float(w.rstrip("d"))
+        if deg:
+            a = np.radians(np.arange(0, 360, 4)); r = np.arange(SIDE, FRONT + 6, 4); p = np.c_[np.outer(r, np.cos(a)).ravel(), np.outer(r, np.sin(a)).ravel()]; t = np.arctan2(p[:, 1], p[:, 0]) * np.sign(v); p = p[(t > -.6) & (t < np.radians(abs(v)) + .6)]
+            if (self.g[tuple(self.cells(p).T)] == 2).sum() > 2:
+                return "something stands where the front would swing"
+        elif not 0 < v <= LEG:
+            return f"forward only, at most {LEG} m at a time"
+        elif w := self.why_not(FRONT, FRONT + v * 100 + SPARE, SIDE, near):
+            return w
+        r = post("drive", **{"deg" if deg else "m": v}); g = r["cart"]["gone"]; t = np.radians(self.at[2] + g["deg"] / 2); self.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; self.save()
+        return None if r["result"] == "ok" else r["result"]
+
+    def way(self, goal, close=20.):
+        """[(kind, value)]: legs to within `close` cm of goal (map, cm), as "deg" and "m"; None if there is none. Cells of 5 cm, headings of 5 degrees."""
+        yy = np.hypot(*(np.indices((N, N)) - N / 2 + .5 - (self.at[:2] / CELL)[:, None, None])) * CELL; bad = ((self.g == 2) | (self.g == 0) & (yy > NEAR + 15)).astype(np.float32); hit = []
+        for a in np.radians(np.arange(72) * 5.):
+            k = np.zeros((31, 31), np.float32); i, j = (np.indices((31, 31)) - 15) * CELL; x, y = i * np.cos(a) + j * np.sin(a), -i * np.sin(a) + j * np.cos(a); k[(x > -20) & (x < FRONT + 6) & (np.abs(y) <= SIDE)] = 1; hit.append(cv2.filter2D(bad, -1, k, borderType=cv2.BORDER_REPLICATE) > 1.5)
+        s = (*(int(v) for v in np.round(self.at[:2] / CELL)), int(round(self.at[2] / 5)) % 72); G = goal / CELL; Q = [(0, 0., s)]; cost = {s: 0.}; back = {}; end = None
+        while Q and len(cost) < 400000:
+            _, c, n = heapq.heappop(Q); x, y, a = n
+            if c > cost[n]:
+                continue
+            if np.hypot(x - G[0], y - G[1]) * CELL < close:
+                end = n; break
+            d = np.radians(a * 5); nx = [((x, y, (a + e) % 72), 1.2 + .8 * (n not in back or back[n][1] != "deg"), "deg") for e in (1, -1)] + [((x + int(round(2 * np.cos(d))), y + int(round(2 * np.sin(d))), a), 2., "m")]
+            for m, w, kind in nx:
+                i, j = m[0] + N // 2, m[1] + N // 2
+                if not (0 <= i < N and 0 <= j < N) or hit[m[2]][i, j] and not hit[a][x + N // 2, y + N // 2] or hit[m[2]][i, j] and kind == "m":
+                    continue
+                if c + w < cost.get(m, 1e9):
+                    cost[m] = c + w; back[m] = n, kind; heapq.heappush(Q, (c + w + np.hypot(m[0] - G[0], m[1] - G[1]), c + w, m))
+        if end is None:
+            return None
+        path = [end]
+        while path[-1] in back:
+            path.append(back[path[-1]][0])
+        path = path[::-1]; self.path = np.array([p[:2] for p in path]) * CELL; legs = []; h = self.at[2]; i = 0; here = self.at[:2]
+        def clear(p, q):                                       # straight from p to q (cm), turned that way
+            d = q - p; a = int(round(np.degrees(np.arctan2(d[1], d[0])) / 5)) % 72; k = np.round(np.linspace(p, q, int(np.hypot(*d) / 4) + 2) / CELL).astype(int) + N // 2; return not hit[a][k[1:, 0], k[1:, 1]].any()
+        while i < len(path) - 1:                               # the farthest point of the path that a straight line reaches, and on from there
+            far = [k for k in range(i + 1, len(path)) if np.hypot(*(self.path[k] - here)) > 8]
+            if not far:
+                break
+            i = next((k for k in far[::-1] if clear(here, self.path[k])), far[0]); e = self.path[i] - here; to = np.degrees(np.arctan2(e[1], e[0])); turn = (to - h + 180) % 360 - 180; legs += [("deg", float(turn))] * int(abs(turn) > 2) + [("m", float(np.hypot(*e)) / 100)]; h = to; here = self.path[i]
+        return legs
+
+    def picture(self, im, z):
+        s = 100; y, x = np.mgrid[-s:s, -s:s]; k = self.g[tuple(self.cells(np.c_[(s * .5 - y.ravel()) * CELL / 1.25, -x.ravel() * CELL / 1.25]).T)].reshape(2 * s, 2 * s)
+        m = np.array([[90, 90, 90], [235, 235, 235], [40, 40, 220]], np.uint8)[k]; m = cv2.resize(m, (720, 720), interpolation=cv2.INTER_NEAREST); px = 720 / 200 / (CELL / 1.25); o = (360, int(360 + s * .5 * 3.6))
+        if hasattr(self, "path"):
+            t = np.radians(self.at[2]); e = self.path - self.at[:2]; f = np.c_[e[:, 0] * np.cos(t) + e[:, 1] * np.sin(t), -e[:, 0] * np.sin(t) + e[:, 1] * np.cos(t)]; cv2.polylines(m, [np.int32(np.c_[o[0] - f[:, 1] * px, o[1] - f[:, 0] * px])], False, (0, 160, 0), 3)
+        cv2.rectangle(m, (int(o[0] - SIDE * px), int(o[1] - FRONT * px)), (int(o[0] + SIDE * px), int(o[1] + 20 * px)), (200, 120, 0), 2); [cv2.circle(m, o, int(r * px), (150, 150, 150), 1) for r in (100, 200, 300)]
+        w = [cv2.imdecode(np.frombuffer(urllib.request.urlopen(f"http://127.0.0.1:8765/frame/{c}_wrist", timeout=5).read(), np.uint8), 1) for c in ("left", "right")]
+        cv2.imwrite(str(FILE.with_name("roam.jpg")), np.hstack([im, m, np.vstack([cv2.resize(k, (480, 360)) for k in w])]))
+
+
+def spot(z, u, v):
+    """Where the floor at this pixel of the head picture is: cm ahead, cm left."""
+    y, x = np.mgrid[0:head.H:4, 0:head.W:4]; d = np.nan_to_num(z[::4, ::4]); P = np.dstack([(x - head.W / 2) * d / head.FX, (y - head.H / 2) * d / head.FY, d]); off = np.hypot(*np.moveaxis(eyes.lens(P) - [u, v], 2, 0)) + 999 * (d < 20); k = np.unravel_index(off.argmin(), off.shape)
+    if off[k] > 12:
+        raise SystemExit("no depth at that pixel")
+    p, h = floor(z); ok = solid(z); return p[np.flatnonzero(np.flatnonzero(ok.ravel()) == np.ravel_multi_index(k, off.shape))[0], :2]
+
+
+def eyes_front():
+    c = post("state")["cart"]
+    if abs(c["tilt"] - DRIVE) > 3 or abs(c["pan"]) > 3:
+        post("head", pan=0, tilt=DRIVE)
+
+
+def travel(m, u, v, dry, most, goal=None, close=20.):
+    eyes_front()
+    im, z = shots(); m.see(z)
+    for n in range(most + 1):
+        if goal is None:
+            a = spot(z, u, v); t = np.radians(m.at[2]); goal = m.at[:2] + [a[0] * np.cos(t) - a[1] * np.sin(t), a[0] * np.sin(t) + a[1] * np.cos(t)]; print(f"goal {a[0]:.0f} cm ahead, {a[1]:.0f} left", flush=True)
+        legs = m.way(goal, close)
+        if n == 0 or not legs:
+            print("way:", "none" if legs is None else "there" if not legs else ", ".join(f"{v:+.0f} deg" if k == "deg" else f"{v:.2f} m" for k, v in legs), flush=True)
+        if not legs or dry or n == most:
+            break
+        for k, v in legs[:1 if legs[0][0] == "m" or abs(legs[0][1]) > 20 else 2]:
+            v = float(np.clip(v, -40, 40) if k == "deg" else min(v, LEG)); r = post("drive", **{k: v}); g = r["cart"]["gone"]; t = np.radians(m.at[2] + g["deg"] / 2); m.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; m.save(); print(f"  {k} {v:.2f}: {r['result']}", flush=True)
+            if r["result"] != "ok":
+                return im, z
+        im, z = shots(); m.see(z); m.save()
+    return im, z
+
+
+def main(words):
+    if "at" in words:
+        m = Map(); i = words.index("at"); x, y, a = (float(k) for k in words[i + 1:i + 4]); dry = "dry" in words; most = int(words[words.index("legs") + 1]) if "legs" in words else 12; im, z = travel(m, 0, 0, dry, most, np.array([x, y]), 6.)
+        turn = (a - m.at[2] + 180) % 360 - 180
+        if not dry and np.hypot(*(m.at[:2] - [x, y])) < 9 and abs(turn) > 1:
+            print("turn", round(turn), m.leg(f"{turn:.1f}d", True) or "ok"); im, z = shots(); m.see(z)
+        m.save(); m.picture(im, z); print(f"at {m.at.round(1).tolist()}"); return
+    if "to" in words:
+        m = Map(); i = words.index("to"); most = int(words[words.index("legs") + 1]) if "legs" in words else 12; im, z = travel(m, float(words[i + 1]), float(words[i + 2]), "dry" in words, most); m.save(); m.picture(im, z); print(f"at {m.at.round(0).tolist()}"); return
+    if "glance" in words:
+        m = Map("new" in words); m.g[:] = 0                  # what was seen before may have moved; the place stays
+        for a, b in ((-45, 40), (30, 40), (-45, DRIVE), (30, DRIVE), (0, DRIVE)):
+            post("head", pan=a, tilt=b); im, z = shots(); m.see(z); cv2.imwrite(str(FILE.with_name(f"glance{a}.jpg")), im)
+        m.save(); m.picture(im, z); return
+    eyes_front(); m = Map("new" in words); near = "near" in words; legs = [w for w in words if w not in ("new", "look", "near")]
+    for w in [*legs, None]:
+        im, z = shots(); h = m.see(z); m.save(); cv2.imwrite(str(FILE.with_name(f"roam_{m.at[2] % 360:03.0f}.jpg")), im)
+        if w is None:
+            break
+        if no := m.leg(w, near):
+            print(f"STOP before {w}: {no}"); break
+        print(w, "done", flush=True)
+    m.picture(im, z); d = [v for v in range(5, 300, 5) if not m.why_not(FRONT, FRONT + v + SPARE, SIDE, True)]
+    print(f"at {m.at.round(0).tolist()}, camera {h:.0f} cm over the floor, free ahead {d[-1] if d else 0} cm; picture {FILE.with_name('roam.jpg')}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
