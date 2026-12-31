@@ -25,6 +25,7 @@ are led down as much; where they are is read from the picture, the arm's numbers
 import json
 import re
 import sys
+import threading
 import time
 
 import cv2
@@ -44,6 +45,7 @@ TIP = (250, 322)                                           # where the finger en
 MORE = 1.6                                                 # cm the finger ends are farther from the camera than the joints say: standing on the wall they were 1.5 "before" it (2026-12-30)
 CLEAR, ASIDE = 2., (.4, -.5)                               # cm: lined up this far before it; the right finger is the thick one: aimed so much to the right, and seen to stand so much left, the two are on it evenly (12 tries, 2026-12-30)
 RISE = .9                                                  # cm the fingers run up the wall for every cm pushed harder (2026-12-31)
+LOW, UP = 1.65, .8                                        # cm: from 7 cm away the hand comes to stand this much too low (34 times, +- .34), and touching, the fingers run up this much at once (10 times, +- .4; 2026-12-31): allowed for beforehand, each saves a move and a look
 STANCE, BACK = (28., 26.), 23.                             # cm: where the thing is, ahead and left of the wheels, at the farthest when the arm pushes: at 32 it was nearly straight and too weak (2026-12-31); first the cart stops this much farther back
 BASE = np.array([-4.8, 11.1, -34.])                        # the left arm's foot from the wheels; its zero height from the head camera
 WAY = [5.0, -48.0, -1.3, 49.3, -88.0]                      # joints: between home and a wall
@@ -179,7 +181,7 @@ class Robot:
 
     def __init__(self):
         self.m, self.P, self.n, self.t0, self.out, self.seen = roam.Map(), known(), 0, time.time(), None, None      # out: the way the wall lies while the hand is out; seen: (name, where it is from the cart as it stands now)
-        hand.arm.ARM = ARM; table.use(reach.ROBOT[ARM])
+        hand.arm.ARM = ARM; table.use(reach.ROBOT[ARM]); threading.Thread(target=eyes.sam, daemon=True).start()      # 6 s to load: while the cart moves
 
     def say(self, *a):
         print(f"  {time.time() - self.t0:.0f} s,", *a, flush=True)
@@ -240,9 +242,9 @@ class Robot:
 
     def close_in(self, name, s, to=(0, 0), deep=5.):
         """The last bit, straight at it, as far as the arm needs it to push it at `to`."""
+        roam.eyes_front(); im, z = roam.shots(); self.m.see(z); self.m.picture(im, z); free = roam.gap(z)      # once: turning the head there and back takes 10 s, and what was driven is known
         for _ in range(3):                                 # the wheels stop up to 2 cm short
-            roam.eyes_front(); im, z = roam.shots(); self.m.see(z); self.m.picture(im, z)
-            no = "the arm reaches it from nowhere here"; free = roam.gap(z)
+            no = "the arm reaches it from nowhere here"
             for x in np.arange(STANCE[0], 18, -1):         # as far from it as the arm can do it: something may stand at the wall's foot
                 try:
                     before(np.array([x, *s["at"][1:]]) - BASE, s["into"], to, deep)
@@ -252,7 +254,7 @@ class Robot:
             if no:
                 raise hand.Stop(f"not up to it: {no}")
             if go > 1 or go < -1:                          # there is there only when the arm reaches it: .9 cm too far was once taken for arrived; hence also the 1 cm to spare
-                self.drive(m=round(go / 100, 3)); s = self.again(name)
+                self.drive(m=round(go / 100, 3)); free -= go; s = self.again(name)
             print(f"  there: {s['at'].round(1).tolist()}, wall {s['into']:+.1f} deg", flush=True)
             if s["at"][0] <= x:
                 break
@@ -261,13 +263,14 @@ class Robot:
     # ---- the hand ----
 
     def joints(self, q, speed=60):
-        hand.cmd(f"joints speed={speed} " + " ".join(f"{a}={v:.1f}" for a, v in zip(NAMES, q)))
+        """Moves; gives where the joints really are then."""
+        s = hand.cmd(f"joints speed={speed} " + " ".join(f"{a}={v:.1f}" for a, v in zip(NAMES, q)))["joints"]; return np.array([s[a] for a in NAMES])
 
     def reach(self, g, q, speed=60):
         q, off = ik(g, q, self.level)
         if off > 1:
             raise hand.Stop(f"{off:.1f} cm out of reach: bring the cart nearer")
-        self.joints(q, speed)
+        return self.joints(q, speed)
 
     def at(self):
         s = hand.send("state")["joints"]; return np.array([s[a] for a in NAMES])
@@ -298,27 +301,26 @@ class Robot:
         s = self.ready(name, b, deep); im, T, old = self.both(); cv2.imwrite(str(OUT / "hand.jpg"), im); px, wh = part(im, T, self.o, s["into"], size or self.P[name]["size"], at); wall = Wall(im, px, wh); saw = wall.see(im, T); self.say(f"follows an outline of {wh[0]:.1f} x {wh[1]:.1f} cm")
         if saw is None:
             raise hand.Stop("too little to be seen on that surface to follow it")
-        lead = np.array([a[0] + ASIDE[0], a[1], 0.]); at = None; n = self.n; self.n += 1
+        lead = np.array([a[0] + ASIDE[0], a[1], 0.]); at = None; n = self.n; self.n += 1; q = self.at()
         for i in range(6):                                 # in line first, then straight in; under .9 cm is enough, the rest is put right while pushing: at .54 one more move made it 1.6 (2026-12-31)
-            q = self.at()
             if i:
                 im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_near.jpg"), im); saw = wall.see(im, T) or saw
             R, o = saw; n_ = R[:, 2]; to = o + R @ lead; e, raw = ends(q, T); d = (to - e) @ n_; miss = to - e - d * n_; x, y = (R[:, :2].T @ miss).round(1); self.say(f"{d:.1f} cm before it, off right {x} down {y}")
             if at is None:
-                self.level = reach.axes(q)[3] * [1, 1, 0] - [0, 0, .1]; at = raw
+                self.level = reach.axes(q)[3] * [1, 1, 0] - [0, 0, .1]; at = raw - LOW * R[:, 1]
             elif np.hypot(x, y) < .9:
                 break
             elif i == 5:
                 raise hand.Stop("does not get in line with it; did not push")
-            at = at + miss + n_ * (d - CLEAR); self.reach(at, q)
-        most = deep; deep = min(slide, most); g = at + n_ * (d + deep); end = np.array([b[0] + ASIDE[1], b[1]])
+            at = at + miss + n_ * (d - CLEAR); q = self.reach(at, q)
+        most = deep; deep = min(slide, most); g = at + n_ * (d + deep) + UP * R[:, 1]; end = np.array([b[0] + ASIDE[1], b[1]])
         for i in range(int(most) + 3):                     # along it to TO, then harder and harder there, by where the fingers are seen to stand
-            self.reach(g, q); im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_in{i}.jpg"), im); v = wall.under(im); q = self.at(); self.say(f"{deep:.1f} cm in: fingers {None if v is None else v.round(1)} right, down of the middle, wanted {end}")
+            q = self.reach(g, q); im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_in{i}.jpg"), im); v = wall.under(im); self.say(f"{deep:.1f} cm in: fingers {None if v is None else v.round(1)} right, down of the middle, wanted {end}")
             if deep >= most:
                 break
             by = np.zeros(2) if v is None else np.clip(end - v, -2.5, 2.5); more = 1. if np.abs(by).max() < 1 else 0.; more = min(more, most - deep) if i < 4 else min(1., most - deep)
             deep += more; g = g + R @ [by[0], by[1] + RISE * more, more]
-        _, _, touch = self.both(); q = self.at(); u = reach.axes(q); self.reach(u[0] + reach.ENDS * u[3] - n_ * 4, q); self.joints(self.pose)      # straight back out, not brushing over it
+        _, _, touch = self.both(); u = reach.axes(q); self.reach(u[0] + reach.ENDS * u[3] - n_ * 4, q); self.joints(self.pose)      # straight back out, not brushing over it
         _, _, new = self.both(); cv2.imwrite(str(OUT / "act.jpg"), np.vstack([old, touch, new])); self.say(f"pushed {name}; before, touching, after: {OUT / 'act.jpg'}")
 
 

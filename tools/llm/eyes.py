@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -26,7 +27,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import head  # noqa: E402
 
-os.environ.setdefault("HF_HOME", str(HERE.parents[2] / "hf-cache")); os.environ.setdefault("HF_HUB_OFFLINE", "1"); os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
 MODEL = "facebook/sam2.1-hiera-large"
 ROBOT = {"left": "cart_arm", "right": "cart_arm_2"}
 # the colour lens against the depth picture: turn (rad), move (cm), focal length, middle. Fitted on two pictures (2026-12-30), 2 px
@@ -36,17 +36,19 @@ LOW = .5                                                    # cm over the table:
 CELL = .2                                                   # cm, grid of the height map
 WIDEST, ROOM, PAD, THICK = 6.5, .5, .8, 1.2                 # cm: jaw opening, room beside the thing, half breadth and thickness of a finger
 UPRIGHT = 0, 12, 24                                         # degrees the hand may lean: farther out only the finger ends get there and nothing is held (the owner, 2026-12-30)
-_sam = None
+_sam, _loading = None, threading.Lock()
 
 
 # ---- outlines ----
 
 def sam():
     global _sam
-    if _sam is None:
-        import torch
-        from transformers import Sam2Model, Sam2Processor
-        _sam = torch, Sam2Model.from_pretrained(MODEL, dtype=torch.float16).to("cuda").eval(), Sam2Processor.from_pretrained(MODEL)
+    with _loading:
+        if _sam is None:
+            os.environ.setdefault("HF_HOME", str(HERE.parents[2] / "hf-cache")); os.environ.setdefault("HF_HUB_OFFLINE", "1"); os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")      # here only: set for everybody, lerobot looked for the arms' calibration in there
+            import torch
+            from transformers import Sam2Model, Sam2Processor
+            _sam = torch, Sam2Model.from_pretrained(MODEL, dtype=torch.float16).to("cuda").eval(), Sam2Processor.from_pretrained(MODEL)
     return _sam
 
 
