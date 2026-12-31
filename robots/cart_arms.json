@@ -1,6 +1,10 @@
 {
   "about": "The cart with both arms on at once (2026-12-29): one program, two arms, three cameras, everything on the Raspberry Pi. What was measured for each arm (floor, table, head camera, wrist camera) stays in its own file, named here. Left and right as seen from behind the cart. Nothing stops one arm from running into the other: look first.",
   "arms": {"left": "cart_arm", "right": "cart_arm_2"},
+  "head": {"on": "right", "ids": [7, 8], "zero": [1887, 4066], "sign": [-1, 1], "pan": [-60, 60], "tilt": [-30, 2], "speed": 40,
+           "about": "on the right arm's board, found by moving it (2026-12-30). + pan left, + tilt down. zero is only where it stood that day, about level; tilting down to the table needs the motor's own zero moved first, its numbers end there"},
+  "base": {"on": "left", "ids": [7, 8], "sign": 1, "wheel_radius_m": 0.0633, "wheelbase_m": 0.504, "speed": 0.10, "turn_speed": 20, "max_drive_m": 1.0,
+           "CHECK": "7 left, 8 right, on the left arm's board, directions checked on the floor (2026-12-30); radius and wheelbase from the head camera: 9.8 cm by the old numbers was 12.4, 19.3 degrees was 12.1"},
   "cameras": {"head": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:1:1.4-video-index0",
               "left_wrist": "/dev/v4l/by-path/platform-xhci-hcd.1-usb-0:2:1.0-video-index0",
               "right_wrist": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:2:1.0-video-index0"}

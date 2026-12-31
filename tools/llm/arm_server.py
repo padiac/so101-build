@@ -656,8 +656,10 @@ def main():
     finally:
         if cart:
             cart.alive = False; time.sleep(0.1)
-            if parts.cart.is_connected:
+            try:
                 parts.base.stop()
+            except Exception as e:                          # after /quit the port is closed, the wheels off
+                print("[end]", e, flush=True)
     sys.stdout.flush(); os._exit(0)                         # camera threads would keep the process and the port
 
 

@@ -65,11 +65,13 @@ def find_port(board):
 
 def open_robot(name="desk", fake=False, port=None):
     c = config(name)
-    if "base" in c or "head" in c:
-        from .cart import open_cart
-        return open_cart(name, c, fake)
     from .desk import open_desk
     if all(isinstance(x, str) for x in c["arms"].values()):        # several arms, each with a file of its own
         each = {n: open_desk(x, config(x), fake) for n, x in c["arms"].items()}
-        return RobotParts(name, {n: r.arms[r.main] for n, r in each.items()}, next(iter(each)), c["cameras"], close=lambda: [r.close() for r in each.values()])
+        arms = {n: r.arms[r.main] for n, r in each.items()}; from .cart import BoardHead, BoardWheels
+        head, base = (k(arms[c[n]["on"]], c[n]) if n in c else None for n, k in (("head", BoardHead), ("base", BoardWheels)))
+        return RobotParts(name, arms, next(iter(each)), c["cameras"], head, base, lambda: [x.off() for x in (base, head) if x] + [r.close() for r in each.values()])
+    if "base" in c or "head" in c:
+        from .cart import open_cart
+        return open_cart(name, c, fake)
     return open_desk(name, c, fake, port)

@@ -182,6 +182,70 @@ class Wheels:
         return [int(t[n]) for n in WHEELS]
 
 
+class BoardMotors:
+    """Two motors that hang on an arm's board but are not the arm's: LeRobot's arm must not know them, or it would set them up as joints."""
+
+    def __init__(self, port, c):
+        self.bus, self.lock, self.c = port.dev.bus, port.lock, c
+        if hasattr(self.bus, "fake"):
+            from .fake import FakeMotor
+            self.bus.fake.update({i: FakeMotor(i, 777, z) for i, z in zip(c["ids"], c.get("zero", (100, 4000)))})
+
+    def get(self, addr, size=2):
+        with self.lock:
+            return [self.bus._read(addr, size, i, num_retry=3, raise_on_error=True)[0] for i in self.c["ids"]]
+
+    def put(self, addr, size, values):
+        with self.lock:
+            for i, v in zip(self.c["ids"], values):
+                self.bus._write(addr, size, i, int(v), num_retry=3, raise_on_error=True)
+
+    def temperature(self):
+        return self.get(63, 1)
+
+
+class BoardHead(BoardMotors):
+    """Pan and tilt in degrees from "zero"; + pan left, + tilt down. No torque until it is first told to move."""
+    on = False
+
+    def read(self):
+        return [(p - z) * s * 360 / TICKS for p, z, s in zip(self.get(56), self.c["zero"], self.c["sign"])]
+
+    def write(self, *at):
+        self.put(42, 2, [min(max(z + a * s * TICKS / 360, 0), TICKS - 1) for a, z, s in zip(at, self.c["zero"], self.c["sign"])])
+        if not self.on:
+            self.put(40, 1, (1, 1)); self.on = True
+
+    def off(self):
+        self.put(40, 1, (0, 0)); self.on = False
+
+
+class BoardWheels(BoardMotors):
+    """A speed goes in, the distance the wheels really turned comes out. The left motor sits mirrored."""
+
+    def __init__(self, port, c):
+        super().__init__(port, c); self.last, self.ticks = None, TICKS / (6.283185 * c["wheel_radius_m"]); self.put(46, 2, (0, 0))
+        if self.get(33, 1) != [1, 1]:                      # stored in the motor: only when it is not yet a wheel
+            self.put(40, 1, (0, 0)); self.put(55, 1, (0, 0)); self.put(33, 1, (1, 1)); self.put(55, 1, (1, 1))
+        self.put(46, 2, (0, 0)); self.put(40, 1, (1, 1))
+
+    def speed(self, x, turn):
+        """x m/s forward, turn degrees/s to the left."""
+        x, w = x * self.c["sign"], turn / 57.29578 * self.c["wheelbase_m"] / 2
+        self.put(46, 2, [min(abs(round(v)), 3000) | (0x8000 if v < 0 else 0) for v in (-(x - w) * self.ticks, (x + w) * self.ticks)])
+
+    def stop(self):
+        self.speed(0, 0)
+
+    def off(self):
+        self.stop(); self.put(40, 1, (0, 0))
+
+    def moved(self):
+        """(metres, degrees) since the last call; call it several times per wheel turn, the sensor wraps around."""
+        p = self.get(56); a, b = [((n - o + TICKS // 2) % TICKS - TICKS // 2) / self.ticks for n, o in zip(p, self.last or p)]; self.last = p
+        return (b - a) / 2 * self.c["sign"], (a + b) / self.c["wheelbase_m"] * 57.29578
+
+
 def open_cart(name, c, fake=False):
     cart = make_cart(c, fake); cart.connect()
     l1, l2 = threading.RLock(), threading.RLock()          # one per board: everything on a board shares its port

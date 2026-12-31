@@ -35,7 +35,13 @@
   头部相机座是 13 盘，还没实物装过；相机背后 M3 孔最多拧进 3 mm，用 M3×6。
 - 插上它以后电脑多出两个相机。**开手臂服务前先看画面核对 `--top` / `--wrist` 的编号**，原来是 2 和 1。
 - 延长线：推荐主人买 90 cm 的 5264 三针成品线（全车用 3 根）。到货后先比线序再插。
-- **小车的程序 12-27 写好了，只在模拟电机上测过**（分层说明见 `README.md`）：`arm_server.py --robot cart` 管两条手臂、头、轮子，
+- **小车会开了（12-30 夜）**：`arm_server.py --robot cart_arms` 现在连头和轮子一起管，控制台 `ui.py --robot=cart_arms` 有前后左右按钮（按住才走）。
+  - **头接在右臂的板子上，轮子接在左臂的板子上**（和下面 12-27 写的相反，是让电机各动几度看画面查出来的）。左轮 7、右轮 8，方向对。
+  - 用头部相机量出：轮半径 6.33 cm、轮距 50.4 cm（已写进 `cart_arms.json`）。改后转 45 度实际 44、42 度，走 20 cm 实际约 20.7 cm，前后左右一圈回到原处，差不到 1 cm、0.4 度。各只测 1 次。
+  - **还没有避障**：程序不看前面有没有东西，每次最多走 1 m。服务整个死掉时轮子可能不停，要关电源。
+  - 头现在是平视（主人转的），桌面抓取的 `head_to_arm` 是低头时量的，回桌边抓东西前要把头低回去。头的俯仰电机读数在 4066，再低头约 2 度就到头了，要先改它的零点，程序才能自己低头。
+  - 旧的 `cart.json`、`devices/cart.py` 里的 `Cart` 类和 `devices/xlerobot/` 按错的接法写，没用了，还没删；`cart_skills.py` 也还没接到新的这套上。
+- （旧，被上一条取代）**小车的程序 12-27 写好了，只在模拟电机上测过**（分层说明见 `README.md`）：`arm_server.py --robot cart` 管两条手臂、头、轮子，
   硬件类直接用 XLeRobot 的（`devices/xlerobot/`，不改）。技能：看、转头、开、转弯、夹爪、归位；**还不会用手臂拿东西**，要先量头部相机相对手臂的位置。
   上真机前按顺序：(1) 两块板的序列号填进 `robots/cart.json`；(2) 头扶正、设零点；(3) **轮子悬空**试方向，前进反了改 `base.sign`，
   左右反了说明两个轮子编号装反；(4) 头的正负方向，反了改 `head.sign`；(5) 地上开 1 m、转 360 度，量实际值，改轮半径和轮距。
@@ -140,20 +146,20 @@
 ## 7. 机器状态
 
 <!-- state:begin (tools/handoff.py) -->
-生成于 2026-12-30 03:06:01（`python tools\handoff.py state`，勿手改）
+生成于 2026-12-30 22:13:57（`python tools\handoff.py state`，勿手改）
 
-- git：分支 master；未推送提交 1；未提交改动：无
+- git：分支 master；未推送提交 0；未提交改动：M HANDOFF.md;  M README.md;  M devices/__init__.py;  M devices/cart.py;  M robots/cart_arms.json;  M tools/llm/arm_server.py;  M ui.py
 - 最近提交：
+  - f9abb1a 12-30 08:12 review: daily judge 2026-12-30
+  - 3a86121 12-30 03:06 P24: note the commit of eyes.py
   - 862ccfb 12-30 03:06 P24: eyes.py: SAM 2.1 and depth instead of circles and colours; three things moved in one command
   - c54a9b6 12-30 02:33 P24: handoff: refresh machine state
   - 6775ade 12-30 02:32 P24: handoff: general tools, what others do (robot-use agents), next steps
-  - e20edd8 12-30 02:17 P24: hexagon handed from right to left with poses from reach.py, 2 min 50 s from the grip
-  - e13a6c8 12-30 02:09 P24: step.py move/take: a knob gripped from above and set down elsewhere in one command (35 s); its shadowed top is found too
-- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [32, 35, 31, 32, 35, 34], "tip_cm": [13.5, -2.6, -0.7]}
+- 手臂：{"server": "up", "frozen": false, "event": "", "temp": [29, 30, 29, 29, 31, 30, 29, 30, 30, 30, 30, 32, 28, 31, 28, 29], "tip_cm": [12.8, -2.4, -1.9]}
 - 运行中：
   - none
-- 面板：{"now": "新眼睛：右手一条命令连搬三样成了 1 遍", "next": ["代码不动，同样的事重复 10 遍", "左手夹六角块", "没见过的东西直接抓"], "needs": ["复盘：请定一件事：桌面的“全放进碗/全拿出来/叠四层”还要不要。老臂已经上了小车，零位也改了，E1 只能二选一：等手臂装回桌面再跑，或者正式搁置，改成小车上的验收。"]}
-- 没关掉的评估意见（7 条，`python tools\llm\review.py open`）：
+- 面板：{"now": "小车能开了：前后、左右转都量过", "next": ["开车时用深度相机看前面有没有东西挡着", "让头能自己低头看桌子", "抓取重复 10 遍"], "needs": ["复盘：桌面上那三个演示（全放进碗、全拿出来、叠四层）还要不要，请您定一下。要的话，就得把老臂装回桌面，重新标定，再做 E1 验收（F49–F53、F55）。不要的话，这六条就关掉，以后只在小车上验收。现在两头都挂着，每天的复盘都在重复写同样的事。", "复盘：请您定一条规矩：下一个晚上只许做重复验收（见上面那条 finding），不许写新的夹法、新的任务。另外，树莓派上的账本和照片每晚都要同步回本机，不同步的运行不算数。"]}
+- 没关掉的评估意见（8 条，`python tools\llm\review.py open`）：
   - F49 [open] 没有冻结的验收：每次运行之间都在改代码，成功率说不清
   - F50 [open] 腕部相机没认出方块时，抓取失败率是 42%
   - F51 [open] 冻结代码下每块 30–38 秒，放的时间和抓的一样长，demo 1 比 12-18 慢了约 1.5 倍
@@ -161,4 +167,5 @@
   - F53 [open] 12-22 之后改过的手臂服务和夹取代码，没有在真臂上验证过演示还能不能跑
   - F54 [open] 小车上的 take_out/put_in 没有冻结验收，运行也不在本机账本里
   - F55 [open] 老臂零位改了、装上了小车，桌面三个演示现在跑不了，却没人写出要做什么才能恢复
+  - F56 [open] eyes.py 这条新路径没有冻结验收，小车上的运行也不进本机账本
 <!-- state:end -->

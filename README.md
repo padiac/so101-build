@@ -65,7 +65,7 @@
 
 | 层 | 在哪 | 管什么 | 什么时候改 |
 |---|---|---|---|
-| 配置 | `robots/desk.json`、`robots/cart.json` | 这台机器人有几条手臂、哪块板、电机编号、相机、轮子尺寸 | 换板子、量出实际尺寸 |
+| 配置 | `robots/desk.json`、`robots/cart_arms.json`（小车：两条手臂、头、轮子） | 这台机器人有几条手臂、哪块板、电机编号、相机、轮子尺寸 | 换板子、量出实际尺寸 |
 | 硬件 | `devices/` | 怎么跟电机和相机说话。`devices/xlerobot/` 是 XLeRobot 的原文件，不改；我们的不同写在 `cart.py` | 加一种新硬件 |
 | 控制 | `tools/llm/arm_server.py`（手臂）、`cart_motion.py`（头和轮子） | 限速、限位、堵转、过热、急停。只有它碰电机 | 加保护 |
 | 技能 | `tools/llm/tool.py`（方块）、`cart_skills.py`（小车） | 大模型能用的每个动作 | 教它做新事 |

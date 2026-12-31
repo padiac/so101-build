@@ -470,9 +470,11 @@ DRIVE_CARD = """<div class="card"><h2>开车（按住才走，松手就停）</h
 <button onclick="head(60,20)">看左边</button><button onclick="head(0,0)">看正前</button><button onclick="head(-60,20)">看右边</button>
 <button onclick="head(0,45)">低头看地</button><button onclick="act('around')">左中右各看一眼</button></div></div>"""
 on_cart = ROBOT == "cart"
+if ROBOT == "cart_arms":                                   # no head buttons yet: the head's place belongs to what was measured for the hands
+    DRIVE_CARD = DRIVE_CARD[:DRIVE_CARD.index('<h2 style="margin-top:18px">')] + "</div>"
 for k, v in {"%COLOURS%": json.dumps(COLOURS, ensure_ascii=False), "%CAMLIST%": json.dumps(list(CAMS)),
              "%CAMS%": "".join(f'<figure class="cam"><img id="{n}" alt=""><figcaption>{z}</figcaption></figure>' for n, z in CAMS.items()),
-             "%CARD%": DRIVE_CARD if on_cart else CUBE_CARD if ROBOT == "desk" else "", "%ACTS%": CUBE_ACTS if ROBOT == "desk" else "" if on_cart else CART_ARM_ACTS}.items():
+             "%CARD%": DRIVE_CARD if on_cart or ROBOT == "cart_arms" else CUBE_CARD if ROBOT == "desk" else "", "%ACTS%": CUBE_ACTS if ROBOT == "desk" else "" if on_cart else CART_ARM_ACTS}.items():
     PAGE = PAGE.replace(k, v)
 if on_cart:                                                # its sentences are about rooms, not cubes
     a, b = PAGE.index('<div class="row chips">'), PAGE.index(DRIVE_CARD)
