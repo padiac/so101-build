@@ -215,16 +215,22 @@ def press(view, i, d, over=False):
 
     out = [(-(q - view.box[:2]) @ way, (q - view.lid[:2]) @ X[1 - i]) for q in corners(view.lid)]; c = np.sign(max(out)[1])
 
-    for pusher, holder in (("left", "right"), ("right", "left")):
-        for s, t in ((0, 0), (1.5, 0), (-1.5, 0), (0, 3), (0, -3), (3, 0), (-3, 0)) if over else ((6.3 * c, -6.3 * c), (5 * c, -5 * c), (5 * c, 0), (3 * c, -3 * c), (0, 0), (-3 * c, 3 * c)):       # as near as can be to the corner that sticks out most, the holder at the opposite one: there it turns most (the owner)
-            one, two = stand(view, pusher, edge + s * X[1 - i], way, far), stand(view, holder, wall + t * X[1 - i], -way, 0.)
-            if one and two:
-                print(pusher, "pushes", round(float(far), 1), "cm,", holder, "holds the box", flush=True)
+    spots = ((0, 0), (1.5, 0), (-1.5, 0), (0, 3), (0, -3), (3, 0), (-3, 0)) if over else ((6.3 * c, -6.3 * c), (5 * c, -5 * c), (5 * c, 0), (3 * c, -3 * c), (0, 0), (-3 * c, 3 * c))      # as near as can be to the corner that sticks out most, the holder at the opposite one: there it turns most (the owner)
+    for held in (True, False):                             # nobody reaches behind the box: then alone. The lid slides on the box sooner than the box on the table
+        for pusher, holder in (("left", "right"), ("right", "left")):
+            for s, t in spots:
+                one, two = stand(view, pusher, edge + s * X[1 - i], way, far), stand(view, holder, wall + t * X[1 - i], -way, 0.) if held else None
+                if not one or held and not two:
+                    continue
+                print(pusher, "pushes", round(float(far), 1), "cm,", f"{holder} holds the box" if held else "alone", flush=True)
                 with scene.touching("box", "lid"):
-                    push({holder: two}, 4.6, 0., stay=True); push({pusher: one}, 4.6, -.3 if over else .9)
-                    use(holder); q, m, _, yaw = two; r = q - 1.5 * m; hand.cmd(f"tip x={r[0]:.2f} y={r[1]:.2f} z={table.M['z'] + 4.6:.2f} yaw={yaw:.1f} speed=25 trims=0", False); hand.leave(11)
+                    if held:
+                        push({holder: two}, 4.6, 0., stay=True)
+                    push({pusher: one}, 4.6, -.3 if over else .9)
+                    if held:
+                        use(holder); q, m, _, yaw = two; r = q - 1.5 * m; hand.cmd(f"tip x={r[0]:.2f} y={r[1]:.2f} z={table.M['z'] + 4.6:.2f} yaw={yaw:.1f} speed=25 trims=0", False); hand.leave(11)
                 return
-    raise hand.Stop("no way to hold the box with one hand and push the lid with the other")
+    raise hand.Stop("no hand reaches the side where the lid sticks out")
 
 
 def clear():
@@ -238,7 +244,8 @@ def seat(turned=0, tries=5):
         v = look(); d = v.off(); print(f"look {k}: lid {d[0]:+.1f} right {d[1]:+.1f} away {d[2]:+.0f} degrees, corner off {d[3]:.1f} cm, outline {v.e:.3f}, as one box {v.alone.fun:.3f}", flush=True)
         if v.shut or k == tries:
             return k if v.shut else None
-        if max(abs(d[:2])) > 2:                            # first over, then turned, as with the box: turned from there, one hand came down on the box (2026-12-31)
+        t = np.radians(d[2]); far = abs(K @ np.array([[np.cos(t), np.sin(t)], [-np.sin(t), np.cos(t)]]) + d[:2]).max(1); print("corners inside the box:", int((far < 7.2).sum()), flush=True)
+        if abs(d[2]) > 8 and (far < 7.2).any() and max(abs(d[:2])) > .7:      # a corner that is inside drops in while it turns (the owner): first over, then turned, as with the box: turned from there, one hand came down on the box (2026-12-31)
             press(v, int(abs(d[1]) > abs(d[0])), d, True)
         elif abs(d[2]) > 8 or max(abs(d[:2])) < .4:           # a few degrees come right by themselves along the wall
             push(plan(v, v.lid, v.box, 4.6, .7), 4.6, .7, "lid")

@@ -526,22 +526,34 @@ def main():
                 "gripper": round(float(arm.q[5]), 1), "temp": arm.temp, "frozen": arm.frozen, "event": arm.event,
                 "cooling": arm.cooling, "torque_on": arm.torque_on}
 
-    def home_way(arm):
+    def home_way(arm, pan=None):
+        """Up first, round to where it folds while it is up, and down there. pan: folded another way round."""
         rest = REST + arm.zero
+        if pan is not None:
+            rest[0] = pan
         if 10 < arm.q[5] < 25.5:
             rest[5] = max(float(arm.cmd[5]), float(arm.q[5]))
-        g = arm.cmd.copy(); g[1], g[2] = min(g[1], -40), min(max(g[2], 20), 60); g[3] = 80; h = g.copy(); h[4], h[5] = rest[4], rest[5]; return [arm.cmd.copy(), g, h, rest]
+        g = arm.cmd.copy(); g[1], g[2] = min(g[1], -40), min(max(g[2], 20), 60); g[3] = 80; h = g.copy(); h[0], h[4], h[5] = rest[0], rest[4], rest[5]; return [arm.cmd.copy(), g, h, rest]
 
-    def home(arm):
-        rest = REST + arm.zero
-        if 10 < arm.q[5] < 25.5:   # holding or wedged cube: never close to REST[5]=1.0
-            rest[5] = max(float(arm.cmd[5]), float(arm.q[5]))
+    def fold(arm, touch=None):
+        """The way to rest that runs into nothing: the usual place, or folded another way round when something stands there (the owner). (way, None) or (None, what is in the way).
+        Until 2027-01-01 the arm gave up without a word when the box stood beside its usual place, and hung in the air getting hot."""
+        out = -1 if next(iter(arms.values())) is arm else 1; first = None
+        far = lambda w: max(-90, arm.lo[0] + 2) if w < 0 else min(90, arm.hi[0] - 2)
+        for pan in (None, far(out), far(out) * .8, far(-out), far(-out) * .8):
+            way = home_way(arm, pan); hit = arm.hits(way, touch); first = first or hit
+            if not hit:
+                return way, None
+        return None, first
+
+    def home(arm, way=None):
+        rest = (way or home_way(arm))[-1]                  # holding or wedged cube: home_way never closes to REST[5]
         if np.max(np.abs(arm.q[:5] - rest[:5])) < 3.0 and abs(arm.q[5] - rest[5]) < 3.0:
             if not (10 < arm.q[5] < 25.5):
                 arm.set_torque(False)
             return
         arm.set_torque(True)
-        _, g1, g2, end = home_way(arm); arm.go(g1, 40); arm.go(g2, 50); arm.go(end, 40)
+        _, g1, g2, end = way or home_way(arm); arm.go(g1, 40); arm.go(g2, 50); arm.go(end, 40)
         if not (10 < arm.q[5] < 25.5):
             arm.set_torque(False)
 
@@ -617,10 +629,11 @@ def main():
             return {"result": "ok" if at else "no depth at that pixel", "cm": at, **state()}
         elif path == "/home":
             for x in ([arm] if b.get("arm") else arms.values()):
-                if hit := x.hits(home_way(x), b.get("touch")):
+                way, hit = fold(x, b.get("touch"))
+                if hit:
                     r = f"refused: on its way home it would run into {hit}"
                 else:
-                    home(x)
+                    home(x, way)
         elif path == "/stop":
             if cart:                                        # the wheels first: they are what can hit somebody
                 cart.freeze("stop command")
@@ -642,7 +655,7 @@ def main():
                 cart.resume()
         elif path == "/quit":
             for x in arms.values():
-                home(x); x.alive = False
+                home(x, fold(x)[0]); x.alive = False
             if cart:
                 cart.alive = False
             time.sleep(0.2)
@@ -712,15 +725,18 @@ def main():
             pass
 
     def idle_park(name, arm):
-        moving_one, idle = moving[name], lambda: time.time() - max(x.last_cmd_t for x in arms.values()) > 60      # one hand may be holding still for the other
+        moving_one, idle = moving[name], lambda: time.time() - max(x.last_cmd_t for x in arms.values()) > (12 if arm.things else 60)      # at a table where it is known what stands there: at once, whatever the program above is working out (the owner, told many times). one hand may be holding still for the other
         while arm.alive:
-            time.sleep(10)
+            time.sleep(3)
             if arm.torque_on and not arm.frozen and idle():
                 if moving_one.acquire(blocking=False):
                     try:
-                        if arm.torque_on and not arm.frozen and idle() and not arm.holds and not arm.hits(home_way(arm)):      # never home by itself with a thing in the hand (2026-12-30: it dragged one along)
-                            print("[idle] auto-parking after 60 s idle to cool motors", flush=True)
-                            home(arm)
+                        if arm.torque_on and not arm.frozen and idle() and not arm.holds:      # never home by itself with a thing in the hand (2026-12-30: it dragged one along)
+                            way, hit = fold(arm)
+                            if way:
+                                print("[idle] folds to cool its motors", flush=True); home(arm, way); arm.event = "" if arm.event.startswith("cannot fold") else arm.event
+                            else:
+                                arm.event = f"cannot fold: {hit} is in the way"; print("[idle]", arm.event, flush=True); arm.last_cmd_t = time.time() - 2
                     except Exception as e:
                         print("[idle]", e, flush=True)
                     finally:

@@ -81,11 +81,21 @@ def frame(camera):
         raise Stop(f"the {camera} camera gives no new picture: check its cable") from x
 
 
+KNOWN = {}
+
+
 def reaches(points, yaw):
     """Does this arm get to all of these (x, y, height over the table) with this yaw? By the same limits as the arm itself: its joints' own, and the wrist as far as its camera cable allows."""
     import arm_server as A
     m = table.M["hand"]; zero = np.array([0, *m.get("zero", (0, 0, 0)), 0]); lo, hi = np.r_[A.LO[:3], -30, A.LO[4]] + zero, A.HI[:5] + zero; r0, r1 = m.get("roll", (A.LO[4], A.HI[4])); yaw = (yaw + 180) % 360 - 180
-    return all((q := A.ik_fast(x, y, table.M["z"] + h, yaw, (0, 6, 12, 20))[0]) is not None and (q >= lo + .5).all() and (q <= hi - .5).all() and r0 + 1 < q[4] < r1 - 1 for x, y, h in points)
+
+    def one(x, y, h):
+        key = (arm.ARM, round(x, 1), round(y, 1), round(h, 1), round(yaw)); z = table.M["z"]
+        if key not in KNOWN:                               # asked hundreds of times over; out of reach costs over a second each, so what is plainly too far is not worked out (38 cm: 34 from the shoulder)
+            q = A.ik_fast(x, y, z + h, yaw, (0, 6, 12, 20))[0] if np.hypot(x - A.BASE_X, y) < 34 else None
+            KNOWN[key] = q is not None and bool((q >= lo + .5).all() and (q <= hi - .5).all() and r0 + 1 < q[4] < r1 - 1)
+        return KNOWN[key]
+    return all(one(*p) for p in points)
 
 
 def cmd(text, must=True):

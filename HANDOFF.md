@@ -11,7 +11,7 @@
 
 ## 2. 正在做
 
-2027-01-01 凌晨，小车在客厅白桌边练**盖盒子**，不放白块。一轮 = `lid.py practice 1`（取盖、摆正、盖上、摆正），记在 `figures/llm/lid_practice.jsonl`，还没连成过一整轮。单步：`lid.py off|on`，`square.py place|lid 90|see`。盒子转正只能走 `place`（先移后转）。细节在 ISSUES.md 的 P24 最后一段。树莓派已接外部电源。
+2027-01-01 凌晨，小车在客厅白桌边练**盖盒子**，不放白块。一轮 = `lid.py practice 1`（取盖、摆正、盖上、摆正），记在 `figures/llm/lid_practice.jsonl`，还没连成过一整轮。单步：`lid.py off|on`，`square.py place|lid 90|see`。盒子转正只能走 `place`（先移后转）。细节在 ISSUES.md 的 P24 最后一段。树莓派已接外部电源。01:00 前主人说歇了：两手折好断电，服务开着。再开始先做 P24 末尾两条「没解决」，再跑整轮。
 
 2026-12-31 晚，小车停在客厅白桌边，玩形状盒（主人要的循环：开盖放左边、取出白块放右边、盖回去、把白块塞进洞里）。
 - 做完：左手重新标定；盖盖子和摆正盒子都用两只手推（`tools/llm/square.py`、`lid.py` 的 `nudge`），不夹。

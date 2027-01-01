@@ -32,7 +32,7 @@ WIDE, ROOM, OPEN = 1.35, .55, 3.2                                     # cm betwe
 HELD, SHIFT, RISEN = 10.6, (.62, -.21), .8                 # how the lid sits in the hand once it hangs there: turned by so many degrees round the fixed finger, moved (cm, arm directions at yaw 21.6) and
                                                            # higher than it was gripped. From the wrist picture before letting go; 11 degrees also in the landing before (2026-12-31)
 LAID = 90                                                  # degrees the lid lies turned on the box: it is square and fits all four ways, and the way it was made the wrist would have to go to -156, past its camera cable
-CROOKED = (13, -13)                                        # degrees besides; both hands reach the corners that then stick out
+CROOKED = (20, -20, 16, -16)                               # degrees besides, so that all four corners lie outside on the rim: at 20 the lid may be 2.4 cm off before one comes inside and drops in, at 13 only 1.8 (the owner saw a corner inside)
 HIGH = 9.                                                  # cm the hand rises before it goes anywhere: at home it is beside the box and lower than its wall, and took the box along (2026-12-31)
 OVER = 17.                                                 # cm over the table while the lid hangs in the hand, which is as high as the arm gets over the box: it hangs down by its far side nearly upright, and at 15 (and the hand sinks) took the box 3 to 5 cm along (film, 2026-12-31)
 BESIDE, NEARER, TURN = 20.5, 5., LAID                                   # cm the lid lies to the left of the box and nearer to the cart, and degrees turned
