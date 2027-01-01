@@ -46,10 +46,11 @@ MORE = 1.6                                                 # cm the finger ends 
 CLEAR, ASIDE = 2., (.4, -.5)                               # cm: lined up this far before it; the right finger is the thick one: aimed so much to the right, and seen to stand so much left, the two are on it evenly (12 tries, 2026-12-30)
 RISE = .9                                                  # cm the fingers run up the wall for every cm pushed harder (2026-12-31)
 LOW, UP = 1.65, .8                                        # cm: from 7 cm away the hand comes to stand this much too low (34 times, +- .34), and touching, the fingers run up this much at once (10 times, +- .4; 2026-12-31): allowed for beforehand, each saves a move and a look
-STANCE, BACK = (28., 26.), 23.                             # cm: where the thing is, ahead and left of the wheels, at the farthest when the arm pushes: at 32 it was nearly straight and too weak (2026-12-31); first the cart stops this much farther back
+STANCE, BACK = (26., 11.), 23.                             # cm: where the thing is, ahead and left of the wheels, when the arm pushes: right before the arm's foot. At 26 left the fingers stood 35 degrees askew and slid off (the owner saw it, 2026-12-31); farther ahead the arm is nearly straight and too weak; first the cart stops BACK farther back
 BASE = np.array([-4.8, 11.1, -34.])                        # the left arm's foot from the wheels; its zero height from the head camera
 WAY = [5.0, -48.0, -1.3, 49.3, -88.0]                      # joints: between home and a wall
-READY, AT, FACING = [-40.6, -22, -40, 62, -88], [29.8, 20.3, 35.0], 5.4      # joints 7 cm before a thing that was there (arm, cm) on a wall that much to the left; turned and moved to every other
+NEAR, OVER = 7., 1.5                                      # cm: the hand first stands so far before the thing and, by its joints, so much over it: it hangs lower than they say, and the thing is then wholly in the wrist picture
+SEED = [0, -15, -74, 83, -88]                              # joints near such a pose, to start reckoning from
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"]
 
 
@@ -72,7 +73,11 @@ class Wall:
 
     def __init__(self, ref, corners, size):
         self.sift = cv2.SIFT_create(4000, contrastThreshold=.02); self.k, self.d = self.find(ref); w, h = size[0] / 2, size[1] / 2
-        self.px = np.float64(corners); self.last = None; self.cm = np.array([[-w, -h, 0], [w, -h, 0], [w, h, 0], [-w, h, 0]])
+        self.px = np.float64(corners); self.last = None; self.cm = np.array([[-w, -h, 0], [w, -h, 0], [w, h, 0], [-w, h, 0]]); self.k, self.d = self.on(self.k, self.d, self.px); self.e = edges(ref)
+
+    def on(self, k, d, px):
+        """Only what is within 4 cm of the thing: beside a wall's corner the room behind it was followed instead, and the hand went 2 cm beside the button (2026-12-31)."""
+        H = cv2.getPerspectiveTransform(np.float32(px).reshape(4, 2), np.float32(self.cm[:, :2])); q = cv2.perspectiveTransform(flat(k).reshape(-1, 1, 2), H).reshape(-1, 2); ok = (np.abs(q) < self.cm[2, :2] + 4).all(1); return k[ok], d[ok]
 
     def find(self, im):
         """What to follow; not the fingers, they go along with the camera."""
@@ -83,15 +88,20 @@ class Wall:
         """The rectangle's corners in this picture (undistorted), how many points agreed. Compared with the first picture and with the last one
         it was found in, the better counts: in the dark from 6 cm to 2 cm in one go only 6 points agreed, between two near ones 60 to 260 (2026-12-31)."""
         k, d = self.find(im); best = None
-        for k0, d0, px in [(self.k, self.d, self.px)] + ([self.last] if self.last else []):
+        for k0, d0, px in [(self.k, self.d, self.px)] + ([self.last[:3]] if self.last else []):
             g = [a for a, b in cv2.BFMatcher().knnMatch(d0, d, k=2) if a.distance < .8 * b.distance]
             if len(g) < 12:
                 continue
             H, ok = cv2.findHomography(flat(k0[[a.queryIdx for a in g]]), flat(k[[a.trainIdx for a in g]]), cv2.RANSAC, .006)
             if H is not None and ok.sum() >= 12 and (best is None or ok.sum() > best[1]):
                 best = cv2.perspectiveTransform(px.reshape(-1, 1, 2), H), int(ok.sum())
+        if not best:                                       # too smooth for points: by its edges
+            for e0, px in [(self.e, self.px)] + ([self.last[3:1:-1]] if self.last else []):
+                c = by_edges(e0, px, edges(im), self.cm)
+                if c and (best is None or c[1] > best[1]):
+                    best = c
         if best:
-            self.last = k, d, best[0].reshape(4, 2)
+            self.last = *self.on(k, d, best[0]), best[0].reshape(4, 2), edges(im)
         return best
 
     def under(self, im):
@@ -105,6 +115,41 @@ class Wall:
         if not (c := self.corners(im)):
             return None
         _, r, t = cv2.solvePnP(self.cm, c[0], np.eye(3), None, flags=cv2.SOLVEPNP_IPPE); G, at = camera(T); return G @ cv2.Rodrigues(r)[0], G @ t.ravel() + at
+
+
+def lens():
+    w = table.M["wrist"]; return np.array([[w["f"], 0, 320], [0, w["f"], 240], [0, 0, 1.]]), np.array([w["k1"], 0, 0, 0.])
+
+
+def edges(im):
+    g = cv2.cvtColor(cv2.undistort(im, *lens()), cv2.COLOR_BGR2GRAY); g = cv2.GaussianBlur(cv2.createCLAHE(3, (8, 8)).apply(g), (0, 0), 2).astype(np.float32); return np.sqrt(np.hypot(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)))
+
+
+def by_edges(e0, px, e1, cm):
+    """Where the thing with corners px (undistorted) in a picture with edges e0 is in the one with edges e1: first shifted and larger or smaller, then exactly.
+    Its corners and how alike (0 to 100), or None. Without the fingers, and without what is more than 4 cm from it."""
+    K, D = lens(); f = K[0, 0]; c0 = np.reshape(px, (4, 2)) * f + [320, 240]; free = np.ones((480, 640), np.uint8); cv2.fillPoly(free, [np.array([[0, 479], [150, 340], [225, 300], [310, 285], [350, 350], [450, 479]])], 0); free = cv2.undistort(free, K, D)
+    def round_(c):                                         # the patch of surface that counts
+        H = cv2.getPerspectiveTransform(np.float32(cm[:, :2]), np.float32(c)); a, b = cm[2, :2] + 4; m = np.zeros((480, 640), np.uint8); cv2.fillPoly(m, [cv2.perspectiveTransform(np.float32([[[-a, -b]], [[a, -b]], [[a, b]], [[-a, b]]]), H).round().astype(int)], 1); return m & free
+    m0 = round_(c0); x, y, w, h = cv2.boundingRect(m0); q, pad, best = .25, 90, None; small = lambda a: cv2.copyMakeBorder(cv2.resize(a.astype(np.float32), None, fx=q, fy=q, interpolation=cv2.INTER_AREA), pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0); I, V = small(e1 * free), small(free)
+    for s in np.exp(np.arange(-.28, 1.01, .07)):
+        a = s * q; A = np.array([[a, 0, -x * a], [0, a, -y * a]]); wh = int(w * a), int(h * a)
+        if wh[0] >= I.shape[1] or wh[1] >= I.shape[0]:
+            continue
+        t, k = cv2.warpAffine(e0, A, wh), cv2.warpAffine(m0.astype(np.float32), A, wh); by = lambda a, b: cv2.matchTemplate(a, b.astype(np.float32), cv2.TM_CCORR); n = by(V, k); part = n > .35 * k.sum(); n = np.maximum(n, 1)
+        si, st = by(I, k), by(V, k * t); v = (by(I, k * t) - si * st / n) / np.sqrt(np.maximum((by(I * I, k) - si ** 2 / n) * (by(V, k * t * t) - st ** 2 / n), 1e-3)); v[~part] = -1; _, v, _, at = cv2.minMaxLoc(v)
+        if best is None or v > best[0]:
+            best = v, s, (np.array(at) - pad) / q
+    if best is None or best[0] < .42:                      # right ones .47 to .66, wrong ones .34 and .35 (2026-12-31)
+        return None
+    v, s, o = best; c = (c0 - [x, y]) * s + o; W = np.array([[s, 0, o[0] - x * s], [0, s, o[1] - y * s], [0, 0, 1]])
+    try:
+        like, H = cv2.findTransformECC(e1, e0, np.linalg.inv(W).astype(np.float32), cv2.MOTION_HOMOGRAPHY, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 1e-3), round_(c), 5); fine = cv2.perspectiveTransform(np.float32(c0).reshape(-1, 1, 2), np.linalg.inv(H)).reshape(4, 2)
+        if like > .4 and np.abs(fine - c).max() < 45:
+            c, v = fine, max(like, v)
+    except cv2.error:
+        pass
+    return ((c - [320, 240]) / f).reshape(-1, 1, 2), int(100 * v)
 
 
 def flat(p):
@@ -136,6 +181,11 @@ def part(im, T, o, into, size, at=None):
     if not fit and (at is None or not out):
         raise hand.Stop(f"the wrist camera sees nothing whole of {size.round(1).tolist()} cm; look at figures/llm/hand.jpg: give the size of a part that is wholly in it (size=WxH) or a pixel (at=U,V)")
     off, px, wh, m, _ = min(fit or out, key=lambda k: k[0]); v = im.copy(); cv2.drawContours(v, cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], -1, (0, 0, 255), 2); cv2.imwrite(str(OUT / "hand.jpg"), v); return px, size if fit else wh
+
+
+def bright(im):
+    """How light the wrist picture is, without the fingers."""
+    return float(im[:200].mean()) + 1
 
 
 def look():
@@ -207,9 +257,11 @@ class Robot:
         s = s[0]; a = p["into"] - s["into"]; self.m.at = np.r_[np.array(p["at"][:2]) - turned(np.array([*s["at"][:2], 0.]), a)[:2], a]; self.m.save(); self.seen = name, s; return s
 
     def drive(self, **k):
-        self.seen = None; r = roam.post("drive", **k); g = r["cart"]["gone"]; t = np.radians(self.m.at[2] + g["deg"] / 2); self.m.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; self.m.save()
+        was, self.seen = self.seen, None; r = roam.post("drive", **k); g = r["cart"]["gone"]; t = np.radians(self.m.at[2] + g["deg"] / 2); self.m.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; self.m.save()
         if r["result"] != "ok":
             raise hand.Stop(f"drive {k}: {r['result']}")
+        if was and abs(g["deg"]) < 5:                      # a short way straight on: where the thing is now is known. Nearer than 25 cm the depth camera sees only noise (2026-12-31)
+            a = np.radians(g["deg"] / 2); d = was[1]["at"] - g["m"] * 100 * np.array([np.cos(a), np.sin(a), 0]); self.seen = was[0], {**was[1], "at": turned(d, -g["deg"]), "into": was[1]["into"] - g["deg"]}
 
     def away(self):
         self.home(); roam.eyes_front(); self.drive(m=-BACK / 100); self.say(f"backed off {BACK:.0f} cm, hand home")
@@ -227,7 +279,7 @@ class Robot:
             if np.hypot(*(self.m.at[:2] - goal)) > 10:
                 raise hand.Stop("no way there")
             s = self.square(name)
-            if abs(s["at"][1] - STANCE[1]) < 8:
+            if abs(s["at"][1] - STANCE[1]) < 7:
                 return self.close_in(name, s)
         raise hand.Stop("does not get in front of it")
 
@@ -259,7 +311,7 @@ class Robot:
             if no:
                 raise hand.Stop(f"not up to it: {no}")
             if go > 1 or go < -1:                          # there is there only when the arm reaches it: .9 cm too far was once taken for arrived; hence also the 1 cm to spare
-                self.drive(m=round(go / 100, 3)); free -= go; s = self.again(name)
+                self.drive(m=round(go / 100, 3)); free -= go; s = self.seen[1] if self.seen else self.again(name)
             print(f"  there: {s['at'].round(1).tolist()}, wall {s['into']:+.1f} deg", flush=True)
             if s["at"][0] <= x:
                 break
@@ -291,7 +343,7 @@ class Robot:
         try:
             q = before(s["at"] - BASE, s["into"], to, deep)
         except hand.Stop:                                  # `go` stops where the middle can be pushed; higher or lower, or deeper, the cart has to stand nearer (the agent, 2026-12-31)
-            if not 15 < s["at"][0] < 45 or abs(s["at"][1] - STANCE[1]) > 9 or abs(s["into"]) > 8:
+            if not 15 < s["at"][0] < 45 or abs(s["at"][1] - STANCE[1]) > 8 or abs(s["into"]) > 8:
                 raise hand.Stop(f"the cart does not stand before it: say go {name} first")
             self.home(); s = self.close_in(name, s, to, deep); q = before(s["at"] - BASE, s["into"], to, deep)
         self.o = s["at"] - BASE
@@ -320,9 +372,14 @@ class Robot:
             elif i == 5:
                 raise hand.Stop("does not get in line with it; did not push")
             at = at + miss + n_ * (d / 2 if d > 4.5 else d - CLEAR); q = self.reach(at, q)
-        most = deep; deep = min(slide, most); g = at + n_ * (d + deep) + UP * R[:, 1]; end = np.array([b[0] + ASIDE[1], b[1]])
+        light, was = bright(im), np.array([lead[0], a[1]]); most = deep; deep = min(slide, most); g = at + n_ * (d + deep) + UP * R[:, 1]; end = np.array([b[0] + ASIDE[1], b[1]])
         for i in range(int(most) + 3):                     # along it to TO, then harder and harder there, by where the fingers are seen to stand
-            q = self.reach(g, q); im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_in{i}.jpg"), im); v = wall.under(im); self.say(f"{deep:.1f} cm in: fingers {None if v is None else v.round(1)} right, down of the middle, wanted {end}")
+            q = self.reach(g, q); im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_in{i}.jpg"), im); v = wall.under(im)
+            if v is not None and np.abs(v - was).max() > 4:      # a picture suddenly dark was matched wrongly, 8 cm beside, and the hand went there (2026-12-31)
+                v = None
+            was = was if v is None else v; self.say(f"{deep:.1f} cm in: fingers {None if v is None else v.round(1)} right, down of the middle, wanted {end}")
+            if not .75 < bright(im) / light < 1.33:        # a lamp went on or off at the first touch, and it pushed on four times (2026-12-31)
+                self.say("the light changed: enough"); break
             if v is None and i == 0:
                 raise hand.Stop("does not see where the fingers touch; did not push")
             if deep >= most:
@@ -346,12 +403,11 @@ def ik(g, q, level):
 
 
 def before(o, into, to=(0, 0), deep=5.):
-    """Joints with the finger ends 7 cm before a thing at o (arm, cm), and whether the arm can push it at `to` from there. 1.5 higher than READY
-    was: seven times running a button stood at the upper edge of the wrist picture, twice cut off by it (2026-12-31)."""
-    t, u, _, p = reach.axes(np.array(READY, float)); by = into - FACING; g = o + turned(t + reach.ENDS * p - np.array(AT), by) + [0, 0, 1.5]; u, p = turned(u, by), turned(p, by); lo, hi = reach.LOW, reach.HIGH[ARM]
+    """Joints with the finger ends NEAR before a thing at o (arm, cm), pointing square at it, the jaws side by side, and whether the arm can push it at `to` from there."""
+    n, u = turned(np.array([1., 0, 0]), into), turned(np.array([0, 1., 0]), into); p = n; g = o - NEAR * n + [0, 0, OVER]; lo, hi = reach.LOW, reach.HIGH[ARM]
     def e(q):
         t, a, _, c = reach.axes(q); return np.r_[3 * (t + reach.ENDS * c - g), 4 * (a - u), 4 * (c - p)]
-    r = least_squares(e, np.clip(READY, lo + .1, hi - .1), bounds=(lo, hi)); t, a, _, c = reach.axes(r.x); off = float(np.linalg.norm(t + reach.ENDS * c - g)); level = c * [1, 1, 0] - [0, 0, .1]; n, right = turned(np.array([1., 0, 0]), into), turned(np.array([0, -1., 0]), into)
+    r = least_squares(e, np.clip(SEED, lo + .1, hi - .1), bounds=(lo, hi)); t, a, _, c = reach.axes(r.x); off = float(np.linalg.norm(t + reach.ENDS * c - g)); level = c * [1, 1, 0] - [0, 0, .1]; right = -u
     push = max(ik(o + n * (deep - 1) + right * to[0] + [0, 0, -to[1] + k], r.x, level)[1] for k in ((0,) if any(to) else (-2.3, 2.3)))      # - 1: MORE, less the .6 by which the surface is found nearer or farther
     if off > 2 or reach.angle(c, p) > 20 or push > .5:
         raise hand.Stop(f"the arm does not reach it at {o.round(1).tolist()}: before it {off:.1f} cm, pushing {push:.1f} cm short")
