@@ -44,7 +44,7 @@ ARM = "left"
 TIP = (250, 322)                                           # where the finger ends are in the wrist picture, the hand shut
 MORE = 1.6                                                 # cm the finger ends are farther from the camera than the joints say: standing on the wall they were 1.5 "before" it (2026-12-30)
 CLEAR, ASIDE = 2., (.4, -.5)                               # cm: lined up this far before it; the right finger is the thick one: aimed so much to the right, and seen to stand so much left, the two are on it evenly (12 tries, 2026-12-30)
-RISE = .9                                                  # cm the fingers run up the wall for every cm pushed harder (2026-12-31)
+RISE = .5                                                  # cm the fingers run up the wall for every cm pushed harder: .9 with the hand askew; square to the wall that led them .3 to .4 too low, above and below (2026-12-31)
 LOW, UP = 1.65, .8                                        # cm: from 7 cm away the hand comes to stand this much too low (34 times, +- .34), and touching, the fingers run up this much at once (10 times, +- .4; 2026-12-31): allowed for beforehand, each saves a move and a look
 STANCE, BACK = (26., 11.), 23.                             # cm: where the thing is, ahead and left of the wheels, when the arm pushes: right before the arm's foot. At 26 left the fingers stood 35 degrees askew and slid off (the owner saw it, 2026-12-31); farther ahead the arm is nearly straight and too weak; first the cart stops BACK farther back
 BASE = np.array([-4.8, 11.1, -34.])                        # the left arm's foot from the wheels; its zero height from the head camera
@@ -307,7 +307,7 @@ class Robot:
                     before(np.array([x, *s["at"][1:]]) - BASE, s["into"], to, deep)
                 except hand.Stop:
                     continue
-                go = s["at"][0] - x + 1; no = f"{go:.1f} cm to go, {free:.1f} free" if not -8 < go < min(100 * roam.LEG, free - 1) else None; break
+                go = s["at"][0] - x + 1; go = free - 1.1 if 0 < go - free + 1.1 < 2 else go; no = f"{go:.1f} cm to go, {free:.1f} free" if not -8 < go < min(100 * roam.LEG, free - 1) else None; break
             if no:
                 raise hand.Stop(f"not up to it: {no}")
             if go > 1 or go < -1:                          # there is there only when the arm reaches it: .9 cm too far was once taken for arrived; hence also the 1 cm to spare
@@ -378,7 +378,8 @@ class Robot:
             if v is not None and np.abs(v - was).max() > 4:      # a picture suddenly dark was matched wrongly, 8 cm beside, and the hand went there (2026-12-31)
                 v = None
             was = was if v is None else v; self.say(f"{deep:.1f} cm in: fingers {None if v is None else v.round(1)} right, down of the middle, wanted {end}")
-            if not .75 < bright(im) / light < 1.33:        # a lamp went on or off at the first touch, and it pushed on four times (2026-12-31)
+            new, light = bright(im) / light, bright(im)
+            if not ((.6 if i == 0 else .75) < new < (1.67 if i == 0 else 1.33)) and (v is None or np.abs(v - end).max() < 1.2):      # a lamp went on or off, and it pushed on four times. Since the last picture, and not before the fingers are at TO while they are seen: in a dark room the hand's own shadow was taken for it (2026-12-31)
                 self.say("the light changed: enough"); break
             if v is None and i == 0:
                 raise hand.Stop("does not see where the fingers touch; did not push")
