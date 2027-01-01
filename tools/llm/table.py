@@ -55,7 +55,7 @@ def room(p, d, b):
 def project(P, T):
     """camgeom.project, but points far outside the picture stay outside: the lens term alone folds them back in."""
     w = M["wrist"]; c = (P - T[:3, 3] * 100) @ T[:3, :3] @ cv2.Rodrigues(np.asarray(w["rvec"], float))[0].T + w["t"]
-    u = c[:, :2] / np.maximum(c[:, 2:3], 2.); r2 = np.minimum((u ** 2).sum(1, keepdims=True), .5)
+    u = c[:, :2] / np.maximum(c[:, 2:3], 2.); r2 = np.minimum((u ** 2).sum(1, keepdims=True), .9)
     return u * (1 + w["k1"] * r2) * w["f"] + (320, 240)
 
 

@@ -139,7 +139,7 @@ def ik_fast(x, y, z, yaw, leans):
         if d[0] > 4.0:                                     # no pose in the table comes near: not reachable at this lean
             continue
         for k in ks:
-            s = Q[k].copy(); s[0] = pan; s[4] = (yaw - pan - 180 + 180) % 360 - 180 - 0.0
+            s = Q[k].copy(); s[0] = pan; s[4] = (yaw + pan - 180 + 180) % 360 - 180 - 0.0
             for roll in (s[4], s[4] + 360, s[4] - 360):
                 if LO[4] <= roll <= HI[4]:
                     s[4] = roll; q, _ = solve(x, y, z, yaw, s, lean)
@@ -229,7 +229,10 @@ class Arm(threading.Thread):
         super().__init__(daemon=True)
         self.dev, self.lock, self.shut, self.robot = part.dev, part.lock, part.shut, part.robot; b = self.dev.bus
         self.floor = config(self.robot).get("floor_cm", FLOOR) if self.robot else FLOOR      # the desk's, unless the arm stands at another height
-        self.lo = np.r_[LO[:3], -30, LO[4], self.shut]      # "joints" may bend the wrist this far, the owner did it by hand (-32, 2026-12-30); "to" keeps to LO
+        mine = (config(self.robot) if self.robot else {}).get("hand") or {}
+        self.zero = np.array([0, *mine.get("zero", (0, 0, 0)), 0, 0], float)      # what the motors say + this = the real angles (calib_eyes.py): the left elbow was 7 degrees off and the arm reached 3 cm farther than it said (2026-12-31)
+        self.hi = HI + self.zero; self.lo = np.r_[LO[:3], -30, LO[4], self.shut] + self.zero      # "joints" may bend the wrist this far, the owner did it by hand (-32, 2026-12-30); "to" keeps to LO
+        self.roll = mine.get("roll", (LO[4], HI[4]))      # farther round, and the cable pulls the plug out of the wrist camera: +28 did (2026-12-31)
         c = self.dev.calibration["gripper"]; self.g0, self.g1 = c.range_min, (c.range_max - c.range_min) / 100
         low = round(self.g0 + self.shut * self.g1)
         if int(b.read("Min_Position_Limit", "gripper", normalize=False, num_retry=3)) != low:
@@ -258,7 +261,7 @@ class Arm(threading.Thread):
 
     def read(self):
         o = self.dev.get_observation()
-        q = np.array([o[n + ".pos"] for n in NAMES], float)
+        q = np.array([o[n + ".pos"] for n in NAMES], float) + self.zero
         if q[5] <= 0:                                       # LeRobot stops at 0; ask for the real position
             q[5] = (int(self.dev.bus.read("Present_Position", "gripper", normalize=False, num_retry=3)) - self.g0) / self.g1
         return q
@@ -344,7 +347,7 @@ class Arm(threading.Thread):
                         # all joints arrive together, so the path stays the one planned
                         k = max(1.0, (np.abs(d[:5]) / lim[:5]).max())
                         step = np.r_[d[:5] / k, np.clip(d[5], -lim[5], lim[5])]
-                        self.cmd = np.clip(self.cmd + step, np.minimum(self.lo, self.q), np.maximum(HI, self.q))
+                        self.cmd = np.clip(self.cmd + step, np.minimum(self.lo, self.q), np.maximum(self.hi, self.q))
                         behind = np.abs(self.cmd - self.q)[:5] > STALL_DEG
                         self.late[:5] = np.where(behind, self.late[:5] + 1 / HZ, 0)
                         if self.late.max() > STALL_S:
@@ -353,7 +356,7 @@ class Arm(threading.Thread):
                     self.trace.append(np.r_[time.perf_counter(), self.cmd, self.q])
                     if self.torque_on:
                         low = self.cmd[5] < 0
-                        self.dev.send_action({n + ".pos": float(v) for n, v in zip(NAMES[:5] if low else NAMES, self.cmd)})
+                        self.dev.send_action({n + ".pos": float(v) for n, v in zip(NAMES[:5] if low else NAMES, self.cmd - self.zero)})
                         if low:
                             self.dev.bus.write("Goal_Position", "gripper", round(self.g0 + self.cmd[5] * self.g1), normalize=False, num_retry=1)
                 misses = 0
@@ -403,8 +406,12 @@ class Arm(threading.Thread):
         end, lean = ik(x, y, z, yaw, self.cmd, *([(lean,)] if lean is not None else []))
         if end is None:
             return f"refused: x={x} y={y} z={z} yaw={yaw} is out of reach"
+        if (end < self.lo[:5]).any() or (end > self.hi[:5]).any():
+            return f"refused: x={x} y={y} z={z} yaw={yaw} is out of reach"
+        if not self.roll[0] <= end[4] <= self.roll[1]:
+            return f"refused: x={x} y={y} z={z} yaw={yaw} would turn the wrist to {end[4]:.0f}, its camera cable allows {self.roll[0]} to {self.roll[1]}"
         if keep:                                            # carry the sag correction over from the last move
-            end = np.clip(end + self.trim, LO[:5], HI[:5])
+            end = np.clip(end + self.trim, self.lo[:5], self.hi[:5])
         T = tip(self.cmd); p0 = T[:3, 3] * 100; p1 = np.array([x, y, z], float)
         # A straight tip path only matters near things (going down to a cube, leaving it).
         # High up it was a solver run every 1.5 cm, seconds of pause on a long move.
@@ -416,7 +423,7 @@ class Arm(threading.Thread):
             # bend the joint-space path back onto the line, position only
             TT = tip(g).copy(); TT[:3, 3] = p / 100
             if i < n:
-                g[:5] = np.clip(kin.inverse_kinematics(g[:5], TT, orientation_weight=0.002), LO[:5], HI[:5])
+                g[:5] = np.clip(kin.inverse_kinematics(g[:5], TT, orientation_weight=0.002), self.lo[:5], self.hi[:5])
             else:
                 g[:5] = end
             way.append(g)
@@ -440,7 +447,7 @@ class Arm(threading.Thread):
                 break
             trim = np.clip(trim + 0.7 * e, -7, 7)
             self.trim = trim
-            g = np.r_[np.clip(end + trim, LO[:5], HI[:5]), self.goal[5]]
+            g = np.r_[np.clip(end + trim, self.lo[:5], self.hi[:5]), self.goal[5]]
             self.go(g, speed)
         return "ok" if not self.frozen else "frozen: " + self.event
 
@@ -482,7 +489,7 @@ def main():
                 "cooling": arm.cooling, "torque_on": arm.torque_on}
 
     def home(arm):
-        rest = REST.copy()
+        rest = REST + arm.zero
         if 10 < arm.q[5] < 25.5:   # holding or wedged cube: never close to REST[5]=1.0
             rest[5] = max(float(arm.cmd[5]), float(arm.q[5]))
         if np.max(np.abs(arm.q[:5] - rest[:5])) < 3.0 and abs(arm.q[5] - rest[5]) < 3.0:
@@ -527,7 +534,7 @@ def main():
                 arm.close_soft(float(b["soft"]), float(b.get("to", 0)))
                 load, alarm = arm.gripper_effort(); arm.holds = load >= 11                       # 6-9 % on nothing, 14 and more on a thing
                 return {"result": "ok" if not arm.frozen else "frozen: " + arm.event, "load": load, "alarm": alarm, **state(arm)}
-            g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), arm.lo[5], HI[5]); arm.go(g, wait=3)
+            g = arm.goal.copy(); g[5] = np.clip(float(b["pos"]), arm.lo[5], arm.hi[5]); arm.go(g, wait=3)
             time.sleep(0.3); arm.holds = arm.q[5] - g[5] > 3              # told to close further than it got: a thing is in the way
         elif path == "/smooth":
             SMOOTH["on"] = bool(b.get("on", 1))
@@ -540,9 +547,11 @@ def main():
             g = arm.goal.copy()
             for k, v in b.items():
                 if k in NAMES:
-                    i = NAMES.index(k); g[i] = np.clip(float(v), arm.lo[i], HI[i])
+                    i = NAMES.index(k); g[i] = np.clip(float(v), arm.lo[i], arm.hi[i])
             if tip(g)[2, 3] * 100 < arm.floor and tip(g)[2, 3] < tip(arm.q)[2, 3]:
                 r = "refused: tip would go below the table"
+            elif not arm.roll[0] <= g[4] <= arm.roll[1]:
+                r = f"refused: the wrist at {g[4]:.0f}, its camera cable allows {arm.roll[0]} to {arm.roll[1]}"
             else:
                 arm.go(g, float(b.get("speed", 30)))
         elif path == "/head":
@@ -565,6 +574,13 @@ def main():
         elif path == "/resume":
             STOPFILE.unlink(missing_ok=True)
             for x in arms.values():
+                if "verload" in x.event:                    # a motor that protects itself takes no orders until it was switched off once (gripper at 40 % for ten seconds, 2026-12-31)
+                    with x.lock:
+                        try:
+                            x.dev.bus.write("Torque_Enable", "gripper", 0, normalize=False, num_retry=3)
+                        except Exception as e:             # its answer still carries the old alarm
+                            print("[resume]", e, flush=True)
+                        x.dev.bus.write("Torque_Enable", "gripper", 1, normalize=False, num_retry=3); x.q = x.read(); x.cmd = x.q.copy()
                 x.set_torque(True); x.goal = x.cmd.copy(); x.late[:] = 0
                 x.frozen, x.event = False, ""; x.last_cmd_t = time.time()
             if cart:
