@@ -27,11 +27,18 @@ from eyes import head
 
 FILE = eyes.HERE.parents[1] / "figures/llm/roam.npz"
 CELL, N = 5., 400                                           # cm, cells: 20 m square, the start in the middle
-FRONT, SIDE, SPARE, NEAR, FAR = 14., 28., 15., 100., 350.  # cm from the middle between the wheels: where the cart ends, half its breadth (32: would not go where 64 cm were free, and it went through; 26: caught a door frame, 2026-12-31), what stays free, seen from here on, trusted to here
+FRONT, SIDE, SPARE, NEAR, FAR = 9.6, 28., 15., 100., 350.  # cm from the middle between the wheels: where the cart ends, half its breadth (32: would not go where 64 cm were free, and it went through; 26: caught a door frame, 2026-12-31), what stays free, seen from here on, trusted to here
 LEG = .5
-YAW, AHEAD = 5.5, 3.                                       # with the head at pan 0 the camera looks this many degrees left of where the cart drives, and stands this many cm ahead of the wheels
+YAW = 5.5                                                  # with the head at pan 0 the camera looks this many degrees left of where the cart drives
+NECK, CAMERA = (-6.2, -.4), (5., 1.6)                      # cm: the head's axis from the middle between the wheels (ahead, left), and the depth camera before and left of that axis: it swings
+                                                           # round when the head turns. Taken for fixed 3 cm ahead, one switch moved 5 cm with the head and 16 from behind; now .3 (17 looks, 4 headings, 2026-12-31)
 PITCH, DRIVE, HIGH = 22., 25., 112.                                     # degrees the camera looks down at tilt 0; the tilt for driving: floor from the bumper to some metres away in one look; the camera over the floor, cm
 PAN = [0., 0.]
+
+
+def camera(pan):
+    """Where the depth camera is with the head turned so: cm ahead of the wheels, left; and the way it looks (radians left)."""
+    a = np.radians(YAW + pan); return NECK[0] + CAMERA[0] * np.cos(a) - CAMERA[1] * np.sin(a), NECK[1] + CAMERA[0] * np.sin(a) + CAMERA[1] * np.cos(a), a
 
 
 def post(k, **b):
@@ -70,7 +77,7 @@ def floor(z):
         n, h = up, HIGH
     else:
         k = np.abs(P @ best[1] + best[2]) < 2; q = P[k]; m = q.mean(0); n = np.linalg.svd(q - m, full_matrices=False)[2][2]; n = n * (-1 if n @ up < 0 else 1); h = -n @ m
-    ahead = np.array([0, 0, 1.]) - n[2] * n; ahead /= np.linalg.norm(ahead); left = np.cross(n, ahead); a = np.radians(YAW + PAN[0]); x, y = P @ ahead, P @ left; return np.c_[x * np.cos(a) - y * np.sin(a) + AHEAD, x * np.sin(a) + y * np.cos(a), P @ n + h], h
+    ahead = np.array([0, 0, 1.]) - n[2] * n; ahead /= np.linalg.norm(ahead); left = np.cross(n, ahead); cx, cy, a = camera(PAN[0]); x, y = P @ ahead, P @ left; return np.c_[x * np.cos(a) - y * np.sin(a) + cx, x * np.sin(a) + y * np.cos(a) + cy, P @ n + h], h
 
 
 class Map:
@@ -104,7 +111,7 @@ class Map:
         was, now = fit(np.array([old, best]), 6.)
         far = np.hypot(*(best - old)[:2]) + 1.5 * abs(best[2] - old[2])          # the farther, the clearer it must be: legs beside a bare wall once moved a standing cart 33 cm for .15 (2026-12-31)
         e = best - old; gone = (np.inf, np.inf) if self.sure is None else (np.hypot(*(old - self.sure)[:2]), abs(old[2] - self.sure[2]))      # nor farther than the wheels can have lost since: looking into a new room it once jumped 46 cm after half a metre
-        if np.hypot(*e[:2]) > 8 + .15 * gone[0] + .15 * gone[1] or abs(e[2]) > 6 + .3 * gone[1] or far > 12 and now < .9:      # far off and right fitted .92 to .99 that night, but for one .88; far off and wrong .61 to .87
+        if np.hypot(*e[:2]) > 3 + .08 * gone[0] + .05 * gone[1] or abs(e[2]) > 2 + .06 * gone[1] or far > 12 and now < .9:      # far off and right fitted .92 to .99 that night, but for one .88; far off and wrong .61 to .87
             return was
         if now > .6 and (far < 4 or now > was + .03 + .006 * far):
             self.sure = best.copy()
@@ -135,12 +142,16 @@ class Map:
     def look(self, z):
         """What one look shows, (ahead, left) in cm: things to find the place by, free floor, things in the way; and the camera's height."""
         # looking level, the floor some metres off comes out a few cm too high: there only what is higher than 15 cm is something
-        p, h = floor(z); walls = p[(p[:, 0] < FAR) & (p[:, 2] > 15) & (p[:, 2] < 150) & (np.hypot(p[:, 0], p[:, 1]) > 45)]; p = p[(p[:, 0] < FAR) & ~((p[:, 0] > -30) & (p[:, 0] < FRONT + 4) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4))]
+        p, h = floor(z); walls = p[(p[:, 0] < FAR) & (p[:, 2] > 15) & (p[:, 2] < 150) & (np.hypot(p[:, 0], p[:, 1]) > 45)]; p = p[(p[:, 0] < FAR) & ~((p[:, 0] > -35) & (p[:, 0] < FRONT + 4) & (np.abs(p[:, 1]) < SIDE + 2) & (p[:, 2] > 4))]
         return walls[:, :2], p[np.abs(p[:, 2]) < 3 + p[:, 0] / 100][:, :2], p[(p[:, 2] > (15 if PAN[1] < 10 else 4 + p[:, 0] / 70)) & (p[:, 2] < 150)][:, :2], h
 
     def paint(self, low, up):
         f, o = np.zeros((N, N), int), np.zeros((N, N), int); np.add.at(f, tuple(self.cells(low).T), 1); np.add.at(o, tuple(self.cells(up).T), 1)
         self.g[f >= 2] = 1; self.g[o >= 3] = 2
+        x, y = np.mgrid[-22.:FRONT:2.5, -SIDE:SIDE:2.5]; here = tuple(self.cells(np.c_[x.ravel(), y.ravel()]).T)      # where the cart stands there is nothing: old specks in front of a switch once shut it in (2026-12-31)
+        self.g[here] = 1
+        if self.room is not None:
+            self.room[here] = 1
 
     def see(self, z):
         walls, low, up, h = self.look(z); self.settle(walls); self.paint(low, up); return h
@@ -169,7 +180,7 @@ class Map:
         """[(kind, value)]: legs to within `close` cm of goal (map, cm), as "deg" and "m"; None if there is none. Cells of 5 cm, headings of 5 degrees."""
         yy = np.hypot(*(np.indices((N, N)) - N / 2 + .5 - (self.at[:2] / CELL)[:, None, None])) * CELL; bad = ((self.g == 2) | (self.g == 0) & (yy > NEAR + 15)).astype(np.float32); hit = []
         for a in np.radians(np.arange(72) * 5.):
-            k = np.zeros((31, 31), np.float32); i, j = (np.indices((31, 31)) - 15) * CELL; x, y = i * np.cos(a) + j * np.sin(a), -i * np.sin(a) + j * np.cos(a); k[(x > -20) & (x < FRONT + 6) & (np.abs(y) <= SIDE)] = 1; hit.append(cv2.filter2D(bad, -1, k, borderType=cv2.BORDER_REPLICATE) > 1.5)
+            k = np.zeros((31, 31), np.float32); i, j = (np.indices((31, 31)) - 15) * CELL; x, y = i * np.cos(a) + j * np.sin(a), -i * np.sin(a) + j * np.cos(a); k[(x > -25) & (x < FRONT + 6) & (np.abs(y) <= SIDE)] = 1; hit.append(cv2.filter2D(bad, -1, k, borderType=cv2.BORDER_REPLICATE) > 1.5)
         s = (*(int(v) for v in np.round(self.at[:2] / CELL)), int(round(self.at[2] / 5)) % 72); G = goal / CELL; Q = [(0, 0., s)]; cost = {s: 0.}; back = {}; end = None
         while Q and len(cost) < 400000:
             _, c, n = heapq.heappop(Q); x, y, a = n
@@ -240,7 +251,7 @@ def travel(m, u, v, dry, most, goal=None, close=20.):
         if not legs or dry or n == most:
             break
         for k, v in legs[:1 if legs[0][0] == "m" or abs(legs[0][1]) > 20 else 2]:
-            v = float(np.clip(v, -40, 40) if k == "deg" else min(v, LEG)); r = post("drive", **{k: v}); g = r["cart"]["gone"]; t = np.radians(m.at[2] + g["deg"] / 2); m.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; m.save(); print(f"  {k} {v:.2f}: {r['result']}", flush=True)
+            v = float(np.clip(v, -175, 175) if k == "deg" else min(v, LEG)); r = post("drive", **{k: v}); g = r["cart"]["gone"]; t = np.radians(m.at[2] + g["deg"] / 2); m.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; m.save(); print(f"  {k} {v:.2f}: {r['result']}", flush=True)
             if r["result"] != "ok":
                 return im, z
         im, z = shots(); m.see(z); m.save()

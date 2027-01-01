@@ -14,8 +14,8 @@ from eyes import head
 
 def cart(P, pan, tilt):
     """From the head's depth camera to the cart: cm ahead of the wheels, left, up from the camera."""
-    d = np.radians(roam.PITCH + tilt); a = np.radians(roam.YAW + pan); f, l = P[..., 2] * np.cos(d) - P[..., 1] * np.sin(d), -P[..., 0]
-    return np.stack([f * np.cos(a) - l * np.sin(a) + roam.AHEAD, f * np.sin(a) + l * np.cos(a), -P[..., 1] * np.cos(d) - P[..., 2] * np.sin(d)], -1)
+    d = np.radians(roam.PITCH + tilt); cx, cy, a = roam.camera(pan); f, l = P[..., 2] * np.cos(d) - P[..., 1] * np.sin(d), -P[..., 0]
+    return np.stack([f * np.cos(a) - l * np.sin(a) + cx, f * np.sin(a) + l * np.cos(a) + cy, -P[..., 1] * np.cos(d) - P[..., 2] * np.sin(d)], -1)
 
 
 def points(z, shape):
