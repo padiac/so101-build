@@ -42,6 +42,35 @@ def snap(robot, n=6, wait=True):
     return median(np.frombuffer(r.stdout[:len(r.stdout) // (W * H * 2) * W * H * 2], np.uint16))
 
 
+def feed(robot, n=6):
+    """For eyes.shots, over one ssh that stays open: a depth picture (millimetres, zlib, its length before it) for every newline that comes in, of frames
+    taken after it. Any other byte only says that somebody is still there: ten seconds without one and it ends. Seven had stayed behind when their callers
+    were gone, and the first one kept the camera (2026-12-31). Starting ssh, Python and the camera anew took 1.9 s for each (2026-12-31)."""
+    import os, select, zlib
+    c = json.loads((ROOT / "robots" / f"{robot}.json").read_text(encoding="utf-8"))["cameras"]["head"].replace(":1.4-", ":1.0-"); size = W * H * 2; got = []; new = threading.Condition()
+    with Busy():
+        p = subprocess.Popen(["v4l2-ctl", "-d", c, f"--set-fmt-video=width={W},height={H},pixelformat=Z16 ", "--stream-mmap", "--stream-skip=8", "--stream-to=-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=size)
+
+        def run():
+            while len(f := p.stdout.read(size)) == size:
+                with new:
+                    got.append((time.time(), f)); del got[:-n]; new.notify()
+            got.clear(); p.kill()
+        threading.Thread(target=run, daemon=True).start()
+        try:
+            while select.select([0], [], [], 10)[0] and (b := os.read(0, 64)):
+                if b"\n" not in b:
+                    continue
+                t = time.time() + .1                       # older ones may still have been on their way
+                with new:
+                    ok = new.wait_for(lambda: len(got) == n and got[0][0] > t, 4); raw = b"".join(f for _, f in got)
+                if not ok:
+                    return
+                z = zlib.compress((np.nan_to_num(median(np.frombuffer(raw, np.uint16))) * 10).astype(np.uint16).tobytes(), 1); sys.stdout.buffer.write(len(z).to_bytes(4, "big") + z); sys.stdout.buffer.flush()
+        finally:
+            p.kill()
+
+
 def median(raw):
     z = raw.reshape(-1, H, W).astype(np.float32)
     if not len(z):
@@ -154,7 +183,9 @@ def find(robot, z=None):
     return out
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1] == "feed":
+    feed(sys.argv[2])
+elif __name__ == "__main__":
     s = scene(snap(sys.argv[1])); print(json.dumps(s))
     if "head_to_arm" in json.loads((ROOT / "robots" / f"{sys.argv[1]}.json").read_text(encoding="utf-8")):
         print(json.dumps(find(sys.argv[1])))

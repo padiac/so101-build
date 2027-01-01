@@ -6,16 +6,16 @@
     act.py now                     head.jpg, left_wrist.jpg, right_wrist.jpg as they are, nothing moves
     act.py find NAME U,V [N] [WxH] what is at that pixel of picture N (default 9): its place, size and the way it faces, remembered as NAME; WxH:
                                    of several outlines there (button, frame, plate) the one nearest to this
-    act.py go NAME [dry]           the cart to where the left arm can push it, square to it; dry: only the way
+    act.py go NAME [dry] [left|right]   the cart to where an arm can push it, square to it: the one with the shorter way, or the one named; dry: only the way
     act.py push NAME FROM TO [deep=5] [slide=2] [size=WxH] [at=U,V]
                                    the closed fingers touch it at FROM and slide, pushing, to TO, then push `deep` cm into it there. FROM, TO:
                                    RIGHT,DOWN in cm from its middle, the same twice: straight in. size: of the part pushed, when known exactly.
                                    at: a pixel of that part in the last hand.jpg, when the outline drawn there was the wrong one
     act.py hand NAME               only the hand before it, to look: figures/llm/hand.jpg
-    act.py away                    back 25 cm from what the cart stands before
+    act.py away                    back 26 cm from what the cart stands before; after a push that is done by itself
 
 Several in one call are done one after the other, each in quotes, and that is faster: act.py "go lamp" "push lamp 0,0 0,2". Whatever happens, the
-hand comes back from the wall and home at the end. After a push figures/llm/act.jpg shows hand and head camera before (above), pushing (middle) and after
+hand comes back from the wall and home at the end, and after a push the cart backs off. After a push figures/llm/act.jpg shows hand and head camera before (above), pushing (middle) and after
 (below); whether it did what was wanted, whoever looks at it decides. Things on a table: eyes.py, step.py. Driving to a spot of the floor: roam.py.
 
 All is worked out before anything moves (the owner, 2026-12-31: not a look, a bit, a look, a bit). What was learned on light switches: a hand going
@@ -40,18 +40,55 @@ import roam
 import table
 
 FILE = roam.FILE.with_name("places.json"); OUT = roam.FILE.parent
-ARM = "left"
-TIP = (250, 322)                                           # where the finger ends are in the wrist picture, the hand shut
-MORE = 1.6                                                 # cm the finger ends are farther from the camera than the joints say: standing on the wall they were 1.5 "before" it (2026-12-30)
-CLEAR, ASIDE = 2., (.4, -.5)                               # cm: lined up this far before it; the right finger is the thick one: aimed so much to the right, and seen to stand so much left, the two are on it evenly (12 tries, 2026-12-30)
-RISE = .5                                                  # cm the fingers run up the wall for every cm pushed harder: .9 with the hand askew; square to the wall that led them .3 to .4 too low, above and below (2026-12-31)
-LOW, UP = 1.65, .8                                        # cm: from 7 cm away the hand comes to stand this much too low (34 times, +- .34), and touching, the fingers run up this much at once (10 times, +- .4; 2026-12-31): allowed for beforehand, each saves a move and a look
-STANCE, BACK = (21., 14.), 26.                             # cm: where the thing is, ahead and left of the wheels, when the arm pushes: right before the arm's foot. At 15 left of it the fingers stood 35 degrees askew and slid off (the owner saw it, 2026-12-31); farther ahead the arm is nearly straight and too weak; first the cart stops BACK farther back
-BASE = np.array([-9.8, 12.9, -35.2])                        # the left arm's foot from the wheels; its zero height from the head camera
+BACK = 26.                                                 # cm: first the cart stops so much farther back than it pushes from
+RISE = .5                                                  # cm the fingers run up the wall for every cm pushed harder: .9 with the hand askew; square to the wall that led them .3 to .4 too low, above and below (left hand, 2026-12-31)
+CLEAR = 2.                                                 # cm: lined up this far before it
+# What differs from hand to hand. Measured: TIP, where the finger ends are in its wrist picture, shut, and FINGERS, the patch they cover there; FOOT, the
+# arm's foot from the wheels (ahead, left; its zero height from the head camera), and TURN, degrees left the arm is mounted askew; STANCE, where the thing is, ahead
+# and left of the wheels, when it pushes: right before the arm's foot. At 15 left of it the fingers stood 35 degrees askew and slid off (the owner saw it,
+# 2026-12-31); farther ahead the arm is nearly straight and too weak. MORE, cm the finger ends are farther from the camera than the joints say: what `push` prints
+# as "by the picture .. before it" when the fingers touch, with MORE 0. Without it the right hand leaned on the switch's rim and could not get in line (2026-12-31).
+# Tried out, each only saves a move and a look, the right hand does without: ASIDE, aimed so much to the right going
+# in and sliding, as the left hand's right finger is the thick one; LOW, cm the hand comes to stand too low from 7 cm away; UP, cm the fingers run up touching.
+HANDS = {
+    "left": dict(TIP=(250, 322), FINGERS=[[0, 479], [150, 340], [225, 300], [310, 285], [350, 350], [450, 479]], FOOT=np.array([-9.8, 12.9, -35.2]), TURN=0., STANCE=(21., 14.),
+                 MORE=1.6, ASIDE=(.4, -.5), LOW=1.65, UP=.8),      # standing on the wall 1.5 "before" it; 12 tries; 34 times, +- .34; 10 times, +- .4 (2026-12-30, 31)
+    "right": dict(TIP=(312, 360), FINGERS=[[130, 479], [250, 375], [300, 345], [325, 345], [375, 375], [490, 479]], FOOT=np.array([-10., -16.8, -35.2]), TURN=2.9, STANCE=(21., -15.),      # so that what head and hand see agrees (2 looks, 2026-12-31): reckoned from the other arm it was 8 cm beside, and the hand slid off askew
+                  MORE=1.2, ASIDE=(0., 0.), LOW=0., UP=0.),
+}
+
+
+def enough(x, y, more=0.):
+    """Whether what is x cm ahead and y cm too far left of where the arm wants it can be made good on the last bit, going in slanting by at most 15 degrees."""
+    return 30 < x < 75 and abs(y) < .27 * (x - STANCE[0]) + more
+
+
+def take(arm):
+    """From here on this hand."""
+    globals().update(HANDS[arm], ARM=arm); hand.arm.ARM = arm; table.use(reach.ROBOT[arm])
+
+
 WAY = [5.0, -48.0, -1.3, 49.3, -88.0]                      # joints: between home and a wall
 NEAR, OVER = 7., 1.5                                      # cm: the hand first stands so far before the thing and, by its joints, so much over it: it hangs lower than they say, and the thing is then wholly in the wrist picture
 SEED = [0, -15, -74, 83, -88]                              # joints near such a pose, to start reckoning from
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"]
+
+
+class Along(threading.Thread):
+    """Something that goes on while the program does something else. `end` waits for it; what went wrong in it is raised there."""
+    def __init__(self, f, *a, **k):
+        super().__init__(daemon=True); self.f, self.x = lambda: f(*a, **k), None; self.start()
+
+    def run(self):
+        try:
+            self.f()
+        except Exception as x:
+            self.x = x
+
+    def end(self):
+        self.join()
+        if self.x:
+            raise self.x
 
 
 def turned(v, deg):
@@ -81,7 +118,7 @@ class Wall:
 
     def find(self, im):
         """What to follow; not the fingers, they go along with the camera."""
-        m = np.full(im.shape[:2], 255, np.uint8); cv2.fillPoly(m, [np.array([[0, 479], [150, 340], [225, 300], [310, 285], [350, 350], [450, 479]])], 0)
+        m = np.full(im.shape[:2], 255, np.uint8); cv2.fillPoly(m, [np.array(FINGERS)], 0)
         k, d = self.sift.detectAndCompute(cv2.createCLAHE(3, (8, 8)).apply(cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (0, 0), 1.5)), m); return np.array([p.pt for p in k]), d
 
     def corners(self, im):
@@ -128,7 +165,7 @@ def edges(im):
 def by_edges(e0, px, e1, cm):
     """Where the thing with corners px (undistorted) in a picture with edges e0 is in the one with edges e1: first shifted and larger or smaller, then exactly.
     Its corners and how alike (0 to 100), or None. Without the fingers, and without what is more than 4 cm from it."""
-    K, D = lens(); f = K[0, 0]; c0 = np.reshape(px, (4, 2)) * f + [320, 240]; free = np.ones((480, 640), np.uint8); cv2.fillPoly(free, [np.array([[0, 479], [150, 340], [225, 300], [310, 285], [350, 350], [450, 479]])], 0); free = cv2.undistort(free, K, D)
+    K, D = lens(); f = K[0, 0]; c0 = np.reshape(px, (4, 2)) * f + [320, 240]; free = np.ones((480, 640), np.uint8); cv2.fillPoly(free, [np.array(FINGERS)], 0); free = cv2.undistort(free, K, D)
     def round_(c):                                         # the patch of surface that counts
         H = cv2.getPerspectiveTransform(np.float32(cm[:, :2]), np.float32(c)); a, b = cm[2, :2] + 4; m = np.zeros((480, 640), np.uint8); cv2.fillPoly(m, [cv2.perspectiveTransform(np.float32([[[-a, -b]], [[a, -b]], [[a, b]], [[-a, b]]]), H).round().astype(int)], 1); return m & free
     m0 = round_(c0); x, y, w, h = cv2.boundingRect(m0); q, pad, best = .25, 90, None; small = lambda a: cv2.copyMakeBorder(cv2.resize(a.astype(np.float32), None, fx=q, fy=q, interpolation=cv2.INTER_AREA), pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0); I, V = small(e1 * free), small(free)
@@ -235,54 +272,74 @@ class Robot:
     """One call of this program: where the cart is, and the hand while it is before something."""
 
     def __init__(self):
-        self.m, self.P, self.n, self.t0, self.out, self.seen = roam.Map(), known(), 0, time.time(), None, None      # out: the way the wall lies while the hand is out; seen: (name, where it is from the cart as it stands now)
-        hand.arm.ARM = ARM; table.use(reach.ROBOT[ARM]); threading.Thread(target=eyes.sam, daemon=True).start()      # 6 s to load: while the cart moves
-
-    def say(self, *a):
-        print(f"  {time.time() - self.t0:.0f} s,", *a, flush=True)
+        self.arm, self.near, self.set = None, False, None                  # arm: a move of it that goes on beside the driving; near: it has pushed something and stands close before it
+        self.m, self.P, self.n, self.out, self.seen = roam.Map(), known(), 0, None, None      # out: the way the wall lies while the hand is out; seen: (name, where it is from the cart as it stands now)
+        take("left"); Along(lambda: eyes.ask(np.zeros((720, 1280, 3), np.uint8), [[(640, 360)]])); Along(eyes.feed)      # 6 s to load: while the cart moves
 
     def place(self, name):
         if name not in self.P:
             raise hand.Stop(f"no place {name}; known: {', '.join(self.P) or 'none'}")
         return self.P[name]
 
+    def off(self, name, arm):
+        """How the cart stands to push it with that arm: cm ahead it is, cm too far left; and where the cart should be."""
+        p = self.place(name); a = HANDS[arm]["STANCE"]; d = turned(np.array([*p["at"][:2], 0.]) - [*self.m.at[:2], 0.], -p["into"]); return d[0], d[1] - a[1], np.array(p["at"][:2]) - turned([a[0] + BACK, a[1]], p["into"])
+
+    def choose(self, name):
+        """The hand with the shorter way (the owner, 2026-12-31): two switches of one wall are 85 cm apart, for the two hands 63."""
+        def cost(arm):
+            x, y, goal = self.off(name, arm); return abs(y) / 10 if enough(x, y) else 40 + np.hypot(*(goal - self.m.at[:2]))
+        return self.set or min(HANDS, key=cost)
+
+    def mine(self, s):
+        """The thing in the arm's own numbers: its place, the way the wall lies."""
+        return turned(s["at"] - FOOT, -TURN), s["into"] - TURN
+
+    def aim(self, name, turn=0.):
+        """The head's angles to look at it once the cart has turned so far, and where it then is."""
+        d = turned(np.array(self.place(name)["at"]) - [*self.m.at[:2], 0], -self.m.at[2] - turn); n = d[:2] - roam.NECK; pan = (np.degrees(np.arctan2(n[1], n[0])) - roam.YAW + 180) % 360 - 180
+        return {"pan": float(np.clip(pan, -174, 159)), "tilt": float(np.clip(-np.degrees(np.arctan2(d[2], np.hypot(*n))) - roam.PITCH, -54, 60))}, d
+
     def again(self, name):
         """The thing seen from here. It hangs where it hung: when it is not where it should be, the cart's own place is wrong and is put right."""
-        p = self.place(name); d = turned(np.array(p["at"]) - [*self.m.at[:2], 0], -self.m.at[2]); n = d[:2] - roam.NECK; far = np.hypot(*n); pan = (np.degrees(np.arctan2(n[1], n[0])) - roam.YAW + 180) % 360 - 180
-        roam.post("head", pan=float(np.clip(pan, -174, 159)), tilt=float(np.clip(-np.degrees(np.arctan2(d[2], far)) - roam.PITCH, -54, 60))); im, z = roam.shots(); s = places.like(im, z, *roam.PAN, p["size"], d)
+        p = self.place(name); to, d = self.aim(name); roam.post("head", **to); im, z = roam.shots(); s = places.like(im, z, *roam.PAN, p["size"], d, half=(15 + max(p["size"]) / 2) * eyes.LENS[6] / np.linalg.norm(d))      # 15 cm: how far off the map may be
         if not s:                                          # once more, looking closer
             im, z = roam.shots(); s = places.like(im, z, *roam.PAN, p["size"], d, 22)
         if not s:
             cv2.imwrite(str(OUT / "find.jpg"), im); raise hand.Stop(f"the head does not find {name} again: figures/llm/find.jpg")
-        s = s[0]; a = p["into"] - s["into"]; was = self.m.at.copy(); self.m.at = np.r_[np.array(p["at"][:2]) - turned(np.array([*s["at"][:2], 0.]), a)[:2], a]; d = self.m.at - was; print(f"  {name} puts the cart right by {d[0]:+.1f} {d[1]:+.1f} cm, {(d[2] + 180) % 360 - 180:+.1f} deg", flush=True); self.m.sure = self.m.at.copy(); self.m.save(); self.seen = name, s; return s
+        s = s[0]; a = p["into"] - s["into"]; was = self.m.at.copy(); self.m.at = np.r_[np.array(p["at"][:2]) - turned(np.array([*s["at"][:2], 0.]), a)[:2], a]; d = self.m.at - was; roam.say(f"{name} puts the cart right by {d[0]:+.1f} {d[1]:+.1f} cm, {(d[2] + 180) % 360 - 180:+.1f} deg"); self.m.sure = self.m.at.copy(); self.m.save(); self.seen = name, s; return s
 
     def drive(self, **k):
-        was, self.seen = self.seen, None; r = roam.post("drive", **k); g = r["cart"]["gone"]; t = np.radians(self.m.at[2] + g["deg"] / 2); self.m.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; self.m.save()
+        was, self.seen = self.seen, None; r = self.m.drive(**k); g = r["cart"]["gone"]
         if r["result"] != "ok":
             raise hand.Stop(f"drive {k}: {r['result']}")
-        if was and abs(g["deg"]) < 5:                      # a short way straight on: where the thing is now is known. Nearer than 25 cm the depth camera sees only noise (2026-12-31)
+        if was and abs(g["deg"]) < 20:                     # a short way straight on: where the thing is now is known. Nearer than 25 cm the depth camera sees only noise (2026-12-31)
             a = np.radians(g["deg"] / 2); d = was[1]["at"] - g["m"] * 100 * np.array([np.cos(a), np.sin(a), 0]); self.seen = was[0], {**was[1], "at": turned(d, -g["deg"]), "into": was[1]["into"] - g["deg"]}
 
     def away(self):
-        self.home(); roam.eyes_front(); self.drive(m=-BACK / 100); self.say(f"backed off {BACK:.0f} cm, hand home")
+        """Back from the wall, the hand folding meanwhile: it is off the wall before the wheels start, and within the cart's own circle when it turns."""
+        self.home(False); look = Along(roam.eyes_front); self.drive(m=-BACK / 100); look.end(); self.near = False; roam.say(f"backed off {BACK:.0f} cm")
 
     def go(self, name, dry=False):
         """To the stance before it. The wheels' reckoning is some degrees wrong after a few turns, so the place is put right by what is seen from there, and once more if it was far off sideways."""
-        p = self.place(name); self.home()
-        near = [q for q in self.P.values() if np.hypot(*(np.array(q["at"][:2]) - self.m.at[:2])) < 43 and abs((q["into"] - self.m.at[2] + 180) % 360 - 180) < 25]
+        p = self.place(name); near = [q for q in self.P.values() if np.hypot(*(np.array(q["at"][:2]) - self.m.at[:2])) < 43 and abs((q["into"] - self.m.at[2] + 180) % 360 - 180) < 25]
         if near and not dry:                               # it stands close before something: turning needs room
             self.away()
-        def stands():                                      # near enough to be only turned to it: for 8 cm it once went round in a circle, for 1 mm it gave up (2026-12-31)
-            d = turned(np.array([*p["at"][:2], 0.]) - [*self.m.at[:2], 0.], -p["into"]); return 30 < d[0] < 75 and abs(d[1] - STANCE[1]) < 7
+        else:
+            self.home()
+        self.still(); take(self.choose(name)); roam.say(f"with the {ARM} hand")
+
+        def stands(more=0.):                                      # near enough to be only turned to it: for 8 cm it once went round in a circle, for 1 mm it gave up (2026-12-31)
+            x, y, _ = self.off(name, ARM); return enough(x, y, more)
         for _ in range(3):
             if dry or not stands():
-                goal = np.array(p["at"][:2]) - turned([STANCE[0] + BACK, STANCE[1]], p["into"]); print(f"at {self.m.at.round().tolist()}, to {goal.round().tolist()}, then {p['into'] % 360:.0f} deg", flush=True); im, z = roam.travel(self.m, 0, 0, dry, 8, goal, 6.); self.seen = None
+                goal = self.off(name, ARM)[2]; print(f"at {self.m.at.round().tolist()}, to {goal.round().tolist()}, then {p['into'] % 360:.0f} deg", flush=True); im, z = roam.travel(self.m, 0, 0, dry, 8, goal, 6., True); self.seen = None
                 if dry:
                     self.m.picture(im, z); return
-                if not stands():
+                if not stands(2.):                         # `travel` itself stops within 6 cm
                     raise hand.Stop("no way there")
             s = self.square(name)
-            if abs(s["at"][1] - STANCE[1]) < 7:
+            if enough(s["at"][0], s["at"][1] - STANCE[1], 2.):      # a little more than `stands`: 8.0 by what is seen was 6.9 by the map, and it looked three times and gave up (2026-12-31)
                 return self.close_in(name, s)
         raise hand.Stop("does not get in front of it")
 
@@ -290,34 +347,44 @@ class Robot:
         """Straight to the surface, by what is seen from here."""
         for i in range(4):
             turn = (self.P[name]["into"] - self.m.at[2] + 180) % 360 - 180          # at first by the map; the last look has put it right
-            if i and abs(turn) < 3:
+            if i and abs(turn) < 5:                        # the arm stands square to it anyway; the cart once more round took 3.6 s
                 break
             if abs(turn) > 2:
                 if i and s["at"][0] < STANCE[0] + 12:
                     self.drive(m=-BACK / 100)
-                if no := self.m.leg(f"{turn:.1f}d", True):
+                head = Along(roam.post, "head", **self.aim(name, turn)[0]); no = self.m.leg(f"{turn:.1f}d", True); head.end()      # the head turns to it while the cart does
+                if no:
                     raise hand.Stop(no)
-            s = self.again(name); print(f"  {name} {s['at'][0]:.1f} ahead, {s['at'][1]:.1f} left, wall {s['into']:+.1f} deg", flush=True)
+            s = self.again(name); roam.say(f"{name} {s['at'][0]:.1f} ahead, {s['at'][1]:.1f} left, wall {s['into']:+.1f} deg")
         return s
 
     def close_in(self, name, s, to=(0, 0), deep=5.):
         """The last bit, straight at it, as far as the arm needs it to push it at `to`."""
-        roam.eyes_front(); im, z = roam.shots(); self.m.see(z); self.m.picture(im, z); free = roam.gap(z)      # once: turning the head there and back takes 10 s, and what was driven is known
+        go = s["at"][0] - STANCE[0]; free = 99.
+        if not self.m.free(roam.FRONT, roam.FRONT + max(go, 0)):      # the floor there is known as a rule, and what stands higher was in the look at the thing; else down with the head, once
+            roam.eyes_front(); im, z = roam.shots(); self.m.see(z); self.m.picture(im, z); free = roam.gap(z)
+        look = Along(roam.eyes_front); to_ = s["at"][:2] - turned(np.array(STANCE), s["into"])
+        if go > 15 and abs(s["at"][1] - STANCE[1]) > 2.5:      # slanting in and straight again: turned on the spot the cart comes out 4 to 7 cm to its right, and with the hand so much askew the fingers slide off (2026-12-31)
+            a = float(np.degrees(np.arctan2(to_[1], to_[0]))); self.still(); self.out = self.mine(s)[1]; self.arm = Along(self.up)
+            self.drive(deg=a); self.drive(m=round((np.hypot(*to_) - 1) / 100, 3)); self.drive(deg=s["into"] - a); s = self.seen[1]; roam.say(f"slanting in by {a:.0f} deg: {s['at'].round(1).tolist()}, wall {s['into']:+.1f} deg")
         for _ in range(3):                                 # the wheels stop up to 2 cm short
             no = "the arm reaches it from nowhere here"
             for x in np.arange(STANCE[0], 13, -1):         # as far from it as the arm can do it: something may stand at the wall's foot
                 try:
-                    before(np.array([x, *s["at"][1:]]) - BASE, s["into"], to, deep)
+                    before(*self.mine({**s, "at": np.array([x, *s["at"][1:]])}), to, deep)
                 except hand.Stop:
                     continue
                 go = s["at"][0] - x + 1; go = free - 1.1 if 0 < go - free + 1.1 < 2 else go; no = f"{go:.1f} cm to go, {free:.1f} free" if not -8 < go < min(100 * roam.LEG, free - 1) else None; break
             if no:
                 raise hand.Stop(f"not up to it: {no}")
             if go > 1 or go < -1:                          # there is there only when the arm reaches it: .9 cm too far was once taken for arrived; hence also the 1 cm to spare
+                if self.out is None:
+                    self.still(); self.out = self.mine(s)[1]; self.arm = Along(self.up)      # the hand comes up on the way
                 self.drive(m=round(go / 100, 3)); free -= go; s = self.seen[1] if self.seen else self.again(name)
-            print(f"  there: {s['at'].round(1).tolist()}, wall {s['into']:+.1f} deg", flush=True)
+            roam.say(f"there: {s['at'].round(1).tolist()}, wall {s['into']:+.1f} deg")
             if s["at"][0] <= x:
                 break
+        look.end()
         return self.seen[1] if self.seen else self.again(name)
 
     # ---- the hand ----
@@ -335,40 +402,54 @@ class Robot:
     def at(self):
         s = hand.send("state")["joints"]; return np.array([s[a] for a in NAMES])
 
-    def home(self):
-        """From before the wall straight back first, never left standing there."""
+    def up(self):
+        hand.cmd("joints speed=80 gripper=0 " + " ".join(f"{a}={v}" for a, v in zip(NAMES, WAY)))
+
+    def still(self):
+        if self.arm:
+            a, self.arm = self.arm, None; a.end()
+
+    def home(self, wait=True):
+        """From before the wall straight back first, never left standing there. Not waiting: from there on it folds by itself."""
+        self.still()
         if self.out is None:
             return
-        q = self.at(); t, _, _, p = reach.axes(q); self.level = p; self.reach(t + reach.ENDS * p - 4 * turned(np.array([1., 0, 0]), self.out), q); self.joints(WAY); hand.cmd("home"); self.out = None
+        if not self.near:
+            q = self.at(); t, _, _, p = reach.axes(q); self.level = p; self.reach(t + reach.ENDS * p - 4 * turned(np.array([1., 0, 0]), self.out), q)
+        self.joints(WAY, 80); self.out = None; self.arm = Along(hand.cmd, "home")
+        if wait:
+            self.still()
 
     def ready(self, name, to=(0, 0), deep=5.):
+        if self.seen is None or self.seen[0] != name:      # not by `go` in this call: the hand it stands right for
+            take(self.set or min(HANDS, key=lambda a: abs(self.off(name, a)[1])))
         s = self.seen[1] if self.seen and self.seen[0] == name else self.again(name)
         try:
-            q = before(s["at"] - BASE, s["into"], to, deep)
+            q = before(*self.mine(s), to, deep)
         except hand.Stop:                                  # `go` stops where the middle can be pushed; higher or lower, or deeper, the cart has to stand nearer (the agent, 2026-12-31)
-            if not 10 < s["at"][0] < 40 or abs(s["at"][1] - STANCE[1]) > 8 or abs(s["into"]) > 8:
+            if not 10 < s["at"][0] < 40 or abs(s["at"][1] - STANCE[1]) > 9 or abs(s["into"]) > 8:
                 raise hand.Stop(f"the cart does not stand before it: say go {name} first")
-            self.home(); s = self.close_in(name, s, to, deep); q = before(s["at"] - BASE, s["into"], to, deep)
-        self.o = s["at"] - BASE
+            self.home(); s = self.close_in(name, s, to, deep); q = before(*self.mine(s), to, deep)
+        self.o, self.into = self.mine(s)
         if self.out is None:
-            hand.cmd("grip pos=0"); self.joints(WAY)
-        self.out = s["into"]; self.pose = q; self.joints(q); return s
+            self.up()
+        self.still(); self.out = self.into; self.joints(q, 80); return s
 
     def both(self):
         im, T = look(); h = cv2.imdecode(np.frombuffer(hand.arm.ask("frame/head", timeout=8), np.uint8), 1); return im, T, np.hstack([im, cv2.resize(h, (853, 480))])
 
     def push(self, name, a, b, deep=5., slide=2., size=None, at=None):
-        s = self.ready(name, b, deep); im, T, old = self.both(); cv2.imwrite(str(OUT / "hand.jpg"), im); px, wh = part(im, T, self.o, s["into"], size or self.P[name]["size"], at); wall = Wall(im, px, wh); saw = wall.see(im, T); self.say(f"follows an outline of {wh[0]:.1f} x {wh[1]:.1f} cm")
+        self.near = False; s = self.ready(name, b, deep); im, T, old = self.both(); cv2.imwrite(str(OUT / "hand.jpg"), im); px, wh = part(im, T, self.o, self.into, size or self.P[name]["size"], at); wall = Wall(im, px, wh); saw = wall.see(im, T); roam.say(f"follows an outline of {wh[0]:.1f} x {wh[1]:.1f} cm")
         if saw is None:
             raise hand.Stop("too little to be seen on that surface to follow it")
-        self.say(f"it is at {self.o.round(1).tolist()} by the head, {saw[1].round(1).tolist()} by the hand")
+        roam.say(f"it is at {self.o.round(1).tolist()} by the head, {saw[1].round(1).tolist()} by the hand; the wall {self.into:+.1f} and {np.degrees(np.arctan2(*saw[0][1::-1, 2])):+.1f} deg")
         lead = np.array([a[0] + ASIDE[0], a[1], 0.]); at = None; n = self.n; self.n += 1; q = self.at()
         for i in range(6):                                 # in line first, then straight in; under .9 cm is enough, the rest is put right while pushing: at .54 one more move made it 1.6 (2026-12-31)
             if i:
                 im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_near{i}.jpg"), im); saw = wall.see(im, T)
                 if saw is None:                            # went on by the last look once: beside the button, pushing the plate (2026-12-31)
                     raise hand.Stop("lost sight of it on the way in; did not push")
-            R, o = saw; n_ = R[:, 2]; to = o + R @ lead; e, raw = ends(q, T); d = (to - e) @ n_; miss = to - e - d * n_; x, y = (R[:, :2].T @ miss).round(1); self.say(f"{d:.1f} cm before it, off right {x} down {y}")
+            R, o = saw; n_ = R[:, 2]; to = o + R @ lead; e, raw = ends(q, T); d = (to - e) @ n_; miss = to - e - d * n_; x, y = (R[:, :2].T @ miss).round(1); roam.say(f"{d:.1f} cm before it, off right {x} down {y}")
             if at is None:
                 self.level = reach.axes(q)[3] * [1, 1, 0] - [0, 0, .1]; at = raw - LOW * R[:, 1]
             elif np.hypot(x, y) < .9:
@@ -381,18 +462,19 @@ class Robot:
             q = self.reach(g, q); im, T = look(); cv2.imwrite(str(hand.PICS / f"push_{n}_in{i}.jpg"), im); v = wall.under(im)
             if v is not None and np.abs(v - was).max() > 4:      # a picture suddenly dark was matched wrongly, 8 cm beside, and the hand went there (2026-12-31)
                 v = None
-            was = was if v is None else v; self.say(f"{deep:.1f} cm in: fingers {None if v is None else v.round(1)} right, down of the middle, wanted {end}")
-            new, light = bright(im) / light, bright(im); lit = lit or not (.6 if i == 0 else .75) < new < (1.67 if i == 0 else 1.33)
+            on = wall.see(im, T); gap = None if on is None else round(float((on[1] - ends(q, T)[0]) @ on[0][:, 2]), 1)      # touching it should be 0: that is what MORE is measured by
+            was = was if v is None else v; roam.say(f"{deep:.1f} cm in: fingers {None if v is None else v.round(1)} right, down of the middle, wanted {end}, by the picture {gap} before it")
+            new, light = bright(im) / light, bright(im); roam.say(f"light x {new:.2f}"); lit = lit or not (.6 if i == 0 else .75) < new < (1.67 if i == 0 else 1.33)
             if lit and (v is None or np.abs(v - end).max() < 1.2):      # a lamp went on or off, and it pushed on four times. Since the last picture, and not before the fingers are at TO while they are seen: in a dark room the hand's own shadow was taken for it (2026-12-31)
-                self.say("the light changed: enough"); break
+                roam.say("the light changed: enough"); break
             if v is None and i == 0:
                 raise hand.Stop("does not see where the fingers touch; did not push")
             if deep >= most:
                 break
-            by = np.zeros(2) if v is None else np.clip(end - v, -2.5, 2.5); more = 1. if np.abs(by).max() < 1 else 0.; more = min(more, most - deep) if i < 4 else min(1., most - deep)
+            by = np.zeros(2) if v is None else np.clip(end - v, -2.5, 2.5); more = min(1.5, most - deep) if np.abs(by).max() < 1.7 or i > 3 else 0.      # 3 cm at once: the fingers ran up over the middle of a switch, to its other half (2026-12-31)
             deep += more; g = g + R @ [by[0], by[1] + RISE * more, more]
-        _, _, touch = self.both(); u = reach.axes(q); self.reach(u[0] + reach.ENDS * u[3] - n_ * 4, q); self.joints(self.pose)      # straight back out, not brushing over it
-        _, _, new = self.both(); cv2.imwrite(str(OUT / "act.jpg"), np.vstack([old, touch, new])); self.say(f"pushed {name}; before, touching, after: {OUT / 'act.jpg'}")
+        _, _, touch = self.both(); u = reach.axes(q); self.reach(u[0] + reach.ENDS * u[3] - n_ * 4, q); self.near = True      # straight back out, not brushing over it
+        _, _, new = self.both(); cv2.imwrite(str(OUT / "act.jpg"), np.vstack([old, touch, new])); roam.say(f"pushed {name}; before, touching, after: {OUT / 'act.jpg'}")
 
 
 def ends(q, T):
@@ -443,7 +525,7 @@ def main(calls):
             else:
                 r = r or Robot(); o = dict(k.split("=") for k in a if "=" in k); a = [k for k in a if "=" not in k]
                 if w == "go":
-                    r.go(a[0], "dry" in a)
+                    r.set = next((k for k in a[1:] if k in HANDS), None); r.go(a[0], "dry" in a)
                 elif w == "push":
                     r.push(a[0], pair(a[1]), pair(a[2]), float(o.get("deep", 5)), float(o.get("slide", 2)), pair(o["size"], "x") if "size" in o else None, pair(o["at"]) if "at" in o else None)
                 elif w == "hand":
@@ -453,6 +535,8 @@ def main(calls):
                 else:
                     raise hand.Stop(f"no such word: {w}")
     finally:
+        if r and r.near:                                   # pushed: room for the next way is made while the hand folds
+            r.away()
         if r:
             r.home()
 

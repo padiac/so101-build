@@ -72,6 +72,9 @@ class CartMotion(threading.Thread):
         done.wait(abs(goal) / top * 1.5 + 4)
         if self.job is job:
             self.job = None; return "stopped: it took too long"
+        was = None                                         # they roll on a little: read at once, a turn was 1.1 degrees more than it said (2026-12-31)
+        while not self.frozen and was != (was := tuple(round(v, 3) for v in self.gone)):
+            time.sleep(0.1)
         return "frozen: " + self.event if self.frozen else "ok"
 
     def hold(self, x=0.0, turn=0.0):

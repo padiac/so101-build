@@ -28,12 +28,17 @@ from eyes import head
 FILE = eyes.HERE.parents[1] / "figures/llm/roam.npz"
 CELL, N = 5., 400                                           # cm, cells: 20 m square, the start in the middle
 FRONT, SIDE, SPARE, NEAR, FAR = 9.6, 28., 15., 100., 350.  # cm from the middle between the wheels: where the cart ends, half its breadth (32: would not go where 64 cm were free, and it went through; 26: caught a door frame, 2026-12-31), what stays free, seen from here on, trusted to here
-LEG = .5
+LEG = 1.
 YAW = 5.5                                                  # with the head at pan 0 the camera looks this many degrees left of where the cart drives
 NECK, CAMERA = (-6.2, -.4), (5., 1.6)                      # cm: the head's axis from the middle between the wheels (ahead, left), and the depth camera before and left of that axis: it swings
                                                            # round when the head turns. Taken for fixed 3 cm ahead, one switch moved 5 cm with the head and 16 from behind; now .3 (17 looks, 4 headings, 2026-12-31)
 PITCH, DRIVE, HIGH = 22., 25., 112.                                     # degrees the camera looks down at tilt 0; the tilt for driving: floor from the bumper to some metres away in one look; the camera over the floor, cm
 PAN = [0., 0.]
+T0 = time.time()
+
+
+def say(*a):
+    print(f"  {time.time() - T0:.1f} s,", *a, flush=True)
 
 
 def camera(pan):
@@ -173,8 +178,15 @@ class Map:
             return f"forward only, at most {LEG} m at a time"
         elif w := self.why_not(FRONT, FRONT + v * 100 + SPARE, SIDE, near):
             return w
-        r = post("drive", **{"deg" if deg else "m": v}); g = r["cart"]["gone"]; t = np.radians(self.at[2] + g["deg"] / 2); self.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; self.save()
-        return None if r["result"] == "ok" else r["result"]
+        r = self.drive(**{"deg" if deg else "m": v}); return None if r["result"] == "ok" else r["result"]
+
+    def drive(self, **k):
+        """The wheels, and what they say was driven goes into the place. An arm may be folding meanwhile, within the cart's own circle."""
+        r = post("drive", along=1, **k); g = r["cart"]["gone"]; t = np.radians(self.at[2] + g["deg"] / 2); self.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; self.save(); return r
+
+    def free(self, a, b):
+        """Whether all the floor between a and b cm ahead was seen, and nothing on it."""
+        x, y = np.mgrid[a:b:CELL / 2, -SIDE:SIDE + 1:CELL / 2]; return bool((self.g[tuple(self.cells(np.c_[x.ravel(), y.ravel()]).T)] == 1).mean() > .97)
 
     def way(self, goal, close=20.):
         """[(kind, value)]: legs to within `close` cm of goal (map, cm), as "deg" and "m"; None if there is none. Cells of 5 cm, headings of 5 degrees."""
@@ -239,7 +251,7 @@ def eyes_front():
         post("head", pan=0, tilt=DRIVE)
 
 
-def travel(m, u, v, dry, most, goal=None, close=20.):
+def travel(m, u, v, dry, most, goal=None, close=20., last=False):
     eyes_front()
     im, z = shots(); m.see(z)
     for n in range(most + 1):
@@ -247,14 +259,16 @@ def travel(m, u, v, dry, most, goal=None, close=20.):
             a = spot(z, u, v); t = np.radians(m.at[2]); goal = m.at[:2] + [a[0] * np.cos(t) - a[1] * np.sin(t), a[0] * np.sin(t) + a[1] * np.cos(t)]; print(f"goal {a[0]:.0f} cm ahead, {a[1]:.0f} left", flush=True)
         legs = m.way(goal, close)
         if n == 0 or not legs:
-            print("way:", "none" if legs is None else "there" if not legs else ", ".join(f"{v:+.0f} deg" if k == "deg" else f"{v:.2f} m" for k, v in legs), flush=True)
+            say("way:", "none" if legs is None else "there" if not legs else ", ".join(f"{v:+.0f} deg" if k == "deg" else f"{v:.2f} m" for k, v in legs))
         if not legs or dry or n == most:
             break
         for k, v in legs[:1 if legs[0][0] == "m" or abs(legs[0][1]) > 20 else 2]:
-            v = float(np.clip(v, -175, 175) if k == "deg" else min(v, LEG)); r = post("drive", **{k: v}); g = r["cart"]["gone"]; t = np.radians(m.at[2] + g["deg"] / 2); m.at += [g["m"] * 100 * np.cos(t), g["m"] * 100 * np.sin(t), g["deg"]]; m.save(); print(f"  {k} {v:.2f}: {r['result']}", flush=True)
+            v = float(np.clip(v, -175, 175) if k == "deg" else min(v, LEG)); r = m.drive(**{k: v}); say(f"{k} {v:.2f}: {r['result']}")
             if r["result"] != "ok":
                 return im, z
-        im, z = shots(); m.see(z); m.save()
+        if last and np.hypot(*(goal - m.at[:2])) < close:      # there by the wheels, and the caller looks for himself
+            return im, z
+        im, z = shots(); m.see(z); m.save(); say("looked")
     return im, z
 
 

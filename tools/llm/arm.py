@@ -15,10 +15,13 @@ ARM = None                                                 # "left" or "right" w
 def ask(path, body=None, port=8765, timeout=90):
     """One request, its raw answer. The network to the robot drops for a few seconds now and then (2026-12-30, a finger was left standing on a
     switch): what may safely be said twice, a place to go to or a question, is said again for 15 s. A drive is not: it would go twice as far."""
-    end = time.time() + 15
+    t = time.time(); end = t + 15
     while True:
         try:
-            return urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/{path}", None if body is None else json.dumps(body).encode()), timeout=timeout).read()
+            r = urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/{path}", None if body is None else json.dumps(body).encode()), timeout=timeout).read()
+            if time.time() - t > 2 and path.split("/")[0] in ("state", "frame"):      # these take .1 s: the network, or a camera without a fresh picture
+                print(f"  ({path} took {time.time() - t:.1f} s)", flush=True)
+            return r
         except OSError:
             if path.split("/")[0] not in ("state", "joints", "home", "head", "frame") or time.time() > end:
                 raise

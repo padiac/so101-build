@@ -3,8 +3,8 @@
   "arms": {"left": "cart_arm", "right": "cart_arm_2"},
   "head": {"on": "right", "ids": [7, 8], "zero": [1887, 2047], "sign": [-1, 1], "pan": [-175, 160], "tilt": [-55, 63], "speed": 40,
            "about": "on the right arm's board, found by moving it (2026-12-30). + pan left, + tilt down. Limits: turned by hand by the owner (2026-12-30), pan went 207 right and 312 left without a stop, only the sensor ends at -194 and 165; tilt stops at -57.7 and 66.2. zero is only where it stood that day: camera 22 degrees down and 5.5 left of straight ahead. The tilt motor's own zero (Homing_Offset) was moved then so that it can look down; looking at the table is about tilt 38"},
-  "base": {"on": "left", "ids": [7, 8], "sign": 1, "wheel_radius_m": 0.0633, "wheelbase_m": 0.515, "speed": 0.10, "turn_speed": 20, "max_drive_m": 1.0,
-           "CHECK": "7 left, 8 right, on the left arm's board, directions checked on the floor (2026-12-30); radius and wheelbase from the head camera: 9.8 cm by the old numbers was 12.4, 19.3 degrees was 12.1; 0.504 turned 2.2 % too little (8 ways between three switches, 2026-12-31)"},
+  "base": {"on": "left", "ids": [7, 8], "sign": 1, "wheel_radius_m": 0.0633, "wheelbase_m": 0.521, "speed": 0.10, "turn_speed": 20, "max_drive_m": 1.0,
+           "CHECK": "speed: at 0.20 and 45 it is very loud (the owner) and the wheels slip now and then, once 18 cm and 9 degrees in 0.9 m (2026-12-31): keep it slow. 7 left, 8 right, on the left arm's board, directions checked on the floor (2026-12-30); radius and wheelbase from the head camera: 9.8 cm by the old numbers was 12.4, 19.3 degrees was 12.1; 0.504 turned 2.2 % too little (8 ways between three switches), 0.515 was with the roll after a turn left out, 1.1 degrees each, which now counts, hence 0.521, 2026-12-31"},
   "cameras": {"head": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:1:1.4-video-index0",
               "left_wrist": "/dev/v4l/by-path/platform-xhci-hcd.1-usb-0:2:1.0-video-index0",
               "right_wrist": "/dev/v4l/by-path/platform-xhci-hcd.0-usb-0:2:1.0-video-index0"}

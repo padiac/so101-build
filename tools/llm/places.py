@@ -52,18 +52,20 @@ def here(im, z, pan, tilt, mask, cloud=None):
     a, b = cart(m, pan, tilt), cart(m + n, pan, tilt); return {"at": a, "into": float(np.degrees(np.arctan2(*(b - a)[1::-1]))), "size": (round(float(a1 - a0), 1), round(float(b1 - b0), 1)), "mask": mask, "mid": (int(u.mean()), int(v.mean()))}
 
 
-def like(im, z, pan, tilt, size, by=None, step=32):
-    H, W = im.shape[:2]; cloud = points(z, im.shape); P, p = cloud; near = np.full((H, W), 0, np.float32); near[p[:, 1], p[:, 0]] = P[:, 2]; near = cv2.dilate(near, np.ones((5, 5)))
-    L, S = eyes.ask(im, [[(x, y)] for y in range(step // 2, H, step) for x in range(step // 2, W, step)]); L, S = L.flatten(0, 1), S.flatten(); M = L > 0; f = eyes.LENS[6]
+def like(im, z, pan, tilt, size, by=None, step=32, half=None):
+    """half: enlarge only so many pixels around the picture's middle, when the head was turned to it: from 65 cm in the whole picture only a switch's
+    plate got an outline, not the button in it (2026-12-31)."""
+    H, W = im.shape[:2]; x0, y0, w_, h_ = (0, 0, W, H) if half is None else (max(W // 2 - int(half * 1.5), 0), max(H // 2 - int(half), 0), min(int(half * 3), W), min(int(half * 2), H)); step = step if half is None else max(w_ // 24, 4); cloud = points(z, im.shape); P, p = cloud; near = np.full((H, W), 0, np.float32); near[p[:, 1], p[:, 0]] = P[:, 2]; near = cv2.dilate(near, np.ones((5, 5)))
+    L, S = eyes.ask(im[y0:y0 + h_, x0:x0 + w_], [[(x, y)] for y in range(step // 2, h_, step) for x in range(step // 2, w_, step)]); L, S = L.flatten(0, 1), S.flatten(); M = L > 0; f = eyes.LENS[6]
     X, Y = M.any(1), M.any(2); a = [q.float().argmax(1).cpu().numpy() for q in (X, Y)]; b = [255 - q.flip(1).float().argmax(1).cpu().numpy() for q in (X, Y)]; out = []; seen = []; s = S.cpu().numpy()
     for i in np.argsort(-s):
-        u0, v0, u1, v1 = a[0][i] * W / 256, a[1][i] * H / 256, (b[0][i] + 1) * W / 256, (b[1][i] + 1) * H / 256
-        if s[i] < .5 or u0 < 3 or v0 < 3 or u1 > W - 4 or v1 > H - 4 or any(np.abs(np.array(q) - (u0, v0, u1, v1)).max() < 6 for q in seen):
+        u0, v0, u1, v1 = x0 + a[0][i] * w_ / 256, y0 + a[1][i] * h_ / 256, x0 + (b[0][i] + 1) * w_ / 256, y0 + (b[1][i] + 1) * h_ / 256
+        if s[i] < .5 or u0 < x0 + 3 or v0 < y0 + 3 or u1 > x0 + w_ - 4 or v1 > y0 + h_ - 4 or any(np.abs(np.array(q) - (u0, v0, u1, v1)).max() < 6 for q in seen):
             continue
         d = near[int((v0 + v1) / 2), int((u0 + u1) / 2)]; w, h = (u1 - u0) * d / f, (v1 - v0) * d / f        # roughly, before measuring it
         if not (.3 < w / size[0] < 1.5 and .65 < h / size[1] < 1.6):
             continue
-        seen.append((u0, v0, u1, v1)); t = here(im, z, pan, tilt, eyes.full(L[i], (H, W)), cloud)
+        seen.append((u0, v0, u1, v1)); m = np.zeros((H, W), bool); m[y0:y0 + h_, x0:x0 + w_] = eyes.full(L[i], (h_, w_)); t = here(im, z, pan, tilt, m, cloud)
         if t is None or abs(t["size"][0] / size[0] - 1) > .2 or abs(t["size"][1] / size[1] - 1) > .18 or t["mask"].sum() < .6 * (u1 - u0) * (v1 - v0) * .6:
             continue
         t["off"] = float(np.hypot(*(t["at"][:2] - by[:2]))) if by is not None else 0.

@@ -34,7 +34,7 @@ What a robot consists of is in robots/<name>.json, how to open it in devices/.
 
 Only on the cart (tools/llm/cart_motion.py). Arm commands there take arm: "left" or "right".
     POST /head  {pan, tilt}          degrees; + pan left, + tilt down; 0, 0 = straight ahead
-    POST /drive {m} or {deg}         forward by metres / turn left by degrees, measured by the wheels
+    POST /drive {m} or {deg}         forward by metres / turn left by degrees, measured by the wheels; along=1: an arm may move meanwhile
     POST /hold  {x, turn}            a speed (m/s, degrees/s) that ends after 0.5 s unless repeated
     POST /point {u, v}               head camera pixel -> cm right, down, ahead of the camera
 
@@ -586,7 +586,7 @@ def main():
         return {"result": "frozen: " + arm.event if stuck else r, **state(arm)}
 
     depth = __import__("head").View(arms[parts.main].robot) if a.robot.startswith("cart_arm") and not a.fake else None      # heights, for the web page
-    moving = {n: threading.Lock() for n in arms}            # one motion at a time for each arm; looking, state and stop never wait for it
+    moving = {n: threading.Lock() for n in [*arms, "wheels"]}            # one motion at a time for each arm; looking, state and stop never wait for it
 
     @contextmanager
     def alone(names):
@@ -617,7 +617,7 @@ def main():
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if self.path in ("/tip", "/grip", "/joints", "/home", "/quit", "/drive"):
                     one = body.get("arm") or (parts.main if self.path in ("/tip", "/grip", "/joints") else None)
-                    with alone([one] if one else list(arms)):
+                    with alone(["wheels"] if self.path == "/drive" and body.get("along") else [one] if one else list(moving)):      # along: the caller moves an arm meanwhile and knows that it is clear
                         arm = arms.get(body.get("arm") or parts.main, arms[parts.main])
                         if self.path in ("/tip", "/grip", "/joints"):
                             arm.last_cmd_t = time.time()

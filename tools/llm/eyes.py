@@ -10,6 +10,7 @@ Depth (head.py) says what is a thing: whatever stands higher than the table, so 
 thing ends and the next begins. Which number is the wanted one, whoever looks at the picture decides. Runs on the PC with the graphics card.
 Numbers are the head camera's, good to about 1 cm in the arm's; the wrist picture decides at the end (`outline`).
 """
+import atexit
 import json
 import os
 import re
@@ -18,6 +19,7 @@ import sys
 import threading
 import time
 import urllib.request
+import zlib
 from pathlib import Path
 
 import cv2
@@ -37,6 +39,7 @@ CELL = .2                                                   # cm, grid of the he
 WIDEST, ROOM, PAD, THICK = 6.5, .5, .8, 1.2                 # cm: jaw opening, room beside the thing, half breadth and thickness of a finger
 UPRIGHT = 0, 12, 24                                         # degrees the hand may lean: farther out only the finger ends get there and nothing is held (the owner, 2026-12-30)
 _sam, _loading = None, threading.Lock()
+_feed, _opening = None, threading.Lock()
 
 
 # ---- outlines ----
@@ -258,20 +261,39 @@ def stands(z, k, top):
 
 # ---- a look ----
 
-def shots():
-    """Colour and depth of the head camera now. Depth comes over ssh from the Pi."""
-    import arm; jpg = arm.ask("frame/head", timeout=5)
-    code = "import sys;sys.path.insert(0,'so101/repo/tools/llm');import head,numpy as np;sys.stdout.buffer.write((np.nan_to_num(head.snap('cart_arm'))*10).astype(np.uint16).tobytes())"
-    for last in (0, 0, 1):                                 # Wi-Fi drops packets now and then
+def there(p):
+    """Tells head.feed every 3 s that somebody is still there."""
+    while p.poll() is None:
         try:
-            r = subprocess.run([SSH, "pi", f'timeout 8 so101/venv/bin/python -c "{code}"'], capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
-            if len(r.stdout) == head.H * head.W * 2:
-                break
-        except subprocess.TimeoutExpired:
-            pass
-        if last:
-            raise RuntimeError("no depth picture from the Pi")
-    z = np.frombuffer(r.stdout, np.uint16).reshape(head.H, head.W) / 10.
+            p.stdin.write(b"."); p.stdin.flush()
+        except (OSError, ValueError):
+            return
+        time.sleep(3)
+
+
+def feed():
+    """The line to the depth camera, opened once."""
+    global _feed
+    with _opening:
+        if _feed is None or _feed.poll() is not None:
+            _feed = subprocess.Popen([SSH, "-o", "ServerAliveInterval=5", "pi", "so101/venv/bin/python so101/repo/tools/llm/head.py feed cart_arm"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); atexit.register(_feed.kill); threading.Thread(target=there, args=(_feed,), daemon=True).start()
+    return _feed
+
+
+def shots():
+    """Colour and depth of the head camera now. Depth comes over ssh from the Pi (head.feed)."""
+    import arm; jpg = arm.ask("frame/head", timeout=5)
+    for last in (0, 0, 1):                                 # Wi-Fi drops packets now and then
+        p = feed(); late = threading.Timer(12, p.kill); late.start()
+        try:
+            p.stdin.write(b"\n"); p.stdin.flush(); raw = p.stdout.read(int.from_bytes(p.stdout.read(4), "big")); raw = zlib.decompress(raw); break
+        except (OSError, zlib.error):
+            p.kill(); p.wait()
+            if last:
+                raise RuntimeError("no depth picture from the Pi")
+        finally:
+            late.cancel()
+    z = np.frombuffer(raw, np.uint16).reshape(head.H, head.W) / 10.
     return cv2.imdecode(np.frombuffer(jpg, np.uint8), 1), np.where(z > 0, z, np.nan)
 
 
