@@ -81,6 +81,13 @@ def frame(camera):
         raise Stop(f"the {camera} camera gives no new picture: check its cable") from x
 
 
+def reaches(points, yaw):
+    """Does this arm get to all of these (x, y, height over the table) with this yaw? By the same limits as the arm itself: its joints' own, and the wrist as far as its camera cable allows."""
+    import arm_server as A
+    m = table.M["hand"]; zero = np.array([0, *m.get("zero", (0, 0, 0)), 0]); lo, hi = np.r_[A.LO[:3], -30, A.LO[4]] + zero, A.HI[:5] + zero; r0, r1 = m.get("roll", (A.LO[4], A.HI[4])); yaw = (yaw + 180) % 360 - 180
+    return all((q := A.ik_fast(x, y, table.M["z"] + h, yaw, (0, 6, 12, 20))[0]) is not None and (q >= lo + .5).all() and (q <= hi - .5).all() and r0 + 1 < q[4] < r1 - 1 for x, y, h in points)
+
+
 def cmd(text, must=True):
     r = send(text)
     if r["result"] != "ok" and (must or r["result"].startswith(("frozen", "error"))):

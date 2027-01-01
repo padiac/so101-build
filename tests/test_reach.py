@@ -22,7 +22,7 @@ def test_bring_turns_the_thing_and_keeps_it_in_the_hand():
 
 def test_places_of_the_two_arms_agree():
     there, G = r.across("right"); back, _ = r.across("left"); p = np.array([15.7, 9.3, 2.])
-    assert np.linalg.norm(there(p)[:2] - [19.1, -13.1]) < .3                        # measured on 2026-12-30
+    assert np.linalg.norm(there(p)[:2] - [16.9, -17.7]) < .3                        # both arms calibrated against the lid on 2026-12-31
     assert np.linalg.norm(back(there(p)) - p) < .1
 
 

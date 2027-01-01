@@ -65,8 +65,13 @@ def border(v, top, project, thick=shapes.LID):
     return np.vstack(out)
 
 
-def edges(im, hide=None):
-    """How far every pixel is from the nearest place where black meets white."""
+def edges(im, hide=None, shut=False):
+    """How far every pixel is from the nearest place where black meets white; shut: also where the black lid meets its black holes (no white table under them)."""
+    if shut:
+        g = np.log(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY).astype(np.float32) + 6); g = cv2.GaussianBlur(cv2.medianBlur(cv2.normalize(g, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8), 9), (0, 0), 1.5); e = (cv2.Canny(cv2.bilateralFilter(g, 11, 40, 9), 18, 45, L2gradient=True) > 0).astype(np.uint8)
+        if hide is not None:
+            e[hide] = 0
+        return cv2.distanceTransform(1 - e, cv2.DIST_L2, 5)
     g = cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (3, 3), 0); w = (g > 95).astype(np.uint8); w = cv2.morphologyEx(w, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); e = cv2.morphologyEx(w, cv2.MORPH_GRADIENT, np.ones((2, 2), np.uint8))
     if hide is not None:
         e[hide] = 0
@@ -87,16 +92,21 @@ def wrist(c, T, P):
     q = (P - T[:3, 3] * 100) @ T[:3, :3] @ cv2.Rodrigues(c[:3])[0].T + c[3:6]; u = q[:, :2] / np.maximum(q[:, 2:3], 2.); r = np.minimum((u ** 2).sum(1, keepdims=True), 1.2); return u * (1 + c[7] * r + c[8] * r ** 2) * c[6] * 100 + (320, 240)
 
 
+def place(arm):
+    """The folder with the pictures of this arm."""
+    d = hand.PICS.parent / eyes.ROBOT[arm] / f"calib_{arm}"; return d if d.exists() else hand.PICS / f"calib_{arm}"
+
+
 def fit(arm, height):
     from so101_kinematics import RobotKinematics
-    d = hand.PICS.parent / eyes.ROBOT[arm] / f"calib_{arm}"; d = d if d.exists() else hand.PICS / f"calib_{arm}"; table.use(eyes.ROBOT[arm]); w = table.M["wrist"]; kin = RobotKinematics(); V = []; far = fingers()
+    d = place(arm); table.use(eyes.ROBOT[arm]); w = table.M["wrist"]; kin = RobotKinematics(); V = []; far = fingers()
     for r in json.loads((d / "rows.json").read_text()):
-        im = cv2.imread(str(d / f"{r['i']:02d}.jpg")); V.append((r["i"], im, edges(im, far < 1), np.array(r["q"][:5])))
+        im = cv2.imread(str(d / f"{r['i']:02d}.jpg")); V.append((r["i"], im, edges(im, far < 1, height > 2), np.array(r["q"][:5])))
     # the lid as the head camera sees it
     im, z = cv2.imread(str(d / "head.jpg")), np.load(d / "head.npy"); N, x, y, A = eyes.plane(z); _, _, up, tilt = head.table(z)
     from_head = lambda P: eyes.lens(A + P[:, :1] * x + P[:, 1:2] * y + P[:, 2:] * N)
     # v of the lid, height and slope of its upper side, camera
-    at = json.loads((d / "start.json").read_text()); p = np.r_[at["arm"], table.M["z"] + height, 0, 0, w["rvec"], w["t"], w["f"] / 100, w["k1"], w.get("k2", 0.), 0, 0, 0]; top = lambda p: lambda q: p[3] + (q - p[:2]) @ p[4:6]
+    at = json.loads((d / "start.json").read_text()); w = {**w, **at.get("wrist", {})}; p = np.r_[at["arm"], table.M["z"] + height + at.get("up", 0), 0, 0, w["rvec"], w["t"], w["f"] / 100, w["k1"], w.get("k2", 0.), at.get("joints", (0, 0, 0))]; top = lambda p: lambda q: p[3] + (q - p[:2]) @ p[4:6]
 
     size = np.r_[1, 1, 3, .5, .03, .03, [.05] * 3, [.3] * 3, .1, .1, .1, 1, 1, 1]; low = lambda b: b[:, 2:] * (0, 0, shapes.LID)
     stand = lambda p, q: kin.forward_kinematics(q + np.r_[0, p[15:18], 0])      # the joints' zeros are not quite where the arm thinks
@@ -113,7 +123,9 @@ def fit(arm, height):
     im, D = cv2.imread(str(d / "head.jpg")), None; D = edges(im)
     # the same lid in the head camera's picture: both together say how the head's numbers turn into the arm's
     g, hs = np.r_[at["head"], height], np.r_[1, 1, 3, .2]; seen = lambda g, b: from_head(laid(b[:, :2], g[:3], lambda q: np.full(len(q), g[3])) - low(b))
-    for cap in (40, 25, 12, 6, 4, 4):
+    for cap in (40, 25, 12, 6, 4, 4) if height < 2 else (4,):      # shut, `head` in start.json comes from square.py (the whole box's outline) and is better
+        if height > 2:
+            b = border(g[:3], lambda q: np.full(len(q), g[3]), from_head); break
         b = border(g[:3], lambda q: np.full(len(q), g[3]), from_head); near = read(D, seen(g, b)); b = b[near < max(cap, 6)]; o = g.copy()
         g = o + (least_squares(lambda d: np.r_[np.minimum(read(D, seen(o + (d - 1) * hs, b)), cap), (d[3] - 1) * 9], np.ones(4), diff_step=.01, loss="soft_l1").x - 1) * hs
     for q in seen(g, b):
@@ -136,7 +148,7 @@ def fit(arm, height):
 def save(arm):
     """The numbers of the last fit into robots/<robot>.json. The arm server has to be started again with them."""
     import re
-    f = head.ROOT / "robots" / f"{eyes.ROBOT[arm]}.json"; s = f.read_bytes().decode("utf-8"); new = json.loads((hand.PICS.parent / eyes.ROBOT[arm] / f"calib_{arm}" / "new.json").read_text())
+    f = head.ROOT / "robots" / f"{eyes.ROBOT[arm]}.json"; s = f.read_bytes().decode("utf-8"); new = json.loads((place(arm) / "new.json").read_text())
 
     def put(pattern, text):
         nonlocal s

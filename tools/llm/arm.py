@@ -9,6 +9,7 @@ import time
 import urllib.request
 
 
+TOUCH = None                                               # names of what the fingers may touch now (scene.py); everything else the arms refuse to run into
 ARM = None                                                 # "left" or "right" where the robot has two; None: its first
 
 
@@ -33,6 +34,8 @@ def send(text, port=8765):
     body = {k: float(v) for k, v in (p.split("=") for p in kv)}
     if ARM:
         body["arm"] = ARM
+    if TOUCH:
+        body["touch"] = TOUCH
     return json.loads(ask(path, body, port))
 
 

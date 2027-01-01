@@ -56,6 +56,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "kinematics")]
 from so101_kinematics import RobotKinematics  # noqa: E402
 from cart_motion import CartMotion  # noqa: E402
+import way as way_  # noqa: E402
 from devices import config, open_robot  # noqa: E402
 from devices.cameras import DepthCam, FakeCam, Jpeg  # noqa: E402
 
@@ -240,6 +241,7 @@ class Arm(threading.Thread):
         self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
         self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
         self.torque_on, self.cooling, self.last_cmd_t = True, False, time.time(); self.holds = getattr(self, "holds", False)
+        self.things, self.holding, self.held, self.other = [], None, [], None; self.table = float(((config(self.robot) if self.robot else {}).get("table") or {}).get("z", 0))      # what it must not run into, what it holds, where the other arm is
         self.temp = []; self.trim = np.zeros(5); self.traj = None; self.trace = deque(maxlen=HZ * 20); self.late = np.zeros(6)
         self.start()
 
@@ -400,23 +402,13 @@ class Arm(threading.Thread):
             time.sleep(0.02)
         time.sleep(settle)
 
-    def line(self, x, y, z, yaw, speed, trims=4, lean=None, keep=False):
-        """Straight line for the tip, then trim out sag so the MEASURED tip is on target."""
-        z = max(z, self.floor)
-        end, lean = ik(x, y, z, yaw, self.cmd, *([(lean,)] if lean is not None else []))
-        if end is None:
-            return f"refused: x={x} y={y} z={z} yaw={yaw} is out of reach"
-        if (end < self.lo[:5]).any() or (end > self.hi[:5]).any():
-            return f"refused: x={x} y={y} z={z} yaw={yaw} is out of reach"
-        if not self.roll[0] <= end[4] <= self.roll[1]:
-            return f"refused: x={x} y={y} z={z} yaw={yaw} would turn the wrist to {end[4]:.0f}, its camera cable allows {self.roll[0]} to {self.roll[1]}"
-        if keep:                                            # carry the sag correction over from the last move
-            end = np.clip(end + self.trim, self.lo[:5], self.hi[:5])
-        T = tip(self.cmd); p0 = T[:3, 3] * 100; p1 = np.array([x, y, z], float)
+    def route(self, start, end, to):
+        """Joint poses from start to end with the tip on a straight line, the last one being end."""
+        T = tip(start); p0 = T[:3, 3] * 100; p1 = np.array(to, float); start = np.array(start, float)
         # A straight tip path only matters near things (going down to a cube, leaving it).
         # High up it was a solver run every 1.5 cm, seconds of pause on a long move.
         straight = min(p0[2], p1[2]) < 11 or np.linalg.norm(p1 - p0) < 6
-        n = max(1, int(np.linalg.norm(p1 - p0) / 1.5)) if straight else 1; start = self.cmd.copy(); way = []
+        n = max(1, int(np.linalg.norm(p1 - p0) / 1.5)) if straight else 1; way = []
         for i in range(1, n + 1):
             s = i / n; g = start.copy(); g[:5] = start[:5] + s * (end - start[:5])
             p = p0 + s * (p1 - p0)
@@ -427,6 +419,40 @@ class Arm(threading.Thread):
             else:
                 g[:5] = end
             way.append(g)
+        return way
+
+    def hits(self, Q, touch=()):
+        """What this arm would run into on joints Q (way.py); None while nobody has said what stands there (scene.py)."""
+        return way_.hits(kin, Q, [t for t in self.things if t["name"] != self.holding], self.table, touch or (), self.held, self.other() if self.other else None) if self.things else None
+
+    def line(self, x, y, z, yaw, speed, trims=4, lean=None, keep=False, touch=(), dry=False):
+        """Straight line for the tip, then trim out sag so the MEASURED tip is on target."""
+        z = max(z, self.floor); tops = max([t["z"][1] for t in self.things], default=0) + self.table if self.things else None
+        end, lean = ik(x, y, z, yaw, self.cmd, *([(lean,)] if lean is not None else []))
+        if end is None:
+            return f"refused: x={x} y={y} z={z} yaw={yaw} is out of reach"
+        if (end < self.lo[:5]).any() or (end > self.hi[:5]).any():
+            return f"refused: x={x} y={y} z={z} yaw={yaw} is out of reach"
+        if not self.roll[0] <= end[4] <= self.roll[1]:
+            return f"refused: x={x} y={y} z={z} yaw={yaw} would turn the wrist to {end[4]:.0f}, its camera cable allows {self.roll[0]} to {self.roll[1]}"
+        if keep:                                            # carry the sag correction over from the last move
+            end = np.clip(end + self.trim, self.lo[:5], self.hi[:5])
+        way = self.route(self.cmd, end, (x, y, z)); hit = self.hits([self.cmd, *way], touch)
+        if hit and tops is not None:                        # as a person does: up, over, and straight down
+            T = tip(self.cmd); x0, y0, z0 = T[:3, 3] * 100; yaw0 = float(np.degrees(np.arctan2(T[1, 0], T[0, 0]))); best = None
+            for high in (tops + 3, tops + 6, tops + 9):
+                a, _ = ik(x0, y0, max(high, z0), yaw0, self.cmd); b, _ = ik(x, y, max(high, z), yaw, self.cmd)
+                if a is None or b is None or not all(self.roll[0] <= q[4] <= self.roll[1] for q in (a, b)):
+                    continue
+                w1 = self.route(self.cmd, a, (x0, y0, max(high, z0))); w2 = self.route(w1[-1], b, (x, y, max(high, z))); w3 = self.route(w2[-1], end, (x, y, z))
+                if not self.hits([self.cmd, *w1, *w2, *w3], touch):
+                    best = [*w1, *w2, *w3]; break
+            if best:
+                way, hit = best, None
+        if hit:
+            return f"refused: on its way it would run into {hit}"
+        if dry:
+            return "ok"
         if SMOOTH["on"]:
             self.speed = speed; self.play(np.array([g[:5] for g in way]), speed); way = []
             if self.frozen:
@@ -466,6 +492,18 @@ def main():
     cams = {n: FakeCam(n) if a.fake else DepthCam() if i == "orbbec" else Cam(i, finger_visible if "wrist" in n else lambda f: True, (1280, 720) if n == "head" else (640, 480))
             for n, i in index.items() if i is not None or a.fake}
     arms = {n: Arm(p) for n, p in parts.arms.items()}
+
+    def seen_by(me, you):
+        """The balls of the other arm in this one's numbers, through the head camera's table that both were matched to."""
+        a, b = ((config(x.robot) if x.robot else {}).get("head_to_arm") for x in (you, me))
+        if not a or not b:
+            return None
+
+        def now():
+            C, R, _ = way_.balls(kin, you.q, you.held); t = np.radians(b["turn"] - a["turn"]); M = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]]); D = C.copy(); D[:, :2] = (C[:, :2] - a["at"]) @ M.T + b["at"]; D[:, 2] += me.table - you.table; return D, R
+        return now
+    if len(arms) == 2:
+        L, R_ = arms.values(); L.other, R_.other = seen_by(L, R_), seen_by(R_, L)
     cart = CartMotion(parts.head, parts.base, STOPFILE) if parts.base else None
 
     def state(arm=None):
@@ -488,6 +526,12 @@ def main():
                 "gripper": round(float(arm.q[5]), 1), "temp": arm.temp, "frozen": arm.frozen, "event": arm.event,
                 "cooling": arm.cooling, "torque_on": arm.torque_on}
 
+    def home_way(arm):
+        rest = REST + arm.zero
+        if 10 < arm.q[5] < 25.5:
+            rest[5] = max(float(arm.cmd[5]), float(arm.q[5]))
+        g = arm.cmd.copy(); g[1], g[2] = min(g[1], -40), min(max(g[2], 20), 60); g[3] = 80; h = g.copy(); h[4], h[5] = rest[4], rest[5]; return [arm.cmd.copy(), g, h, rest]
+
     def home(arm):
         rest = REST + arm.zero
         if 10 < arm.q[5] < 25.5:   # holding or wedged cube: never close to REST[5]=1.0
@@ -497,9 +541,7 @@ def main():
                 arm.set_torque(False)
             return
         arm.set_torque(True)
-        g = arm.cmd.copy(); g[1], g[2] = min(g[1], -40), min(max(g[2], 20), 60); g[3] = 80; arm.go(g, 40)
-        g[4] = rest[4]; g[5] = rest[5]; arm.go(g, 50)
-        arm.go(rest, 40)
+        _, g1, g2, end = home_way(arm); arm.go(g1, 40); arm.go(g2, 50); arm.go(end, 40)
         if not (10 < arm.q[5] < 25.5):
             arm.set_torque(False)
 
@@ -528,7 +570,7 @@ def main():
         elif path == "/tip":
             r = arm.line(float(b["x"]), float(b["y"]), float(b["z"]), float(b.get("yaw", 90)), float(b.get("speed", 30)),
                          trims=int(b.get("trims", 4)), lean=b.get("lean"),
-                         keep=bool(b.get("keep")))
+                         keep=bool(b.get("keep")), touch=b.get("touch"), dry=bool(b.get("dry")))
         elif path == "/grip":
             if b.get("soft"):
                 arm.close_soft(float(b["soft"]), float(b.get("to", 0)))
@@ -552,11 +594,21 @@ def main():
                 r = "refused: tip would go below the table"
             elif not arm.roll[0] <= g[4] <= arm.roll[1]:
                 r = f"refused: the wrist at {g[4]:.0f}, its camera cable allows {arm.roll[0]} to {arm.roll[1]}"
+            elif hit := arm.hits([arm.cmd, g], b.get("touch")):
+                r = f"refused: on its way it would run into {hit}"
             else:
                 arm.go(g, float(b.get("speed", 30)))
         elif path == "/head":
             r = cart.look(b.get("pan"), b.get("tilt"))
+        elif path == "/scene":
+            for n, x in arms.items():
+                if "things" in b:
+                    x.things = b["things"].get(n, [])
+            if "holds" in b:
+                arm.holding, arm.held = b["holds"], b.get("points", [])
         elif path == "/drive":
+            for x in arms.values():                         # everything stands elsewhere now
+                x.things = []
             r = cart.drive(float(b.get("m", 0)), float(b.get("deg", 0)))
         elif path == "/hold":
             r = cart.hold(b.get("x", 0), b.get("turn", 0))
@@ -565,7 +617,10 @@ def main():
             return {"result": "ok" if at else "no depth at that pixel", "cm": at, **state()}
         elif path == "/home":
             for x in ([arm] if b.get("arm") else arms.values()):
-                home(x)
+                if hit := x.hits(home_way(x), b.get("touch")):
+                    r = f"refused: on its way home it would run into {hit}"
+                else:
+                    home(x)
         elif path == "/stop":
             if cart:                                        # the wheels first: they are what can hit somebody
                 cart.freeze("stop command")
@@ -663,7 +718,7 @@ def main():
             if arm.torque_on and not arm.frozen and idle():
                 if moving_one.acquire(blocking=False):
                     try:
-                        if arm.torque_on and not arm.frozen and idle() and not arm.holds:      # never home by itself with a thing in the hand (2026-12-30: it dragged one along)
+                        if arm.torque_on and not arm.frozen and idle() and not arm.holds and not arm.hits(home_way(arm)):      # never home by itself with a thing in the hand (2026-12-30: it dragged one along)
                             print("[idle] auto-parking after 60 s idle to cool motors", flush=True)
                             home(arm)
                     except Exception as e:
