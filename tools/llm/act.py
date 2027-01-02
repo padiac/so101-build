@@ -52,9 +52,9 @@ CLEAR = 2.                                                 # cm: lined up this f
 # in and sliding, as the left hand's right finger is the thick one; LOW, cm the hand comes to stand too low from 7 cm away; UP, cm the fingers run up touching.
 HANDS = {
     "left": dict(TIP=(250, 322), FINGERS=[[0, 479], [150, 340], [225, 300], [310, 285], [350, 350], [450, 479]], FOOT=np.array([-9.8, 12.9, -35.2]), TURN=0., STANCE=(21., 14.),
-                 MORE=1.6, ASIDE=(.4, -.5), LOW=1.65, UP=.8),      # standing on the wall 1.5 "before" it; 12 tries; 34 times, +- .34; 10 times, +- .4 (2026-12-30, 31)
+                 MORE=1.6, ASIDE=(.4, -.5), LOW=1.65, UP=.8, OVER=3.5),      # standing on the wall 1.5 "before" it; 12 tries; 34 times, +- .34; 10 times, +- .4 (2026-12-30, 31)
     "right": dict(TIP=(312, 360), FINGERS=[[130, 479], [250, 375], [300, 345], [325, 345], [375, 375], [490, 479]], FOOT=np.array([-10., -16.8, -35.2]), TURN=2.9, STANCE=(21., -15.),      # so that what head and hand see agrees (2 looks, 2026-12-31): reckoned from the other arm it was 8 cm beside, and the hand slid off askew
-                  MORE=1.2, ASIDE=(0., 0.), LOW=0., UP=0.),
+                  MORE=1.2, ASIDE=(0., 0.), LOW=0., UP=0., OVER=1.5),
 }
 
 
@@ -69,7 +69,7 @@ def take(arm):
 
 
 WAY = [5.0, -48.0, -1.3, 49.3, -88.0]                      # joints: between home and a wall
-NEAR, OVER = 7., 1.5                                      # cm: the hand first stands so far before the thing and, by its joints, so much over it: it hangs lower than they say, and the thing is then wholly in the wrist picture
+NEAR = 7.                                      # cm: the hand first stands so far before the thing and, by its joints, OVER over it: it hangs lower than they say, and the thing is then wholly in the wrist picture (left 1.5 until it was calibrated anew: then the button's top was cut off, 2027-01-01)
 SEED = [0, -15, -74, 83, -88]                              # joints near such a pose, to start reckoning from
 NAMES = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"]
 
@@ -213,6 +213,8 @@ def part(im, T, o, into, size, at=None):
             continue
         p = c + r * ((o - c) @ n / (r @ n))[:, None] - o; (a0, a1), (b0, b1) = (np.percentile(p @ q, (.7, 99.3)) for q in (right, down)); wh = np.array([a1 - a0, b1 - b0]); f = wh / size; mid = (a0 + a1) / 2 * right + (b0 + b1) / 2 * down
         P = np.array([o + x * right + y * down for x, y in ((a0, b0), (a1, b0), (a1, b1), (a0, b1))]); q = (P - c) @ G; off = abs(np.log(f[0] / f[1])) * 2 + abs(np.log(f.prod())) / 2 + np.linalg.norm(mid) / 12 + (1 - S[i])      # its proportions are sure, how big and where it is less so
+        if at is None and np.linalg.norm(mid) > 8:          # so far off is something else: with the button cut off a black thing in the room behind was followed, 13 cm beside (2027-01-01)
+            continue
         out.append((off, q[:, :2] / q[:, 2:], wh, m, np.abs(np.log(f)).max()))
     fit = [k for k in out if k[4] < .35]
     if not fit and (at is None or not out):
