@@ -29,6 +29,7 @@ What a robot consists of is in robots/<name>.json, how to open it in devices/.
     GET  /frame/top, /frame/wrist    the newest camera frame as JPEG; ?small = 640 wide, for the web page (ui.py)
     GET  /frame/depth                the cart's head camera: heights above the table in colours, a new one every 2 s
     POST /joints {shoulder_pan:..}   named joints, degrees
+    POST /follow {q: [6], speed}     where the leader arm is held, 60 times a second (tools/leader/follow.py); ends after 0.5 s of silence
     POST /home                       fold up, then go to the rest pose
     POST /stop, /resume, /quit       freeze with torque on / clear / park and exit
 
@@ -238,12 +239,33 @@ class Arm(threading.Thread):
         low = round(self.g0 + self.shut * self.g1)
         if int(b.read("Min_Position_Limit", "gripper", normalize=False, num_retry=3)) != low:
             b.write("Lock", "gripper", 0); b.write("Min_Position_Limit", "gripper", low, normalize=False); b.write("Lock", "gripper", 1)
+        if "wrist_to" in mine:                              # the motor's own stop, stored too early when it was calibrated
+            c = self.dev.calibration["wrist_flex"]; top = round((c.range_min + c.range_max) / 2 + (mine["wrist_to"] - self.zero[3]) * 4095 / 360)
+            if int(b.read("Max_Position_Limit", "wrist_flex", normalize=False, num_retry=3)) != top:
+                b.write("Lock", "wrist_flex", 0); b.write("Max_Position_Limit", "wrist_flex", top, normalize=False); b.write("Lock", "wrist_flex", 1)
         self.q = self.read(); self.cmd = self.q.copy(); self.goal = self.q.copy()
         self.speed, self.frozen, self.event, self.alive = 30.0, False, "", True
         self.torque_on, self.cooling, self.last_cmd_t = True, False, time.time(); self.holds = getattr(self, "holds", False)
         self.things, self.holding, self.held, self.other = [], None, [], None; self.table = float(((config(self.robot) if self.robot else {}).get("table") or {}).get("z", 0))      # what it must not run into, what it holds, where the other arm is
         self.temp = []; self.trim = np.zeros(5); self.traj = None; self.trace = deque(maxlen=HZ * 20); self.late = np.zeros(6)
+        half = np.array([(self.dev.calibration[n].range_max - self.dev.calibration[n].range_min) / 2 * 360 / 4095 - 1 for n in NAMES[:5]])
+        self.wide = (np.r_[-half + self.zero[:5], self.shut], np.r_[half + self.zero[:5], self.hi[5]])      # with a person at the leader arm: as far as each joint really goes. self.lo and self.hi are for programs, taken from recordings of grasping on a desk (the owner, 2027-01-02: the wrist had stopped at -36 though it goes to -97)
+        self.wide[0][4], self.wide[1][4] = -165, 95        # the roll has no stop, only its camera's cable
+        if "wrist_to" in mine:
+            self.wide[1][3] = mine["wrist_to"]
+        self.follows, self.caught, self.told, self.top = False, False, 0., 60.
         self.start()
+
+    def follow(self, q, speed=60.):
+        """One pose of the leader arm. Starts gently (25 degrees/s) until it has caught up. The only limits are where the joints end: a person steers and looks.
+        What the arm runs into it leans on only lightly (run)."""
+        if not self.follows:
+            self.set_torque(True); self.traj = None; self.goal = self.cmd.copy(); self.caught = False
+        g = np.clip(np.array(q, float) + self.zero, *self.wide)      # the leader counts from the middle between its stops, as the motors here do before zero is added: both reach their stops together
+        self.top = float(np.clip(speed, 5, 90)); self.goal = g; self.told = time.time(); self.follows = True
+        self.caught = self.caught or np.abs(g[:5] - self.cmd[:5]).max() < 5
+        self.speed = self.top if self.caught else 25.
+        self.holds = bool(self.q[5] - g[5] > 3)            # a thing is between the fingers: then it does not fold by itself
 
     def set_torque(self, on):
         """Enable or disable motor holding torque safely (keeps reads and temp polling alive)."""
@@ -344,12 +366,18 @@ class Arm(threading.Thread):
                         if self.traj is not None and len(self.traj):
                             self.cmd[:5] = self.traj[0]; self.traj = self.traj[1:]
                         d = self.goal - self.cmd
+                        if self.follows:
+                            if time.time() - self.told > .5:      # nobody steers any more: stay here
+                                self.follows = False; self.goal = self.cmd.copy(); d[:] = 0
+                            else:                                 # never far ahead of the arm: what it runs into it only leans on, and the gripper does not overload
+                                d = np.clip(self.goal, self.q - np.r_[[12.] * 5, 8.], self.q + 12) - self.cmd; d[:5] *= .7
                         if self.traj is not None:
                             d[:5] = 0
                         # all joints arrive together, so the path stays the one planned
                         k = max(1.0, (np.abs(d[:5]) / lim[:5]).max())
                         step = np.r_[d[:5] / k, np.clip(d[5], -lim[5], lim[5])]
-                        self.cmd = np.clip(self.cmd + step, np.minimum(self.lo, self.q), np.maximum(self.hi, self.q))
+                        lo, hi = self.wide if self.follows else (self.lo, self.hi)
+                        self.cmd = np.clip(self.cmd + step, np.minimum(lo, self.q), np.maximum(hi, self.q))
                         behind = np.abs(self.cmd - self.q)[:5] > STALL_DEG
                         self.late[:5] = np.where(behind, self.late[:5] + 1 / HZ, 0)
                         if self.late.max() > STALL_S:
@@ -610,6 +638,12 @@ def main():
                 r = f"refused: on its way it would run into {hit}"
             else:
                 arm.go(g, float(b.get("speed", 30)))
+        elif path == "/follow":
+            arm.last_cmd_t = time.time()
+            if moving[b.get("arm") or parts.main].locked():
+                r = "busy: the arm is doing something else"
+            elif not arm.frozen:
+                arm.follow(b["q"], b.get("speed", 60))
         elif path == "/head":
             r = cart.look(b.get("pan"), b.get("tilt"))
         elif path == "/scene":
@@ -648,7 +682,12 @@ def main():
                             x.dev.bus.write("Torque_Enable", "gripper", 0, normalize=False, num_retry=3)
                         except Exception as e:             # its answer still carries the old alarm
                             print("[resume]", e, flush=True)
-                        x.dev.bus.write("Torque_Enable", "gripper", 1, normalize=False, num_retry=3); x.q = x.read(); x.cmd = x.q.copy()
+                        time.sleep(.1)
+                        try:
+                            x.dev.bus.write("Torque_Enable", "gripper", 1, normalize=False, num_retry=3)
+                        except Exception as e:             # so may this one's; if it was not taken, the arm says so at its next order
+                            print("[resume]", e, flush=True)
+                        x.q = x.read(); x.cmd = x.q.copy()
                 x.set_torque(True); x.goal = x.cmd.copy(); x.late[:] = 0
                 x.frozen, x.event = False, ""; x.last_cmd_t = time.time()
             if cart:
@@ -685,6 +724,8 @@ def main():
 
 
     class H(BaseHTTPRequestHandler):
+        protocol_version, disable_nagle_algorithm = "HTTP/1.1", True      # one connection for a whole stream of poses (/follow)
+
         def do(self):
             if self.path.startswith("/frame/"):           # a live JPEG for the web page
                 name = self.path.split("/")[2].split("?")[0]; c = cams.get(name) or cams.get(f"{parts.main}_{name}")
@@ -714,7 +755,7 @@ def main():
                     res = handle(self.path, body)
             except Exception as e:
                 res = {"result": f"error: {type(e).__name__}: {e}"}
-            if self.path not in ("/state", "/effort", "/hold", "/point"):
+            if self.path not in ("/state", "/effort", "/hold", "/point", "/follow"):
                 print(time.strftime("%H:%M:%S"), self.path, json.dumps(res), flush=True)
             body = json.dumps(res).encode()
             self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()

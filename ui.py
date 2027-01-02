@@ -228,6 +228,17 @@ class H(BaseHTTPRequestHandler):
             ok = job.run("恢复并归位", bot("home")); return self.send(200, {"ok": ok})
         if self.path == "/run":
             kind = b.get("kind")
+            if ROBOT == "cart_arms" and kind == "head":      # the head turns by itself, no program needed: to a place (pan, tilt) or a step from where it is (dp, dt)
+                try:
+                    if job.busy():
+                        return self.send(200, {"ok": False, "why": "上一个任务还没做完"})
+                    c = arm("/state")["cart"]
+                    if c["frozen"]:
+                        return self.send(200, {"ok": False, "why": "小车停住了，先点「停止后恢复」"})
+                    to = {"pan": float(b.get("pan", c["pan"] + b.get("dp", 0))), "tilt": float(b.get("tilt", c["tilt"] + b.get("dt", 0)))}
+                except Exception:
+                    return self.send(200, {"ok": False, "why": "控制服务没连上"})
+                threading.Thread(target=lambda: arm("/head", to, timeout=40), daemon=True).start(); return self.send(200, {"ok": True})
             if ROBOT.startswith("cart_arm") and kind not in ("say", "look", "home", "put_in", "take_out", "stack", "shapes"):   # the others are measured for the desk
                 return self.send(200, {"ok": False, "why": "小车上还不会这个，现在只能用下面那几个按钮"})
             if kind == "say":
@@ -242,6 +253,13 @@ class H(BaseHTTPRequestHandler):
             elif kind == "head":
                 ok = job.run("转头", bot("look", str(float(b["pan"])), str(float(b["tilt"]))))
             elif kind in ACTIONS:
+                if ROBOT == "cart_arms" and kind in ("put_in", "take_out", "stack", "shapes") and not job.busy():      # what the hands know about the table was measured with the head this way
+                    try:
+                        r = arm("/head", {"pan": 0, "tilt": 38}, timeout=40)["result"]
+                    except Exception:
+                        r = "no answer"
+                    if r != "ok":
+                        return self.send(200, {"ok": False, "why": "头没能转回看桌面的位置：" + r})
                 title, cmd = ACTIONS[kind]; ok = job.run(title, cmd)
             else:
                 return self.send(400, {"ok": False})
@@ -440,6 +458,7 @@ function letgo(){if(held){clearInterval(held);held=null;post('/hold',{x:0,turn:0
 document.querySelectorAll('[data-hold]').forEach(b=>{const [x,t]=b.dataset.hold.split(',').map(Number);b.onpointerdown=()=>hold(x,t)});
 ['pointerup','pointercancel','blur'].forEach(e=>window.addEventListener(e,letgo));
 function head(p,t){post('/run',{kind:'head',pan:p,tilt:t}).then(r=>{if(!r.ok)alert(r.why)})}
+function turn(p,t){post('/run',{kind:'head',dp:p,dt:t}).then(r=>{if(!r.ok)alert(r.why)})}
 function tick(){fetch('/status').then(r=>r.json()).then(s=>{
  busy=s.busy;document.querySelectorAll('section button').forEach(b=>b.disabled=busy);
  const a=s.arm,st=document.getElementById('state'),bn=document.getElementById('banner');
@@ -499,8 +518,10 @@ DRIVE_CARD = """<div class="card"><h2>开车（按住才走，松手就停）</h
 <button onclick="head(60,20)">看左边</button><button onclick="head(0,0)">看正前</button><button onclick="head(-60,20)">看右边</button>
 <button onclick="head(0,45)">低头看地</button><button onclick="act('around')">左中右各看一眼</button></div></div>"""
 on_cart = ROBOT == "cart"
-if ROBOT == "cart_arms":                                   # no head buttons yet: the head's place belongs to what was measured for the hands
-    DRIVE_CARD = DRIVE_CARD[:DRIVE_CARD.index('<h2 style="margin-top:18px">')] + "</div>"
+if ROBOT == "cart_arms":
+    DRIVE_CARD = DRIVE_CARD[:DRIVE_CARD.index('<h2 style="margin-top:18px">')] + """<h2 style="margin-top:18px">头部相机（点一下转 20 度）</h2><div class="row acts">
+<button onclick="turn(20,0)">← 向左</button><button onclick="turn(0,-20)">↑ 抬头</button><button onclick="turn(-20,0)">→ 向右</button>
+<button onclick="head(0,0)">看正前</button><button onclick="turn(0,20)">↓ 低头</button><button onclick="head(0,38)">看桌面</button></div></div>"""
 for k, v in {"%COLOURS%": json.dumps(COLOURS, ensure_ascii=False), "%CAMLIST%": json.dumps(list(CAMS)),
              "%CAMS%": "".join(f'<figure class="cam"><img id="{n}" alt=""><figcaption>{z}</figcaption></figure>' for n, z in CAMS.items()),
              "%CARD%": DRIVE_CARD if on_cart or ROBOT == "cart_arms" else CUBE_CARD if ROBOT == "desk" else "", "%ACTS%": CUBE_ACTS if ROBOT == "desk" else "" if on_cart else CART_ARM_ACTS}.items():
